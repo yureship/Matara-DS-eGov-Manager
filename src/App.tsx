@@ -171,6 +171,8 @@ import { ConnectedAppsWorkspace } from './components/ConnectedAppsWorkspace';
 import { SocialServicesBranchView } from './components/SocialServicesBranchView';
 import { InventoryDashboard } from './components/InventoryDashboard';
 import { PostMailDashboard } from './components/PostMailDashboard';
+import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
+import { PersonalFilesModuleWorkspace } from './modules/personal-files/PersonalFilesModuleWorkspace';
 import {
   ProvisionOfficerPayload,
   StaffUpdatePayload,
@@ -1573,30 +1575,101 @@ function WorkspaceApp() {
                 />
               )}
 
-              {(activeView === 'leave_management' || activeView === 'personal_files') && (
-                <ConnectedAppsWorkspace
-                  mode={activeView}
-                  config={externalAppsConfig}
-                  canConfigure={showAdminTab}
-                  staffMembers={staffMembers}
-                  lang={lang}
-                  onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
-                  onSaveConfig={async (next) => {
-                    await saveExternalAppsConfig(next, user);
-                    setExternalAppsConfig({
-                      ...next,
-                      updatedByUid: user.uid,
-                    });
-                    await logAuditAction({
-                      user,
-                      identity,
-                      action: 'UPDATE_CONNECTED_APPS_CONFIG',
-                      targetType: 'system_settings',
-                      targetId: 'external_apps',
-                      details: `Updated Leave/Personal Files connected app URLs`,
-                    });
-                  }}
-                />
+              {activeView === 'leave_management' && (
+                <div className="space-y-4">
+                  <LeaveModuleWorkspace
+                    externalScriptUrl={externalAppsConfig.leaveAppUrl}
+                    mainLang={lang}
+                    mainTheme={theme}
+                    prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
+                    canConfigureUrls={showAdminTab}
+                  />
+                  {showAdminTab && (
+                    <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
+                      <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
+                        {t(
+                          lang,
+                          'පරිපාලක: Google Apps Script සබැඳිය (GAS URL) සහ නිලධාරී ප්‍රවේශ සැකසුම්',
+                          'Admin: Google Apps Script URL & Officer Access Settings',
+                          'நிர்வாகி: GAS URL மற்றும் அதிகாரி அணுகல் அமைப்புகள்'
+                        )}
+                      </summary>
+                      <div className="mt-4">
+                        <ConnectedAppsWorkspace
+                          mode="leave_management"
+                          config={externalAppsConfig}
+                          canConfigure={showAdminTab}
+                          staffMembers={staffMembers}
+                          lang={lang}
+                          onUpdateStaff={handleUpdateStaff}
+                          onSaveConfig={async (next) => {
+                            await saveExternalAppsConfig(next, user);
+                            setExternalAppsConfig({
+                              ...next,
+                              updatedByUid: user.uid,
+                            });
+                            await logAuditAction({
+                              user,
+                              identity,
+                              action: 'UPDATE_CONNECTED_APPS_CONFIG',
+                              targetType: 'system_settings',
+                              targetId: 'external_apps',
+                              details: `Updated Leave/Personal Files connected app URLs`,
+                            });
+                          }}
+                        />
+                      </div>
+                    </details>
+                  )}
+                </div>
+              )}
+
+              {activeView === 'personal_files' && (
+                <div className="space-y-4">
+                  <PersonalFilesModuleWorkspace
+                    externalGasUrl={externalAppsConfig.personalFilesAppUrl}
+                    mainLang={lang}
+                    mainTheme={theme}
+                    prefillNic={identity.staffProfile?.nic || ''}
+                  />
+                  {showAdminTab && (
+                    <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
+                      <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
+                        {t(
+                          lang,
+                          'පරිපාලක: Google Apps Script සබැඳිය (GAS URL) සහ නිලධාරී ප්‍රවේශ සැකසුම්',
+                          'Admin: Google Apps Script URL & Officer Access Settings',
+                          'நிர்வாகி: GAS URL மற்றும் அதிகாரி அணுகல் அமைப்புகள்'
+                        )}
+                      </summary>
+                      <div className="mt-4">
+                        <ConnectedAppsWorkspace
+                          mode="personal_files"
+                          config={externalAppsConfig}
+                          canConfigure={showAdminTab}
+                          staffMembers={staffMembers}
+                          lang={lang}
+                          onUpdateStaff={handleUpdateStaff}
+                          onSaveConfig={async (next) => {
+                            await saveExternalAppsConfig(next, user);
+                            setExternalAppsConfig({
+                              ...next,
+                              updatedByUid: user.uid,
+                            });
+                            await logAuditAction({
+                              user,
+                              identity,
+                              action: 'UPDATE_CONNECTED_APPS_CONFIG',
+                              targetType: 'system_settings',
+                              targetId: 'external_apps',
+                              details: `Updated Leave/Personal Files connected app URLs`,
+                            });
+                          }}
+                        />
+                      </div>
+                    </details>
+                  )}
+                </div>
               )}
 
               {activeView === 'section' && (

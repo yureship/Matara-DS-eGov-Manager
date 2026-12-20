@@ -1192,6 +1192,16 @@ export async function getExternalAppsConfig(): Promise<ExternalAppsConfig> {
       updatedAt: data.updatedAt,
     };
   } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    const msg = err instanceof Error ? err.message : String(err);
+    if (code === 'unavailable' || msg.includes('the client is offline')) {
+      return {
+        leaveAppUrl: '',
+        leaveAppLabel: 'Leave Management App',
+        personalFilesAppUrl: '',
+        personalFilesAppLabel: 'Personal Files App',
+      };
+    }
     handleFirestoreError(err, OperationType.GET, path);
   }
 }
