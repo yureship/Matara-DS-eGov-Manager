@@ -1,0 +1,978 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isGoogleVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Active staff provisioned by System Admin via NIC+Password or Email/Google
+    function isSignedIn() {
+      return request.auth != null && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isGoogleVerifiedUser() && request.auth.token.email == 'yureship@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapSuperAdmin() ||
+        (isGoogleVerifiedUser() && exists(/databases/$(database)/documents/super_admins/$(request.auth.uid)));
+    }
+
+    function hasStaffProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    function staffDoc() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+    }
+
+    function isActiveStaff() {
+      return hasStaffProfile() && staffDoc().status == 'active';
+    }
+
+    function isSystemAdmin() {
+      return isActiveStaff() && staffDoc().role == 'system_admin';
+    }
+
+    function isExecutiveStaff() {
+      return isActiveStaff() && staffDoc().role in [
+        'divisional_secretary', 'assistant_ds', 'administrative_officer', 'system_admin'
+      ];
+    }
+
+    function canCreateBeneficiary() {
+      return isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && staffDoc().canCreateBeneficiary == true);
+    }
+
+    function canEditBeneficiary() {
+      return isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && staffDoc().canEditBeneficiary == true);
+    }
+
+    function canDeleteRecords() {
+      return isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && staffDoc().canDeleteBeneficiary == true);
+    }
+
+    function canManageWelfare() {
+      return isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && staffDoc().canManageWelfare == true);
+    }
+
+    function canSyncSheets() {
+      return isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && staffDoc().canSyncSheets == true);
+    }
+
+    function canWriteGovernanceModule(moduleId) {
+      return isSuperAdmin() || isExecutiveStaff() || (
+        isActiveStaff() && (
+          (moduleId == 'resource_profile' && staffDoc().get('canEditResourceProfile', false) == true) ||
+          (moduleId in ['hr_plan_cadre', 'hr_plan_3d_gap', 'hr_plan_priority'] &&
+            (staffDoc().role in ['section_head', 'branch_staff_officer'] ||
+              staffDoc().get('canEditHrPlan', false) == true ||
+              staffDoc().get('hrPlanBranches', []).size() > 0)) ||
+          (moduleId == 'post_mail' &&
+            (staffDoc().get('canEnterPostMail', false) == true ||
+              staffDoc().get('canManageOfficeOps', false) == true ||
+              staffDoc().role in ['section_head', 'branch_staff_officer', 'records_officer'])) ||
+          (moduleId in ['inventory', 'maintenance'] &&
+            (staffDoc().get('canManageOfficeOps', false) == true ||
+              staffDoc().role in ['section_head', 'branch_staff_officer', 'records_officer'])) ||
+          (moduleId in ['action_plan', 'strategic_plan', 'activity_plan', 'procurement_plan'])
+        )
+      );
+    }
+
+    function canActOnRoutedMail(data) {
+      return isActiveStaff() &&
+        data.moduleId == 'post_mail' && (
+          data.fields.get('routedOfficerUid', '') == request.auth.uid ||
+          (data.fields.get('routedBranch', '') in staffDoc().get('assignedBranches', [])) ||
+          (data.fields.get('routedBranch', '') == 'SOCIAL' && staffDoc().get('assignedSections', []).size() > 0)
+        );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidSuperAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'designation', 'role', 'status',
+          'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
+          'canManageWelfare', 'canSyncSheets', 'canExportData', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'nic', 'authType', 'displayName', 'designation', 'staffDivision', 'photoURL',
+          'role', 'assignedBranches', 'assignedSections', 'assignedSubSections', 'customOfficerSubjects',
+          'adminReportChapters', 'hrPlanBranches', 'status',
+          'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
+          'canManageWelfare', 'canSyncSheets', 'canExportData',
+          'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('nic' in data) || (data.nic is string && data.nic.size() <= 20)) &&
+        (!('authType' in data) || (data.authType in ['google', 'email', 'nic_password'])) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 120 &&
+        (!('staffDivision' in data) || (data.staffDivision is string && data.staffDivision.size() <= 120)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 15000)) &&
+        data.role in [
+          'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
+          'administrative_officer', 'divisional_secretary', 'assistant_ds', 'system_admin'
+        ] &&
+        (!('assignedBranches' in data) || (
+          data.assignedBranches is list &&
+          data.assignedBranches.size() <= 8 &&
+          (data.assignedBranches.size() == 0 || (data.assignedBranches[0] is string && data.assignedBranches[0].matches('^B0[1-8]$')))
+        )) &&
+        (!('assignedSections' in data) || (
+          data.assignedSections is list &&
+          data.assignedSections.size() <= 16 &&
+          (data.assignedSections.size() == 0 || (data.assignedSections[0] is string && data.assignedSections[0].size() <= 10))
+        )) &&
+        (!('assignedSubSections' in data) || (
+          data.assignedSubSections is list &&
+          data.assignedSubSections.size() <= 80 &&
+          (data.assignedSubSections.size() == 0 || (data.assignedSubSections[0] is string && data.assignedSubSections[0].size() <= 40))
+        )) &&
+        (!('customOfficerSubjects' in data) || (
+          data.customOfficerSubjects is list &&
+          data.customOfficerSubjects.size() <= 25 &&
+          (data.customOfficerSubjects.size() == 0 || (data.customOfficerSubjects[0] is string && data.customOfficerSubjects[0].size() <= 120))
+        )) &&
+        (!('adminReportChapters' in data) || (
+          data.adminReportChapters is list &&
+          data.adminReportChapters.size() <= 16 &&
+          (data.adminReportChapters.size() == 0 || (data.adminReportChapters[0] is string && data.adminReportChapters[0].size() <= 8))
+        )) &&
+        (!('hrPlanBranches' in data) || (
+          data.hrPlanBranches is list &&
+          data.hrPlanBranches.size() <= 10 &&
+          (data.hrPlanBranches.size() == 0 || (data.hrPlanBranches[0] is string && data.hrPlanBranches[0].size() <= 16))
+        )) &&
+        data.status in ['pending', 'active', 'suspended'] &&
+        data.canCreateBeneficiary is bool &&
+        data.canEditBeneficiary is bool &&
+        data.canDeleteBeneficiary is bool &&
+        data.canManageWelfare is bool &&
+        data.canSyncSheets is bool &&
+        data.canExportData is bool &&
+        (!('canEditResourceProfile' in data) || data.canEditResourceProfile is bool) &&
+        (!('canCompileAdminReport' in data) || data.canCompileAdminReport is bool) &&
+        (!('canEditHrPlan' in data) || data.canEditHrPlan is bool) &&
+        (!('canManageOfficeOps' in data) || data.canManageOfficeOps is bool) &&
+        (!('canEnterPostMail' in data) || data.canEnterPostMail is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBeneficiary(data) {
+      return data.keys().hasAll([
+          'serialNo', 'fileNo', 'name', 'guardianName', 'address', 'gnDivision',
+          'disabilityStatus', 'beneficiaryGroup', 'phone', 'nic', 'dob', 'gender',
+          'qrCode', 'rehabPlan', 'createdByUid', 'createdByName', 'updatedByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'serialNo', 'fileNo', 'name', 'guardianName', 'address', 'gnDivision',
+          'disabilityStatus', 'beneficiaryGroup', 'phone', 'nic', 'dob', 'gender',
+          'qrCode', 'rehabPlan', 'createdByUid', 'createdByName', 'updatedByUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.serialNo is string && data.serialNo.size() >= 1 && data.serialNo.size() <= 32 &&
+        data.fileNo is string && data.fileNo.size() >= 1 && data.fileNo.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        data.guardianName is string && data.guardianName.size() <= 150 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 300 &&
+        data.gnDivision is string && data.gnDivision.size() <= 100 &&
+        data.disabilityStatus is string && data.disabilityStatus.size() >= 1 && data.disabilityStatus.size() <= 120 &&
+        data.beneficiaryGroup in ['disabled', 'elderly', 'both'] &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.nic is string && data.nic.size() <= 20 &&
+        data.dob is string && data.dob.size() <= 20 &&
+        data.gender in ['Male', 'Female', 'Other'] &&
+        data.qrCode is string && data.qrCode.size() <= 64 &&
+        data.rehabPlan is string && data.rehabPlan.size() <= 500 &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWelfareActivity(data) {
+      return data.keys().hasAll([
+          'beneficiaryId', 'beneficiaryName', 'beneficiaryNic', 'serviceCategory',
+          'serviceTitle', 'amountOrQty', 'numericAmount', 'status', 'dateIssued',
+          'remarks', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'beneficiaryId', 'beneficiaryName', 'beneficiaryNic', 'serviceCategory',
+          'serviceTitle', 'amountOrQty', 'numericAmount', 'status', 'dateIssued',
+          'remarks', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.beneficiaryId) &&
+        data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 150 &&
+        data.beneficiaryNic is string && data.beneficiaryNic.size() <= 20 &&
+        data.serviceCategory in ['allowance', 'equipment', 'housing_aid', 'rehabilitation'] &&
+        data.serviceTitle is string && data.serviceTitle.size() >= 1 && data.serviceTitle.size() <= 150 &&
+        data.amountOrQty is string && data.amountOrQty.size() >= 1 && data.amountOrQty.size() <= 64 &&
+        (data.numericAmount is int || data.numericAmount is float) && data.numericAmount >= 0 &&
+        data.status in ['requested', 'approved', 'disbursed', 'completed', 'rejected'] &&
+        data.dateIssued is string && data.dateIssued.size() >= 1 && data.dateIssued.size() <= 20 &&
+        data.remarks is string && data.remarks.size() <= 500 &&
+        isValidId(data.handledByUid) &&
+        data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoluntaryOrg(data) {
+      return data.keys().hasAll([
+          'orgName', 'regNo', 'regDate', 'address', 'gnDivision', 'registrationScope',
+          'presidentInfo', 'secretaryInfo', 'treasurerInfo', 'auditReportStatus',
+          'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status',
+          'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orgName', 'regNo', 'regDate', 'address', 'gnDivision', 'registrationScope',
+          'presidentInfo', 'secretaryInfo', 'treasurerInfo', 'auditReportStatus',
+          'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status',
+          'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orgName is string && data.orgName.size() >= 1 && data.orgName.size() <= 180 &&
+        data.regNo is string && data.regNo.size() >= 1 && data.regNo.size() <= 64 &&
+        data.regDate is string && data.regDate.size() <= 20 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 300 &&
+        data.gnDivision is string && data.gnDivision.size() <= 100 &&
+        data.registrationScope in ['ds', 'district', 'national', 'foreign'] &&
+        data.presidentInfo is string && data.presidentInfo.size() <= 180 &&
+        data.secretaryInfo is string && data.secretaryInfo.size() <= 180 &&
+        data.treasurerInfo is string && data.treasurerInfo.size() <= 180 &&
+        data.auditReportStatus is string && data.auditReportStatus.size() <= 100 &&
+        data.actionPlanStatus is string && data.actionPlanStatus.size() <= 100 &&
+        data.progressReportStatus is string && data.progressReportStatus.size() <= 100 &&
+        data.lastAgmDate is string && data.lastAgmDate.size() <= 64 &&
+        data.status in ['active', 'pending_renewal', 'inactive'] &&
+        isValidId(data.handledByUid) &&
+        data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDivisionProgram(data) {
+      return data.keys().hasAll([
+          'programModule', 'referenceNo', 'beneficiaryOrEntityName', 'nicOrId', 'phone',
+          'gnDivision', 'programDetail', 'amountOrMetric', 'status', 'recordDate',
+          'remarks', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'programModule', 'referenceNo', 'beneficiaryOrEntityName', 'nicOrId', 'phone',
+          'gnDivision', 'programDetail', 'amountOrMetric', 'status', 'recordDate',
+          'remarks', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.programModule in [
+          'nutrition', 'preschool', 'preschool_breakfast', 'guru_abhimani',
+          'women_dev', 'child_protection', 'medical_destitute',
+          'vocational_livelihood', 'field_inspection'
+        ] &&
+        data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 64 &&
+        data.beneficiaryOrEntityName is string && data.beneficiaryOrEntityName.size() >= 1 && data.beneficiaryOrEntityName.size() <= 180 &&
+        data.nicOrId is string && data.nicOrId.size() <= 40 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.gnDivision is string && data.gnDivision.size() <= 100 &&
+        data.programDetail is string && data.programDetail.size() >= 1 && data.programDetail.size() <= 200 &&
+        data.amountOrMetric is string && data.amountOrMetric.size() <= 80 &&
+        data.status in ['pending', 'verified', 'active', 'completed', 'referred'] &&
+        data.recordDate is string && data.recordDate.size() >= 1 && data.recordDate.size() <= 20 &&
+        data.remarks is string && data.remarks.size() <= 500 &&
+        isValidId(data.handledByUid) &&
+        data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSectionSchema(data) {
+      return data.keys().hasAll([
+          'sectionId', 'subSectionId', 'columns', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sectionId', 'subSectionId', 'subSectionTitle', 'sourceFileName', 'isCustomSubSection',
+          'createdByUid', 'columns', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
+        data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
+        (!('subSectionTitle' in data) || (data.subSectionTitle is string && data.subSectionTitle.size() <= 140)) &&
+        (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 160)) &&
+        (!('isCustomSubSection' in data) || data.isCustomSubSection is bool) &&
+        (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128)) &&
+        data.columns is list &&
+        data.columns.size() <= 40 &&
+        (data.columns.size() == 0 || data.columns[0] is map) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 150 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubjectRecord(data) {
+      return data.keys().hasAll([
+          'sectionId', 'subSectionId', 'referenceNo', 'titleOrName', 'nicOrRegNo',
+          'gnDivision', 'recordDate', 'recordYear', 'recordMonth', 'numericValue',
+          'status', 'remarks', 'dynamicFields', 'submittedByUid', 'submittedByName',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sectionId', 'subSectionId', 'referenceNo', 'titleOrName', 'nicOrRegNo',
+          'gnDivision', 'recordDate', 'recordYear', 'recordMonth', 'numericValue',
+          'status', 'remarks', 'dynamicFields', 'submittedByUid', 'submittedByName',
+          'submittedByDesignation', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
+        data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
+        data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 80 &&
+        data.titleOrName is string && data.titleOrName.size() >= 1 && data.titleOrName.size() <= 200 &&
+        data.nicOrRegNo is string && data.nicOrRegNo.size() <= 40 &&
+        data.gnDivision is string && data.gnDivision.size() <= 100 &&
+        data.recordDate is string && data.recordDate.size() >= 4 && data.recordDate.size() <= 20 &&
+        data.recordYear is string && data.recordYear.size() <= 8 &&
+        data.recordMonth is string && data.recordMonth.size() <= 8 &&
+        (data.numericValue is int || data.numericValue is float) && data.numericValue >= 0 &&
+        data.status in ['pending', 'in_progress', 'approved', 'completed', 'rejected'] &&
+        data.remarks is string && data.remarks.size() <= 600 &&
+        data.dynamicFields is map && data.dynamicFields.keys().size() <= 40 &&
+        isValidId(data.submittedByUid) &&
+        data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
+        (!('submittedByDesignation' in data) || (data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120)) &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOfficerProgress(data) {
+      return data.keys().hasAll([
+          'officerUid', 'officerName', 'officerDesignation', 'officerRole',
+          'sectionId', 'subSectionId', 'periodYear', 'periodMonth',
+          'taskTitle', 'targetCount', 'completedCount', 'progressPercent',
+          'status', 'remarks', 'recordDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officerUid', 'officerName', 'officerDesignation', 'officerRole',
+          'sectionId', 'subSectionId', 'periodYear', 'periodMonth',
+          'taskTitle', 'targetCount', 'completedCount', 'progressPercent',
+          'status', 'remarks', 'recordDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officerUid) &&
+        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
+        data.officerDesignation is string && data.officerDesignation.size() >= 1 && data.officerDesignation.size() <= 120 &&
+        data.officerRole is string && data.officerRole.size() >= 1 && data.officerRole.size() <= 40 &&
+        data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
+        data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
+        data.periodYear is string && data.periodYear.size() >= 4 && data.periodYear.size() <= 8 &&
+        data.periodMonth is string && data.periodMonth.size() >= 1 && data.periodMonth.size() <= 8 &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 200 &&
+        (data.targetCount is int || data.targetCount is float) && data.targetCount >= 0 &&
+        (data.completedCount is int || data.completedCount is float) && data.completedCount >= 0 &&
+        (data.progressPercent is int || data.progressPercent is float) && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.status in ['not_started', 'in_progress', 'completed', 'delayed'] &&
+        data.remarks is string && data.remarks.size() <= 500 &&
+        data.recordDate is string && data.recordDate.size() >= 4 && data.recordDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorEmail', 'actorName', 'actorRole', 'actorTier',
+          'action', 'targetType', 'targetId', 'details', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorUid', 'actorEmail', 'actorName', 'actorRole', 'actorTier',
+          'action', 'targetType', 'targetId', 'details', 'createdAt'
+        ]) &&
+        isValidId(data.actorUid) &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
+        data.actorRole in [
+          'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
+          'administrative_officer', 'divisional_secretary', 'assistant_ds', 'system_admin', 'super_admin'
+        ] &&
+        data.actorTier in ['staff', 'super_admin'] &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 64 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.details is string && data.details.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSystemSetting(data) {
+      return data.keys().hasAll([
+          'spreadsheetId', 'sheetTitle', 'appsScriptUrl', 'lastSyncedAt', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sectionId', 'ownerEmail', 'spreadsheetId', 'sheetTitle', 'appsScriptUrl',
+          'discoveredTabs', 'lastSyncedAt', 'updatedByUid', 'updatedAt'
+        ]) &&
+        (!('sectionId' in data) || (data.sectionId is string && data.sectionId.size() <= 16)) &&
+        (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 200)) &&
+        data.spreadsheetId is string && data.spreadsheetId.size() <= 200 &&
+        data.sheetTitle is string && data.sheetTitle.size() <= 120 &&
+        data.appsScriptUrl is string && data.appsScriptUrl.size() <= 350 &&
+        (!('discoveredTabs' in data) || (
+          data.discoveredTabs is list &&
+          data.discoveredTabs.size() <= 100 &&
+          (data.discoveredTabs.size() == 0 || (data.discoveredTabs[0] is string && data.discoveredTabs[0].size() <= 120))
+        )) &&
+        data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExternalAppsSetting(data) {
+      return data.keys().hasAll([
+          'leaveAppUrl', 'leaveAppLabel', 'personalFilesAppUrl', 'personalFilesAppLabel',
+          'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'leaveAppUrl', 'leaveAppLabel', 'personalFilesAppUrl', 'personalFilesAppLabel',
+          'updatedByUid', 'updatedAt'
+        ]) &&
+        data.leaveAppUrl is string && data.leaveAppUrl.size() <= 500 &&
+        (data.leaveAppUrl.size() == 0 || data.leaveAppUrl.matches('^https://.*')) &&
+        data.leaveAppLabel is string && data.leaveAppLabel.size() <= 120 &&
+        data.personalFilesAppUrl is string && data.personalFilesAppUrl.size() <= 500 &&
+        (data.personalFilesAppUrl.size() == 0 || data.personalFilesAppUrl.matches('^https://.*')) &&
+        data.personalFilesAppLabel is string && data.personalFilesAppLabel.size() <= 120 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOfficeConfigSetting(data) {
+      return data.keys().hasAll([
+          'appTitle', 'officeNameSi', 'officeNameEn', 'officeNameTa',
+          'districtName', 'provinceName', 'officeCode', 'defaultTempPassword',
+          'defaultGnCount', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appTitle', 'officeNameSi', 'officeNameEn', 'officeNameTa',
+          'districtName', 'provinceName', 'officeCode', 'defaultTempPassword',
+          'logoUrl', 'defaultGnCount', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.appTitle is string && data.appTitle.size() >= 2 && data.appTitle.size() <= 120 &&
+        data.officeNameSi is string && data.officeNameSi.size() <= 200 &&
+        data.officeNameEn is string && data.officeNameEn.size() <= 200 &&
+        data.officeNameTa is string && data.officeNameTa.size() <= 200 &&
+        data.districtName is string && data.districtName.size() <= 100 &&
+        data.provinceName is string && data.provinceName.size() <= 100 &&
+        data.officeCode is string && data.officeCode.size() <= 40 &&
+        data.defaultTempPassword is string && data.defaultTempPassword.size() >= 6 && data.defaultTempPassword.size() <= 64 &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 50000 && (
+          data.logoUrl.size() == 0 ||
+          data.logoUrl.matches('^https://.*') ||
+          data.logoUrl.matches('^/.*') ||
+          data.logoUrl.matches('^data:image/(png|jpeg|jpg|webp|svg\\+xml);base64,.*')
+        ))) &&
+        data.defaultGnCount is number && data.defaultGnCount >= 1 && data.defaultGnCount <= 500 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGovernancePlan(data) {
+      return data.keys().hasAll([
+          'moduleId', 'planYear', 'divisionName', 'titleOrItem', 'fields',
+          'status', 'submittedByUid', 'submittedByName', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'moduleId', 'subCategory', 'planYear', 'divisionName', 'titleOrItem', 'fields',
+          'status', 'submittedByUid', 'submittedByName', 'submittedByDesignation',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.moduleId in [
+          'resource_profile', 'hr_plan_cadre', 'hr_plan_3d_gap', 'hr_plan_priority',
+          'action_plan', 'strategic_plan', 'activity_plan', 'procurement_plan',
+          'post_mail', 'inventory', 'maintenance'
+        ] &&
+        (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 48)) &&
+        data.planYear is string && data.planYear.size() >= 1 && data.planYear.size() <= 16 &&
+        data.divisionName is string && data.divisionName.size() >= 1 && data.divisionName.size() <= 120 &&
+        data.titleOrItem is string && data.titleOrItem.size() >= 1 && data.titleOrItem.size() <= 200 &&
+        data.fields is map && data.fields.keys().size() <= 40 &&
+        data.status in ['draft', 'submitted', 'approved', 'final'] &&
+        isValidId(data.submittedByUid) &&
+        data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
+        (!('submittedByDesignation' in data) || (data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120)) &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminReportChapter(data) {
+      return data.keys().hasAll([
+          'reportYear', 'chapterNo', 'chapterTitle', 'divisionName', 'narrativeText',
+          'columns', 'rows', 'status', 'updatedByUid', 'updatedByName', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'reportYear', 'chapterNo', 'chapterTitle', 'divisionName', 'narrativeText',
+          'columns', 'rows', 'status', 'assignedUid', 'assignedName',
+          'updatedByUid', 'updatedByName', 'updatedByDesignation', 'finalApprovedBy', 'updatedAt'
+        ]) &&
+        data.reportYear is string && data.reportYear.size() >= 4 && data.reportYear.size() <= 8 &&
+        data.chapterNo is string && data.chapterNo.size() >= 1 && data.chapterNo.size() <= 8 &&
+        data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 180 &&
+        data.divisionName is string && data.divisionName.size() >= 1 && data.divisionName.size() <= 120 &&
+        data.narrativeText is string && data.narrativeText.size() <= 12000 &&
+        data.columns is list && data.columns.size() <= 40 &&
+        (data.columns.size() == 0 || data.columns[0] is map) &&
+        data.rows is list && data.rows.size() <= 120 &&
+        (data.rows.size() == 0 || data.rows[0] is map) &&
+        data.status in ['draft', 'submitted', 'compiled', 'final'] &&
+        (!('assignedUid' in data) || (data.assignedUid is string && data.assignedUid.size() <= 128)) &&
+        (!('assignedName' in data) || (data.assignedName is string && data.assignedName.size() <= 150)) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 150 &&
+        (!('updatedByDesignation' in data) || (data.updatedByDesignation is string && data.updatedByDesignation.size() <= 120)) &&
+        (!('finalApprovedBy' in data) || (data.finalApprovedBy is string && data.finalApprovedBy.size() <= 150)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection 1: Hidden Super Admins ---
+    match /super_admins/{uid} {
+      allow get: if isValidId(uid) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(uid) &&
+        isSuperAdmin() &&
+        isValidSuperAdmin(incoming()) &&
+        incoming().uid == uid &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isSuperAdmin() && uid != request.auth.uid;
+    }
+
+    // --- Collection 2: Visible Staff Roster ---
+    match /staff/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() &&
+        (request.auth.uid == uid || isActiveStaff() || isSuperAdmin());
+      allow list: if isActiveStaff() || isSuperAdmin();
+
+      // Self-registration requires verified Google email and starts strictly as pending with zero permissions
+      allow create: if isValidId(uid) && isSignedIn() && isValidStaffMember(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (
+            isGoogleVerifiedUser() &&
+            request.auth.uid == uid &&
+            incoming().email == request.auth.token.email &&
+            incoming().role in ['officer', 'subject_officer', 'records_officer'] &&
+            incoming().status == 'pending' &&
+            (!('assignedBranches' in incoming()) || incoming().assignedBranches.size() == 0) &&
+            (!('assignedSections' in incoming()) || incoming().assignedSections.size() == 0) &&
+            (!('assignedSubSections' in incoming()) || incoming().assignedSubSections.size() == 0) &&
+            (!('customOfficerSubjects' in incoming()) || incoming().customOfficerSubjects.size() == 0) &&
+            (!('hrPlanBranches' in incoming()) || incoming().hrPlanBranches.size() == 0) &&
+            incoming().canCreateBeneficiary == false &&
+            incoming().canEditBeneficiary == false &&
+            incoming().canDeleteBeneficiary == false &&
+            incoming().canManageWelfare == false &&
+            incoming().canSyncSheets == false &&
+            incoming().canExportData == false &&
+            (!('canEditResourceProfile' in incoming()) || incoming().canEditResourceProfile == false) &&
+            (!('canCompileAdminReport' in incoming()) || incoming().canCompileAdminReport == false) &&
+            (!('canEditHrPlan' in incoming()) || incoming().canEditHrPlan == false) &&
+            (!('canManageOfficeOps' in incoming()) || incoming().canManageOfficeOps == false) &&
+            (!('canEnterPostMail' in incoming()) || incoming().canEnterPostMail == false)
+          ) ||
+          isSystemAdmin() ||
+          isSuperAdmin()
+        );
+
+      allow update: if isValidId(uid) && isValidStaffMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            (isSystemAdmin() || isSuperAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'designation', 'staffDivision', 'nic', 'authType', 'photoURL',
+              'role', 'assignedBranches', 'assignedSections', 'assignedSubSections', 'customOfficerSubjects',
+              'adminReportChapters', 'hrPlanBranches', 'status',
+              'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
+              'canManageWelfare', 'canSyncSheets', 'canExportData',
+              'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.uid == uid &&
+            isActiveStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'designation', 'photoURL', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(uid) &&
+        (isSystemAdmin() || isSuperAdmin()) &&
+        uid != request.auth.uid;
+    }
+
+    // --- Collection 3: Beneficiaries (Disabled & Elderly Citizens) ---
+    match /beneficiaries/{beneficiaryId} {
+      allow get: if isValidId(beneficiaryId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(beneficiaryId) &&
+        isValidBeneficiary(incoming()) &&
+        canCreateBeneficiary() &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(beneficiaryId) &&
+        isValidBeneficiary(incoming()) &&
+        canEditBeneficiary() &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'serialNo', 'fileNo', 'name', 'guardianName', 'address', 'gnDivision',
+          'disabilityStatus', 'beneficiaryGroup', 'phone', 'nic', 'dob', 'gender',
+          'qrCode', 'rehabPlan', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(beneficiaryId) && canDeleteRecords();
+    }
+
+    // --- Collection 4: Social Service Welfare Activities ---
+    match /welfare_activities/{activityId} {
+      allow get: if isValidId(activityId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(activityId) &&
+        isValidWelfareActivity(incoming()) &&
+        canManageWelfare() &&
+        incoming().handledByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/beneficiaries/$(incoming().beneficiaryId));
+
+      allow update: if isValidId(activityId) &&
+        isValidWelfareActivity(incoming()) &&
+        canManageWelfare() &&
+        incoming().beneficiaryId == existing().beneficiaryId &&
+        incoming().handledByUid == existing().handledByUid &&
+        incoming().handledByName == existing().handledByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        ((existing().status != 'completed' && existing().status != 'rejected') || isSystemAdmin() || isSuperAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'beneficiaryName', 'beneficiaryNic', 'serviceCategory', 'serviceTitle',
+          'amountOrQty', 'numericAmount', 'status', 'dateIssued', 'remarks', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(activityId) && canDeleteRecords();
+    }
+
+    // --- Collection 5: Voluntary Organizations / NGOs ---
+    match /voluntary_orgs/{orgId} {
+      allow get: if isValidId(orgId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(orgId) &&
+        isValidVoluntaryOrg(incoming()) &&
+        canManageWelfare() &&
+        incoming().handledByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(orgId) &&
+        isValidVoluntaryOrg(incoming()) &&
+        canManageWelfare() &&
+        incoming().handledByUid == existing().handledByUid &&
+        incoming().handledByName == existing().handledByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'orgName', 'regNo', 'regDate', 'address', 'gnDivision', 'registrationScope',
+          'presidentInfo', 'secretaryInfo', 'treasurerInfo', 'auditReportStatus',
+          'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(orgId) && canDeleteRecords();
+    }
+
+    // --- Collection 6: Division Programs ---
+    match /division_programs/{recordId} {
+      allow get: if isValidId(recordId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(recordId) &&
+        isValidDivisionProgram(incoming()) &&
+        canManageWelfare() &&
+        incoming().handledByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(recordId) &&
+        isValidDivisionProgram(incoming()) &&
+        canManageWelfare() &&
+        incoming().handledByUid == existing().handledByUid &&
+        incoming().handledByName == existing().handledByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'programModule', 'referenceNo', 'beneficiaryOrEntityName', 'nicOrId', 'phone',
+          'gnDivision', 'programDetail', 'amountOrMetric', 'status', 'recordDate', 'remarks', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(recordId) && canDeleteRecords();
+    }
+
+    // --- Collection 7: Section & Sub-Section Excel Field Schemas ---
+    match /section_schemas/{schemaId} {
+      allow get: if isValidId(schemaId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create, update: if isValidId(schemaId) &&
+        isValidSectionSchema(incoming()) &&
+        (isSuperAdmin() || isActiveStaff()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(schemaId) && (
+        isSystemAdmin() ||
+        isSuperAdmin() ||
+        (isActiveStaff() && existing().isCustomSubSection == true && existing().createdByUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection 8: Unified Subject Section & Sub-Section Records ---
+    match /subject_records/{recordId} {
+      allow get: if isValidId(recordId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(recordId) &&
+        isValidSubjectRecord(incoming()) &&
+        (canCreateBeneficiary() || canManageWelfare()) &&
+        incoming().submittedByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(recordId) &&
+        isValidSubjectRecord(incoming()) &&
+        (canEditBeneficiary() || canManageWelfare() || (isActiveStaff() && existing().submittedByUid == request.auth.uid)) &&
+        incoming().submittedByUid == existing().submittedByUid &&
+        incoming().submittedByName == existing().submittedByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sectionId', 'subSectionId', 'referenceNo', 'titleOrName', 'nicOrRegNo',
+          'gnDivision', 'recordDate', 'recordYear', 'recordMonth', 'numericValue',
+          'status', 'remarks', 'dynamicFields', 'submittedByDesignation', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(recordId) && (
+        canDeleteRecords() ||
+        (isActiveStaff() && existing().submittedByUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection 9: Individual Officer Performance & Progress ---
+    match /officer_progress/{progressId} {
+      allow get: if isValidId(progressId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(progressId) &&
+        isValidOfficerProgress(incoming()) &&
+        isActiveStaff() &&
+        incoming().officerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(progressId) &&
+        isValidOfficerProgress(incoming()) &&
+        ((isActiveStaff() && existing().officerUid == request.auth.uid) || isSystemAdmin() || isSuperAdmin()) &&
+        incoming().officerUid == existing().officerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'officerName', 'officerDesignation', 'officerRole', 'sectionId', 'subSectionId',
+          'periodYear', 'periodMonth', 'taskTitle', 'targetCount', 'completedCount',
+          'progressPercent', 'status', 'remarks', 'recordDate', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(progressId) && (
+        (isActiveStaff() && existing().officerUid == request.auth.uid) ||
+        canDeleteRecords() ||
+        isSystemAdmin() ||
+        isSuperAdmin()
+      );
+    }
+
+    // --- Collection 10: Audit Logs ---
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) &&
+        (isSuperAdmin() || (isSystemAdmin() && existing().actorTier == 'staff'));
+      allow list: if isSuperAdmin() || (isSystemAdmin() && existing().actorTier == 'staff');
+
+      allow create: if isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time && (
+          (isSuperAdmin() && incoming().actorTier in ['staff', 'super_admin']) ||
+          (
+            isActiveStaff() &&
+            incoming().actorTier == 'staff' &&
+            incoming().actorRole in [
+              'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
+              'administrative_officer', 'divisional_secretary', 'assistant_ds', 'system_admin'
+            ]
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    // --- Collection 11: Shared System Settings (Primary + Per-Section 01..16 + Branches B01..B08 Google Sheets) ---
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create, update: if isValidId(settingId) && (
+        (
+          settingId.matches('^(sheet_config|section_(0[1-9]|1[0-6]|B0[1-8]))$') &&
+          isValidSystemSetting(incoming()) &&
+          canSyncSheets() &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time
+        ) ||
+        (
+          settingId == 'external_apps' &&
+          isValidExternalAppsSetting(incoming()) &&
+          (isSystemAdmin() || isSuperAdmin()) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time
+        ) ||
+        (
+          settingId == 'office_config' &&
+          isValidOfficeConfigSetting(incoming()) &&
+          (isSystemAdmin() || isSuperAdmin()) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time
+        )
+      );
+
+      allow delete: if isValidId(settingId) && isSuperAdmin();
+    }
+
+    // --- Collection 12: Institutional Governance Plans & Office Operations ---
+    match /governance_plans/{planId} {
+      allow get: if isValidId(planId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(planId) &&
+        isValidGovernancePlan(incoming()) &&
+        canWriteGovernanceModule(incoming().moduleId) &&
+        incoming().submittedByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(planId) &&
+        isValidGovernancePlan(incoming()) &&
+        incoming().moduleId == existing().moduleId &&
+        incoming().submittedByUid == existing().submittedByUid &&
+        incoming().submittedByName == existing().submittedByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          (
+            (canWriteGovernanceModule(existing().moduleId) || (isActiveStaff() && existing().submittedByUid == request.auth.uid)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'subCategory', 'planYear', 'divisionName', 'titleOrItem', 'fields',
+              'status', 'submittedByDesignation', 'updatedByUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            canActOnRoutedMail(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fields', 'status', 'updatedByUid', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(planId) && (
+        isSuperAdmin() ||
+        isExecutiveStaff() ||
+        canDeleteRecords() ||
+        (isActiveStaff() && existing().submittedByUid == request.auth.uid) ||
+        canWriteGovernanceModule(existing().moduleId)
+      );
+    }
+
+    // --- Collection 13: Annual Administration Report Chapters (01..16) ---
+    match /admin_report_chapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create, update: if isValidId(chapterId) &&
+        isValidAdminReportChapter(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          isSuperAdmin() ||
+          isExecutiveStaff() ||
+          (isActiveStaff() && staffDoc().get('canCompileAdminReport', false) == true) ||
+          (
+            isActiveStaff() &&
+            ('adminReportChapters' in staffDoc()) &&
+            (incoming().chapterNo in staffDoc().adminReportChapters) &&
+            incoming().status in ['draft', 'submitted']
+          )
+        );
+
+      allow delete: if isValidId(chapterId) && (
+        isSuperAdmin() ||
+        isExecutiveStaff() ||
+        (isActiveStaff() && staffDoc().get('canCompileAdminReport', false) == true)
+      );
+    }
+  }
+}

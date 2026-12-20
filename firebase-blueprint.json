@@ -1,0 +1,606 @@
+{
+  "entities": {
+    "SuperAdmin": {
+      "title": "SuperAdmin",
+      "description": "Hidden super administrator record isolated from system admins and officers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "addedBy", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Matara DS staff member with role (Subject Officer, Records Officer, Section Head, DS, ADS, System Admin), NIC, 8-branch (B01-B08), 16-section & custom officer subject assignments, photo, and granular permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "authType": { "type": "string", "enum": ["google", "email", "nic_password"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "staffDivision": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 15000 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "officer",
+            "subject_officer",
+            "records_officer",
+            "section_head",
+            "branch_staff_officer",
+            "administrative_officer",
+            "divisional_secretary",
+            "assistant_ds",
+            "system_admin"
+          ]
+        },
+        "assignedBranches": { "type": "array" },
+        "assignedSections": { "type": "array" },
+        "assignedSubSections": { "type": "array" },
+        "customOfficerSubjects": { "type": "array" },
+        "adminReportChapters": { "type": "array" },
+        "hrPlanBranches": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "canCreateBeneficiary": { "type": "boolean" },
+        "canEditBeneficiary": { "type": "boolean" },
+        "canDeleteBeneficiary": { "type": "boolean" },
+        "canManageWelfare": { "type": "boolean" },
+        "canSyncSheets": { "type": "boolean" },
+        "canExportData": { "type": "boolean" },
+        "canEditResourceProfile": { "type": "boolean" },
+        "canCompileAdminReport": { "type": "boolean" },
+        "canEditHrPlan": { "type": "boolean" },
+        "canManageOfficeOps": { "type": "boolean" },
+        "canEnterPostMail": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "designation",
+        "role",
+        "status",
+        "canCreateBeneficiary",
+        "canEditBeneficiary",
+        "canDeleteBeneficiary",
+        "canManageWelfare",
+        "canSyncSheets",
+        "canExportData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Beneficiary": {
+      "title": "Beneficiary",
+      "description": "Disabled or elderly citizen registered with Matara DS Social Services Division.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "fileNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "guardianName": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "disabilityStatus": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "beneficiaryGroup": { "type": "string", "enum": ["disabled", "elderly", "both"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "qrCode": { "type": "string", "maxLength": 64 },
+        "rehabPlan": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "serialNo",
+        "fileNo",
+        "name",
+        "guardianName",
+        "address",
+        "gnDivision",
+        "disabilityStatus",
+        "beneficiaryGroup",
+        "phone",
+        "nic",
+        "dob",
+        "gender",
+        "qrCode",
+        "rehabPlan",
+        "createdByUid",
+        "createdByName",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WelfareActivity": {
+      "title": "WelfareActivity",
+      "description": "Social service welfare aid record (allowances, assistive equipment, housing aid, rehabilitation).",
+      "type": "object",
+      "properties": {
+        "beneficiaryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiaryName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "beneficiaryNic": { "type": "string", "maxLength": 20 },
+        "serviceCategory": { "type": "string", "enum": ["allowance", "equipment", "housing_aid", "rehabilitation"] },
+        "serviceTitle": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "amountOrQty": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "numericAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["requested", "approved", "disbursed", "completed", "rejected"] },
+        "dateIssued": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "handledByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handledByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "beneficiaryId",
+        "beneficiaryName",
+        "beneficiaryNic",
+        "serviceCategory",
+        "serviceTitle",
+        "amountOrQty",
+        "numericAmount",
+        "status",
+        "dateIssued",
+        "remarks",
+        "handledByUid",
+        "handledByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoluntaryOrg": {
+      "title": "VoluntaryOrg",
+      "description": "Voluntary Social Service Organization / NGO registered under Act No. 31 of 1980.",
+      "type": "object",
+      "properties": {
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "regNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "regDate": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "registrationScope": { "type": "string", "enum": ["ds", "district", "national", "foreign"] },
+        "presidentInfo": { "type": "string", "maxLength": 180 },
+        "secretaryInfo": { "type": "string", "maxLength": 180 },
+        "treasurerInfo": { "type": "string", "maxLength": 180 },
+        "auditReportStatus": { "type": "string", "maxLength": 100 },
+        "actionPlanStatus": { "type": "string", "maxLength": 100 },
+        "progressReportStatus": { "type": "string", "maxLength": 100 },
+        "lastAgmDate": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "pending_renewal", "inactive"] },
+        "handledByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handledByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orgName",
+        "regNo",
+        "regDate",
+        "address",
+        "gnDivision",
+        "registrationScope",
+        "presidentInfo",
+        "secretaryInfo",
+        "treasurerInfo",
+        "auditReportStatus",
+        "actionPlanStatus",
+        "progressReportStatus",
+        "lastAgmDate",
+        "status",
+        "handledByUid",
+        "handledByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DivisionProgramRecord": {
+      "title": "DivisionProgramRecord",
+      "description": "Matara Kadawathsathara DS allied social & early childhood program records.",
+      "type": "object",
+      "properties": {
+        "programModule": {
+          "type": "string",
+          "enum": [
+            "nutrition",
+            "preschool",
+            "preschool_breakfast",
+            "guru_abhimani",
+            "women_dev",
+            "child_protection",
+            "medical_destitute",
+            "vocational_livelihood",
+            "field_inspection"
+          ]
+        },
+        "referenceNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "beneficiaryOrEntityName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "nicOrId": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "programDetail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amountOrMetric": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "verified", "active", "completed", "referred"] },
+        "recordDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "handledByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handledByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "programModule",
+        "referenceNo",
+        "beneficiaryOrEntityName",
+        "nicOrId",
+        "phone",
+        "gnDivision",
+        "programDetail",
+        "amountOrMetric",
+        "status",
+        "recordDate",
+        "remarks",
+        "handledByUid",
+        "handledByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SectionSchema": {
+      "title": "SectionSchema",
+      "description": "Dynamic Excel column and custom extra field template per section or sub-section.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "subSectionId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subSectionTitle": { "type": "string", "maxLength": 140 },
+        "sourceFileName": { "type": "string", "maxLength": 160 },
+        "isCustomSubSection": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "columns": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "subSectionId", "columns", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "SubjectRecord": {
+      "title": "SubjectRecord",
+      "description": "Unified record across all 16 subject sections and sub-sections with Excel-imported & custom extra fields.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "subSectionId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "referenceNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "titleOrName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nicOrRegNo": { "type": "string", "maxLength": 40 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "recordDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "recordYear": { "type": "string", "maxLength": 8 },
+        "recordMonth": { "type": "string", "maxLength": 8 },
+        "numericValue": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "approved", "completed", "rejected"] },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "dynamicFields": { "type": "object" },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "submittedByDesignation": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sectionId",
+        "subSectionId",
+        "referenceNo",
+        "titleOrName",
+        "nicOrRegNo",
+        "gnDivision",
+        "recordDate",
+        "recordYear",
+        "recordMonth",
+        "numericValue",
+        "status",
+        "remarks",
+        "dynamicFields",
+        "submittedByUid",
+        "submittedByName",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OfficerProgress": {
+      "title": "OfficerProgress",
+      "description": "Individual performance & progress log entered by Subject Officers and Clerical/Records Officers.",
+      "type": "object",
+      "properties": {
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerDesignation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "officerRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sectionId": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "subSectionId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "periodYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "periodMonth": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetCount": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed", "delayed"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "recordDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "officerUid",
+        "officerName",
+        "officerDesignation",
+        "officerRole",
+        "sectionId",
+        "subSectionId",
+        "periodYear",
+        "periodMonth",
+        "taskTitle",
+        "targetCount",
+        "completedCount",
+        "progressPercent",
+        "status",
+        "remarks",
+        "recordDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable action audit trail with hidden super admin tier isolation.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actorRole": {
+          "type": "string",
+          "enum": [
+            "officer",
+            "subject_officer",
+            "records_officer",
+            "section_head",
+            "branch_staff_officer",
+            "administrative_officer",
+            "divisional_secretary",
+            "assistant_ds",
+            "system_admin",
+            "super_admin"
+          ]
+        },
+        "actorTier": { "type": "string", "enum": ["staff", "super_admin"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorUid",
+        "actorEmail",
+        "actorName",
+        "actorRole",
+        "actorTier",
+        "action",
+        "targetType",
+        "targetId",
+        "details",
+        "createdAt"
+      ]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Shared Google Sheets and per-section Apps Script endpoint configuration without storing secrets.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 16 },
+        "ownerEmail": { "type": "string", "maxLength": 200 },
+        "spreadsheetId": { "type": "string", "maxLength": 200 },
+        "sheetTitle": { "type": "string", "maxLength": 120 },
+        "appsScriptUrl": { "type": "string", "maxLength": 350 },
+        "discoveredTabs": { "type": "array" },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "spreadsheetId",
+        "sheetTitle",
+        "appsScriptUrl",
+        "lastSyncedAt",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "OfficeBrandingConfig": {
+      "title": "OfficeBrandingConfig",
+      "description": "Multi-office white-label branding and defaults stored at system_settings/office_config for deploying to any DS or District Secretariat.",
+      "type": "object",
+      "properties": {
+        "appTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "officeNameSi": { "type": "string", "maxLength": 200 },
+        "officeNameEn": { "type": "string", "maxLength": 200 },
+        "officeNameTa": { "type": "string", "maxLength": 200 },
+        "districtName": { "type": "string", "maxLength": 100 },
+        "provinceName": { "type": "string", "maxLength": 100 },
+        "officeCode": { "type": "string", "maxLength": 40 },
+        "defaultTempPassword": { "type": "string", "minLength": 6, "maxLength": 64 },
+        "logoUrl": { "type": "string", "maxLength": 50000 },
+        "defaultGnCount": { "type": "number", "minimum": 1, "maximum": 500 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "appTitle",
+        "officeNameSi",
+        "officeNameEn",
+        "officeNameTa",
+        "districtName",
+        "provinceName",
+        "officeCode",
+        "defaultTempPassword",
+        "defaultGnCount",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "GovernancePlan": {
+      "title": "GovernancePlan",
+      "description": "DS institutional governance plans, resource profile entries, HR plans, action/strategic/procurement plans, and office operations.",
+      "type": "object",
+      "properties": {
+        "moduleId": {
+          "type": "string",
+          "enum": [
+            "resource_profile",
+            "hr_plan_cadre",
+            "hr_plan_3d_gap",
+            "hr_plan_priority",
+            "action_plan",
+            "strategic_plan",
+            "activity_plan",
+            "procurement_plan",
+            "post_mail",
+            "inventory",
+            "maintenance"
+          ]
+        },
+        "subCategory": { "type": "string", "maxLength": 48 },
+        "planYear": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "divisionName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleOrItem": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fields": { "type": "object" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "approved", "final"] },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "submittedByDesignation": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "moduleId",
+        "planYear",
+        "divisionName",
+        "titleOrItem",
+        "fields",
+        "status",
+        "submittedByUid",
+        "submittedByName",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminReportChapter": {
+      "title": "AdminReportChapter",
+      "description": "Annual Administration Report chapter (01-16) updated by assigned division officers and compiled by chief compiler officer.",
+      "type": "object",
+      "properties": {
+        "reportYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "chapterNo": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "chapterTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "divisionName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "narrativeText": { "type": "string", "maxLength": 12000 },
+        "columns": { "type": "array" },
+        "rows": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "compiled", "final"] },
+        "assignedUid": { "type": "string", "maxLength": 128 },
+        "assignedName": { "type": "string", "maxLength": 150 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedByDesignation": { "type": "string", "maxLength": 120 },
+        "finalApprovedBy": { "type": "string", "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportYear",
+        "chapterNo",
+        "chapterTitle",
+        "divisionName",
+        "narrativeText",
+        "columns",
+        "rows",
+        "status",
+        "updatedByUid",
+        "updatedByName",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/super_admins/{uid}": {
+      "schema": { "$ref": "#/entities/SuperAdmin" },
+      "description": "Restricted hidden super administrator accounts isolated from system admins."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Divisional Secretariat staff across 8 core branches (B01-B08), 16 Social Services subject sections, custom sub-sections, executive roles, and system admins."
+    },
+    "/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/Beneficiary" },
+      "description": "Registered disabled and elderly beneficiary records."
+    },
+    "/welfare_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/WelfareActivity" },
+      "description": "Social service welfare aid records (allowances, equipment, housing aid, rehab)."
+    },
+    "/voluntary_orgs/{orgId}": {
+      "schema": { "$ref": "#/entities/VoluntaryOrg" },
+      "description": "Voluntary social service organizations / NGOs registered under Act No. 31 of 1980."
+    },
+    "/division_programs/{recordId}": {
+      "schema": { "$ref": "#/entities/DivisionProgramRecord" },
+      "description": "Allied social & early childhood program records."
+    },
+    "/section_schemas/{schemaId}": {
+      "schema": { "$ref": "#/entities/SectionSchema" },
+      "description": "Excel header and custom extra-field schemas per section and sub-section."
+    },
+    "/subject_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SubjectRecord" },
+      "description": "Section & sub-section records with Excel dynamic columns and custom extra fields."
+    },
+    "/officer_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/OfficerProgress" },
+      "description": "Officer performance and progress targets logged by Subject and Records Officers."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Tamper-evident audit logs isolated by actorTier."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "Shared primary and per-section Google Sheets sync endpoints."
+    },
+    "/governance_plans/{planId}": {
+      "schema": { "$ref": "#/entities/GovernancePlan" },
+      "description": "DS Resource Profile, Division HR Plans, Action Plans, 5-Year Strategic Plans, Activity Plans, Procurement Plans, and Office Ops."
+    },
+    "/admin_report_chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/AdminReportChapter" },
+      "description": "Annual Administration Report chapters compiled year-wise across DS divisions."
+    }
+  }
+}

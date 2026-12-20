@@ -1,0 +1,6 @@
+{
+  "name": "Matara DS Social Services System",
+  "description": "Digital beneficiary registry, social welfare tracking, QR ID management, and Google Sheets sync for the Social Services Division of Matara Divisional Secretariat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

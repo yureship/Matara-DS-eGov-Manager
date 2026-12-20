@@ -1,0 +1,322 @@
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  getAuth,
+  GoogleAuthProvider,
+  linkWithCredential,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+  updateProfile,
+  User,
+} from 'firebase/auth';
+import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { isSyntheticNicEmail, nicToAuthEmail } from '../utils/sriLankaUtils';
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+
+const basicGoogleProvider = new GoogleAuthProvider();
+basicGoogleProvider.setCustomParameters({
+  prompt: 'select_account',
+});
+
+// Access token kept strictly in memory (never localStorage/sessionStorage)
+let inMemorySheetsToken: string | null = null;
+let isSigningIn = false;
+
+export const getSheetsAccessToken = (): string | null => inMemorySheetsToken;
+
+export const setSheetsAccessToken = (token: string | null) => {
+  inMemorySheetsToken = token;
+};
+
+export const signInBasicGoogle = async (): Promise<{
+  user: User;
+  sheetsToken: string | null;
+}> => {
+  try {
+    isSigningIn = true;
+    const result = await signInWithPopup(auth, basicGoogleProvider);
+    inMemorySheetsToken = null;
+    return {
+      user: result.user,
+      sheetsToken: null,
+    };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+export const signInWithEmail = async (
+  email: string,
+  password: string
+): Promise<{ user: User }> => {
+  try {
+    isSigningIn = true;
+    const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+    inMemorySheetsToken = null;
+    return { user: result.user };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+export const signInWithNic = async (
+  nic: string,
+  password: string
+): Promise<{ user: User }> => {
+  try {
+    isSigningIn = true;
+    const authEmail = nicToAuthEmail(nic);
+    const result = await signInWithEmailAndPassword(auth, authEmail, password);
+    inMemorySheetsToken = null;
+    return { user: result.user };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+export const sendResetPasswordEmail = async (email: string): Promise<void> => {
+  await sendPasswordResetEmail(auth, email.trim());
+};
+
+export const sendVerificationToCurrentUser = async (): Promise<void> => {
+  if (!auth.currentUser) throw new Error('No signed-in user.');
+  if (isSyntheticNicEmail(auth.currentUser.email)) return;
+  await sendEmailVerification(auth.currentUser);
+};
+
+export const reloadCurrentUser = async (): Promise<User | null> => {
+  if (!auth.currentUser) return null;
+  await reload(auth.currentUser);
+  return auth.currentUser;
+};
+
+export const changeCurrentUserPassword = async (
+  currentPassword: string,
+  newPassword: string
+): Promise<'updated' | 'linked'> => {
+  const user = auth.currentUser;
+  if (!user || !user.email) throw new Error('No authenticated user account found.');
+  const hasPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+
+  if (hasPasswordProvider) {
+    if (!currentPassword) {
+      throw new Error('Current password is required to update password.');
+    }
+    const cred = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, cred);
+    await updatePassword(user, newPassword);
+    return 'updated';
+  }
+
+  try {
+    const cred = EmailAuthProvider.credential(user.email, newPassword);
+    await linkWithCredential(user, cred);
+    return 'linked';
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, basicGoogleProvider);
+      const cred = EmailAuthProvider.credential(user.email, newPassword);
+      await linkWithCredential(user, cred);
+      return 'linked';
+    }
+    throw err;
+  }
+};
+
+export const createStaffEmailAccount = async (
+  emailOrEmpty: string,
+  tempPassword: string,
+  displayName: string,
+  nic?: string
+): Promise<{
+  uid: string;
+  email: string;
+  authType: 'nic_password' | 'email';
+  recovered?: boolean;
+}> => {
+  const secondaryName = 'staff-provisioner';
+  const secondaryApp =
+    getApps().find((a) => a.name === secondaryName) || initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  const useNicAuth = !emailOrEmpty.trim() && Boolean(nic?.trim());
+  const targetAuthEmail = useNicAuth ? nicToAuthEmail(nic!) : emailOrEmpty.trim();
+  const resolvedAuthType: 'nic_password' | 'email' =
+    useNicAuth || isSyntheticNicEmail(targetAuthEmail) ? 'nic_password' : 'email';
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, targetAuthEmail, tempPassword);
+    if (displayName.trim()) {
+      await updateProfile(cred.user, { displayName: displayName.trim() });
+    }
+    if (!useNicAuth && !isSyntheticNicEmail(targetAuthEmail)) {
+      await sendEmailVerification(cred.user).catch(() => undefined);
+    }
+    return {
+      uid: cred.user.uid,
+      email: cred.user.email || targetAuthEmail,
+      authType: resolvedAuthType,
+      recovered: false,
+    };
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/email-already-in-use') {
+      const candidatePasswords = Array.from(
+        new Set([tempPassword, 'Matara@2026'].filter((p) => Boolean(p && p.length >= 6)))
+      );
+      for (const pw of candidatePasswords) {
+        try {
+          const existingCred = await signInWithEmailAndPassword(secondaryAuth, targetAuthEmail, pw);
+          if (displayName.trim() && existingCred.user.displayName !== displayName.trim()) {
+            await updateProfile(existingCred.user, { displayName: displayName.trim() }).catch(
+              () => undefined
+            );
+          }
+          return {
+            uid: existingCred.user.uid,
+            email: existingCred.user.email || targetAuthEmail,
+            authType: resolvedAuthType,
+            recovered: true,
+          };
+        } catch (signInErr) {
+          const siCode = (signInErr as { code?: string })?.code || '';
+          if (
+            siCode !== 'auth/wrong-password' &&
+            siCode !== 'auth/invalid-credential' &&
+            siCode !== 'auth/invalid-login-credentials'
+          ) {
+            throw signInErr;
+          }
+        }
+      }
+      throw new Error(
+        `ගිණුම දැනටමත් පවතී (${nic || targetAuthEmail}) — නමුත් එම නිලධාරියා මුරපදය (password) වෙනස් කර ඇත. මෙම නිලධාරියාට මුල් මුරපදය භාවිත කර නැවත පිවිසීමට හෝ Admin මගින් එම ගිණුම සම්බන්ධ කරන්න. (Account exists with a custom password)`
+      );
+    }
+    throw err;
+  } finally {
+    await signOut(secondaryAuth).catch(() => undefined);
+  }
+};
+
+export const signInWithGoogleWorkspace = async (
+  preferredEmail?: string
+): Promise<{
+  user: User;
+  sheetsToken: string | null;
+}> => {
+  try {
+    isSigningIn = true;
+    const provider = new GoogleAuthProvider();
+    provider.addScope('https://www.googleapis.com/auth/spreadsheets');
+    const hint = preferredEmail || auth.currentUser?.email || '';
+    provider.setCustomParameters(
+      hint
+        ? { prompt: 'consent select_account', login_hint: hint }
+        : { prompt: 'consent select_account' }
+    );
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    inMemorySheetsToken = credential?.accessToken ?? null;
+    return {
+      user: result.user,
+      sheetsToken: inMemorySheetsToken,
+    };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+export const signOutUser = async () => {
+  inMemorySheetsToken = null;
+  await signOut(auth);
+};
+
+export const subscribeToAuth = (
+  onChange: (user: User | null, isSigningInNow: boolean) => void
+) => {
+  return onAuthStateChanged(auth, (user) => {
+    if (!user) {
+      inMemorySheetsToken = null;
+    }
+    onChange(user, isSigningIn);
+  });
+};
+
+// Startup Firestore connection check
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Firestore connection offline: please verify Firebase configuration.');
+    }
+  }
+}
+testConnection();
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
