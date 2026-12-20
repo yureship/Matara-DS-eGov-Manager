@@ -48,6 +48,7 @@ import {
   ALL_SECTION_IDS,
   ALL_SUBSECTION_IDS,
   BOOTSTRAP_SUPER_ADMIN_EMAIL,
+  isSyntheticNicEmail,
   normalizeNic,
   STATE_EMBLEM_URL,
   SUPER_ADMIN_DISPLAY_NAME,
@@ -78,7 +79,10 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
   const isBootstrap = Boolean(user.emailVerified && email === BOOTSTRAP_SUPER_ADMIN_EMAIL.toLowerCase());
 
   let isListedSuperAdmin = false;
-  if (!isBootstrap && user.emailVerified) {
+  const isPasswordUser =
+    isSyntheticNicEmail(user.email) ||
+    user.providerData.some((p) => p.providerId === 'password');
+  if (!isBootstrap && (user.emailVerified || isPasswordUser)) {
     try {
       const saSnap = await getDoc(doc(db, 'super_admins', user.uid));
       isListedSuperAdmin = saSnap.exists();

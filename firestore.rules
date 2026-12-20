@@ -37,7 +37,7 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return isBootstrapSuperAdmin() ||
-        (isGoogleVerifiedUser() && exists(/databases/$(database)/documents/super_admins/$(request.auth.uid)));
+        (isSignedIn() && exists(/databases/$(database)/documents/super_admins/$(request.auth.uid)));
     }
 
     function hasStaffProfile() {
@@ -570,7 +570,7 @@ service cloud.firestore {
 
     // --- Collection 1: Hidden Super Admins ---
     match /super_admins/{uid} {
-      allow get: if isValidId(uid) && isSuperAdmin();
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
       allow create: if isValidId(uid) &&
         isSuperAdmin() &&

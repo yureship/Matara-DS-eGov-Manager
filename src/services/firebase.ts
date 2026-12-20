@@ -194,6 +194,11 @@ export const createStaffEmailAccount = async (
     };
   } catch (err) {
     const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/too-many-requests') {
+      throw new Error(
+        'කෙටි වේලාවකදී බොහෝ උත්සාහයන් සිදු කළ නිසා Firebase තාවකාලිකව අවහිර කර ඇත. කරුණාකර විනාඩි 5–10ක් රැඳී නැවත උත්සාහ කරන්න, නැතිනම් වෙනත් Username එකක් (උදා: Super_Admin2) භාවිතා කරන්න. (Firebase: auth/too-many-requests)'
+      );
+    }
     if (code === 'auth/email-already-in-use') {
       const candidatePasswords = Array.from(
         new Set([tempPassword, 'Matara@2026'].filter((p) => Boolean(p && p.length >= 6)))
@@ -214,6 +219,11 @@ export const createStaffEmailAccount = async (
           };
         } catch (signInErr) {
           const siCode = (signInErr as { code?: string })?.code || '';
+          if (siCode === 'auth/too-many-requests') {
+            throw new Error(
+              'කෙටි වේලාවකදී බොහෝ උත්සාහයන් සිදු කළ නිසා Firebase තාවකාලිකව අවහිර කර ඇත. කරුණාකර විනාඩි 5–10ක් රැඳී නැවත උත්සාහ කරන්න, නැතිනම් වෙනත් Username එකක් (උදා: Super_Admin2) භාවිතා කරන්න. (Firebase: auth/too-many-requests)'
+            );
+          }
           if (
             siCode !== 'auth/wrong-password' &&
             siCode !== 'auth/invalid-credential' &&
@@ -224,7 +234,7 @@ export const createStaffEmailAccount = async (
         }
       }
       throw new Error(
-        `ගිණුම දැනටමත් පවතී (${nic || targetAuthEmail}) — නමුත් එම නිලධාරියා මුරපදය (password) වෙනස් කර ඇත. මෙම නිලධාරියාට මුල් මුරපදය භාවිත කර නැවත පිවිසීමට හෝ Admin මගින් එම ගිණුම සම්බන්ධ කරන්න. (Account exists with a custom password)`
+        `ගිණුම දැනටමත් පවතී (${nic || targetAuthEmail}) — නමුත් එම ගිණුමට වෙනත් මුරපදයක් (password) ඇත. කලින් භාවිතා කළ මුරපදය යොදා උත්සාහ කරන්න, නැතිනම් Firebase Console → Authentication වෙතින් එම ගිණුම Delete කර නැවත සාදන්න.`
       );
     }
     throw err;

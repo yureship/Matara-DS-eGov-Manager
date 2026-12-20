@@ -2247,6 +2247,21 @@ function WorkspaceApp() {
                     await addSuperAdmin({ uid, email, displayName, addedByUid: user.uid });
                     await loadWorkspaceData(identity);
                   }}
+                  onCreatePasswordSuperAdmin={async (username, password, displayName) => {
+                    const { uid, email } = await createStaffEmailAccount(
+                      '',
+                      password,
+                      displayName.trim() || username.trim() || 'Super Admin',
+                      username.trim()
+                    );
+                    await addSuperAdmin({
+                      uid,
+                      email,
+                      displayName: displayName.trim() || username.trim() || 'Super Admin',
+                      addedByUid: user.uid,
+                    });
+                    await loadWorkspaceData(identity);
+                  }}
                   onRemoveSuperAdmin={async (record) => {
                     await removeSuperAdmin(record.uid);
                     await loadWorkspaceData(identity);

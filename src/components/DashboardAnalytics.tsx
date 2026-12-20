@@ -450,49 +450,51 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         </div>
       </div>
 
-      {/* Executive Summary Metrics Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[0]}`}>
-          <p className="text-xs font-semibold text-cyan-950/80 dark:text-cyan-200">
-            {t(lang, 'අංශ හා විෂය වාර්තා (Records)', 'Branch & Subject Records', 'பிரிவுப் பதிவுகள்')}
-          </p>
-          <p className="text-2xl font-extrabold font-mono-tabular text-slate-900 dark:text-white">
-            {
-              subjectRecords.filter(
-                (r) =>
-                  isExecutiveOversight ||
-                  (isBranchId(r.sectionId)
-                    ? assignedBranches.includes(r.sectionId)
-                    : assignedSections.includes(r.sectionId))
-              ).length
-            }
-          </p>
+      {/* Executive Summary Metrics Strip (hidden for Super Admin) */}
+      {currentOfficerRole !== 'super_admin' && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[0]}`}>
+            <p className="text-xs font-semibold text-cyan-950/80 dark:text-cyan-200">
+              {t(lang, 'අංශ හා විෂය වාර්තා (Records)', 'Branch & Subject Records', 'பிரிவுப் பதிவுகள்')}
+            </p>
+            <p className="text-2xl font-extrabold font-mono-tabular text-slate-900 dark:text-white">
+              {
+                subjectRecords.filter(
+                  (r) =>
+                    isExecutiveOversight ||
+                    (isBranchId(r.sectionId)
+                      ? assignedBranches.includes(r.sectionId)
+                      : assignedSections.includes(r.sectionId))
+                ).length
+              }
+            </p>
+          </div>
+          <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[1]}`}>
+            <p className="text-xs font-semibold text-sky-950/80 dark:text-sky-200">
+              {t(lang, '66-GN ප්‍රතිලාභී ලේඛනය', '66-GN Registry Citizens', '66-GN பயனாளிகள்')}
+            </p>
+            <p className="text-2xl font-extrabold font-mono-tabular text-sky-950 dark:text-sky-50">
+              {beneficiaries.length}
+            </p>
+          </div>
+          <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[2]}`}>
+            <p className="text-xs font-semibold text-amber-950/80 dark:text-amber-200">
+              {t(lang, 'සමාජ සේවා ආධාර හා NGO', 'Welfare & NGOs', 'நலன் & தொண்டு அமைப்பு')}
+            </p>
+            <p className="text-2xl font-extrabold font-mono-tabular text-amber-950 dark:text-amber-50">
+              {welfareActivities.length + voluntaryOrgs.length}
+            </p>
+          </div>
+          <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[3]}`}>
+            <p className="text-xs font-semibold text-violet-950/80 dark:text-violet-200">
+              {t(lang, 'සක්‍රිය නිලධාරීන්', 'Active Staff Officers', 'செயலில் உள்ள உத்தியோகத்தர்கள்')}
+            </p>
+            <p className="text-2xl font-extrabold font-mono-tabular text-violet-950 dark:text-violet-50">
+              {visibleOfficers.length}
+            </p>
+          </div>
         </div>
-        <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[1]}`}>
-          <p className="text-xs font-semibold text-sky-950/80 dark:text-sky-200">
-            {t(lang, '66-GN ප්‍රතිලාභී ලේඛනය', '66-GN Registry Citizens', '66-GN பயனாளிகள்')}
-          </p>
-          <p className="text-2xl font-extrabold font-mono-tabular text-sky-950 dark:text-sky-50">
-            {beneficiaries.length}
-          </p>
-        </div>
-        <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[2]}`}>
-          <p className="text-xs font-semibold text-amber-950/80 dark:text-amber-200">
-            {t(lang, 'සමාජ සේවා ආධාර හා NGO', 'Welfare & NGOs', 'நலன் & தொண்டு அமைப்பு')}
-          </p>
-          <p className="text-2xl font-extrabold font-mono-tabular text-amber-950 dark:text-amber-50">
-            {welfareActivities.length + voluntaryOrgs.length}
-          </p>
-        </div>
-        <div className={`rounded-2xl p-4 space-y-1 ${KPI_CARD_PALETTES[3]}`}>
-          <p className="text-xs font-semibold text-violet-950/80 dark:text-violet-200">
-            {t(lang, 'සක්‍රිය නිලධාරීන්', 'Active Staff Officers', 'செயலில் உள்ள உத்தியோகத்தர்கள்')}
-          </p>
-          <p className="text-2xl font-extrabold font-mono-tabular text-violet-950 dark:text-violet-50">
-            {visibleOfficers.length}
-          </p>
-        </div>
-      </div>
+      )}
 
       {/* Officer Performance & Progress Comparison (Subject Officer vs Clerical/Records Officer) */}
       <div className="glass-surface rounded-2xl p-5 space-y-4">

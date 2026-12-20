@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Crown,
   Download,
+  Eye,
   EyeOff,
   FileSpreadsheet,
   KeyRound,
@@ -129,6 +130,7 @@ interface AccessControlPanelProps {
   onClearAllStaff?: () => Promise<number>;
   onHandoverSystemAdmin?: (targetStaff: StaffMember) => Promise<void>;
   onAddSuperAdmin: (uid: string, email: string, displayName: string) => Promise<void>;
+  onCreatePasswordSuperAdmin?: (username: string, password: string, displayName: string) => Promise<void>;
   onRemoveSuperAdmin: (record: SuperAdminRecord) => Promise<void>;
   officeConfig?: OfficeBrandingConfig;
   onSaveOfficeConfig?: (cfg: Omit<OfficeBrandingConfig, 'updatedByUid' | 'updatedAt'>) => Promise<void>;
@@ -173,6 +175,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   onClearAllStaff,
   onHandoverSystemAdmin,
   onAddSuperAdmin,
+  onCreatePasswordSuperAdmin,
   onRemoveSuperAdmin,
   officeConfig,
   onSaveOfficeConfig,
@@ -274,6 +277,14 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   const [saEmail, setSaEmail] = useState('');
   const [saName, setSaName] = useState('');
   const [addingSa, setAddingSa] = useState(false);
+
+  // Username + Password Super Admin creation (e.g., Super_Admin)
+  const [saUsername, setSaUsername] = useState('Super_Admin');
+  const [saPassword, setSaPassword] = useState('');
+  const [saShowPassword, setSaShowPassword] = useState(false);
+  const [saPasswordName, setSaPasswordName] = useState('Super Admin');
+  const [creatingPasswordSa, setCreatingPasswordSa] = useState(false);
+  const [saVaultMsg, setSaVaultMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -981,13 +992,68 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
     e.preventDefault();
     if (!saUid.trim() || !saEmail.trim()) return;
     setAddingSa(true);
+    setSaVaultMsg(null);
     try {
       await onAddSuperAdmin(saUid.trim(), saEmail.trim(), saName.trim() || saEmail.trim());
+      setSaVaultMsg({
+        type: 'ok',
+        text: t(
+          lang,
+          `${saEmail.trim()} Super Admin ලෙස එක් කරන ලදී.`,
+          `Added ${saEmail.trim()} as Super Admin.`,
+          `${saEmail.trim()} சூப்பர் நிர்வாகியாக சேர்க்கப்பட்டது.`
+        ),
+      });
       setSaUid('');
       setSaEmail('');
       setSaName('');
+    } catch (err) {
+      setSaVaultMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to add Super Admin.',
+      });
     } finally {
       setAddingSa(false);
+    }
+  };
+
+  const handleCreatePasswordSuperAdminSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreatePasswordSuperAdmin) return;
+    const cleanUser = saUsername.trim();
+    if (!cleanUser || saPassword.length < 6) {
+      setSaVaultMsg({
+        type: 'err',
+        text: t(
+          lang,
+          'කරුණාකර Username එකක් සහ අවම අක්ෂර 6ක මුරපදයක් ඇතුළත් කරන්න.',
+          'Please enter a Username and a password with at least 6 characters.',
+          'பயனர் பெயர் மற்றும் குறைந்தது 6 எழுத்துக்கள் கொண்ட கடவுச்சொல்லை உள்ளிடவும்.'
+        ),
+      });
+      return;
+    }
+    setCreatingPasswordSa(true);
+    setSaVaultMsg(null);
+    try {
+      await onCreatePasswordSuperAdmin(cleanUser, saPassword, saPasswordName.trim() || 'Super Admin');
+      setSaVaultMsg({
+        type: 'ok',
+        text: t(
+          lang,
+          `සාර්ථකයි! Login පිටුවේ "NIC / පරිශීලක" වෙත ගොස් Username: "${cleanUser}" සහ ඔබ ලබා දුන් මුරපදය ඇතුළත් කර Super Admin ලෙස පිවිසිය හැක.`,
+          `Created! You can now sign in from the Login page under "NIC / Username" using Username "${cleanUser}" and your password.`,
+          `உருவாக்கப்பட்டது! உள்நுழைவுப் பக்கத்தில் "${cleanUser}" மற்றும் கடவுச்சொல் மூலம் உள்நுழையலாம்.`
+        ),
+      });
+      setSaPassword('');
+    } catch (err) {
+      setSaVaultMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to create Super Admin account.',
+      });
+    } finally {
+      setCreatingPasswordSa(false);
     }
   };
 
@@ -2713,51 +2779,167 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
           <div className="glass-surface rounded-2xl p-5 space-y-2 border border-amber-300/60 dark:border-amber-700/60">
             <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-bold text-sm">
               <ShieldAlert className="w-4 h-4" />
-              <span>Hidden Super Admin Vault</span>
+              <span>
+                {t(
+                  lang,
+                  'Hidden Super Admin Vault (රහස්‍ය Super Admin ගිණුම් කළමනාකරණය)',
+                  'Hidden Super Admin Vault',
+                  'மறைக்கப்பட்ட சூப்பர் நிர்வாகி பெட்டகம்'
+                )}
+              </span>
             </div>
-            <p className="text-xs text-emerald-900/75 dark:text-emerald-200/75">
-              Bootstrap Super Admin ({BOOTSTRAP_SUPER_ADMIN_EMAIL}) and additional Super Admins remain invisible to standard staff.
+            <p className="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
+              {t(
+                lang,
+                `මෙම කොටස මගින් පද්ධතියේ සාමාන්‍ය නිලධාරී ලැයිස්තුවට නොපෙනෙන අමතර Super Admin ගිණුම් සාදාගත හැක (${BOOTSTRAP_SUPER_ADMIN_EMAIL} සහ ඔබ එක් කරන ගිණුම්). Google ගිණුමකින් හෝ පහත පරිදි Username (උදා: Super_Admin) සහ Password එකකින් පිවිසෙන ගිණුමක් ලෙස එක් කළ හැක.`,
+                `Bootstrap Super Admin (${BOOTSTRAP_SUPER_ADMIN_EMAIL}) and additional Super Admins remain hidden from standard staff. You can create a Username + Password Super Admin (e.g. Super_Admin) or link an existing Google Firebase UID below.`,
+                `கூடுதல் சூப்பர் நிர்வாகிகளை சாதாரண ஊழியர்களுக்குத் தெரியாமல் இங்கே சேர்க்கலாம்.`
+              )}
             </p>
           </div>
 
-          <form onSubmit={handleAddSuperAdminSubmit} className="glass-surface rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-            <div>
-              <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">Firebase UID</label>
-              <input
-                type="text"
-                required
-                value={saUid}
-                onChange={(e) => setSaUid(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs font-mono-tabular"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">Google Email</label>
-              <input
-                type="email"
-                required
-                value={saEmail}
-                onChange={(e) => setSaEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">Display Name</label>
-              <input
-                type="text"
-                value={saName}
-                onChange={(e) => setSaName(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={addingSa}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800"
+          {saVaultMsg && (
+            <div
+              className={`rounded-2xl px-4 py-3 text-xs border leading-relaxed ${
+                saVaultMsg.type === 'ok'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-950 dark:text-emerald-100'
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-950 dark:text-rose-100'
+              }`}
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Add Super Admin</span>
-            </button>
+              {saVaultMsg.text}
+            </div>
+          )}
+
+          {onCreatePasswordSuperAdmin && (
+            <form
+              onSubmit={handleCreatePasswordSuperAdminSubmit}
+              className="glass-surface rounded-2xl p-5 space-y-3 border border-emerald-500/25"
+            >
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-950 dark:text-emerald-100">
+                <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-300" />
+                <span>
+                  {t(
+                    lang,
+                    'Username සහ Password මගින් Super Admin ගිණුමක් සාදන්න (NIC / පරිශීලක පිවිසුම සඳහා)',
+                    'Create Username & Password Super Admin (Sign in via NIC / Username tab)',
+                    'பயனர் பெயர் மற்றும் கடவுச்சொல் மூலம் சூப்பர் நிர்வாகி உருவாக்கவும்'
+                  )}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                    {t(lang, 'පරිශීලක නාමය (Username)', 'Username', 'பயனர் பெயர்')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={saUsername}
+                    onChange={(e) => setSaUsername(e.target.value)}
+                    placeholder="Super_Admin"
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                    {t(lang, 'මුරපදය (Password)', 'Password (min 6 chars)', 'கடவுச்சொல்')}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={saShowPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={saPassword}
+                      onChange={(e) => setSaPassword(e.target.value)}
+                      placeholder="••••••"
+                      className="w-full pl-3 pr-9 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSaShowPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 dark:text-slate-300"
+                      aria-label="Toggle password visibility"
+                    >
+                      {saShowPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                    {t(lang, 'පෙන්වන නම (Display Name)', 'Display Name', 'பெயர்')}
+                  </label>
+                  <input
+                    type="text"
+                    value={saPasswordName}
+                    onChange={(e) => setSaPasswordName(e.target.value)}
+                    placeholder="Super Admin"
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={creatingPasswordSa}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>
+                    {creatingPasswordSa
+                      ? t(lang, 'සාදමින්...', 'Creating...', 'உருவாக்குகிறது...')
+                      : t(lang, 'Super Admin සාදන්න', 'Create Super Admin', 'உருவாக்குக')}
+                  </span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          <form onSubmit={handleAddSuperAdminSubmit} className="glass-surface rounded-2xl p-5 space-y-3">
+            <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
+              {t(
+                lang,
+                'හෝ Google ගිණුමක් Super Admin ලෙස සම්බන්ධ කරන්න (Firebase UID + Google Email)',
+                'Or link an existing Google account (Firebase UID + Google Email)',
+                'அல்லது Google கணக்கை இணைக்கவும்'
+              )}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">Firebase UID</label>
+                <input
+                  type="text"
+                  required
+                  value={saUid}
+                  onChange={(e) => setSaUid(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">Google Email</label>
+                <input
+                  type="email"
+                  required
+                  value={saEmail}
+                  onChange={(e) => setSaEmail(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">Display Name</label>
+                <input
+                  type="text"
+                  value={saName}
+                  onChange={(e) => setSaName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={addingSa}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Add Super Admin</span>
+              </button>
+            </div>
           </form>
 
           <div className="glass-surface rounded-2xl divide-y divide-emerald-900/10 dark:divide-emerald-400/15">

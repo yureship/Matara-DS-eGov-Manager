@@ -57,16 +57,17 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       setLocalMsg({
         type: 'err',
         text:
-          err instanceof Error && err.message.includes('invalid-credential')
+          err instanceof Error &&
+          (err.message.includes('invalid-credential') || err.message.includes('wrong-password'))
             ? t(
                 lang,
-                'ජා.හැ.අංකය (NIC) හෝ මුරපදය වැරදිය. කරුණාකර නැවත පරීක්ෂා කරන්න.',
-                'Invalid NIC number or password. Please check and try again.',
-                'தவறான தேசிய அடையாள அட்டை எண் அல்லது கடவுச்சொல்.'
+                'NIC / පරිශීලක නාමය හෝ මුරපදය වැරදිය. කරුණාකර නැවත පරීක්ෂා කරන්න.',
+                'Invalid NIC / Username or password. Please check and try again.',
+                'தவறான NIC / பயனர் பெயர் அல்லது கடவுச்சொல்.'
               )
             : err instanceof Error
             ? err.message
-            : 'NIC sign-in failed.',
+            : 'NIC / Username sign-in failed.',
       });
     } finally {
       setBusyAuth(false);
@@ -306,7 +307,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
                     : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
-                {t(lang, 'NIC පිවිසුම', 'NIC Login', 'NIC உள்நுழைவு')}
+                {t(lang, 'NIC / පරිශීලක', 'NIC / Username', 'NIC / பயனர்')}
               </button>
               <button
                 type="button"
@@ -354,14 +355,19 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
               <form onSubmit={handleNicSubmit} className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t(lang, 'ජාතික හැඳුනුම්පත් අංකය (NIC)', 'National Identity Card (NIC)', 'தேசிய அடையாள அட்டை எண்')}
+                    {t(
+                      lang,
+                      'ජා.හැ.අංකය (NIC) හෝ පරිශීලක නාමය (Username)',
+                      'NIC Number or Username',
+                      'தேசிய அடையாள அட்டை எண் / பயனர் பெயர்'
+                    )}
                   </label>
                   <input
                     type="text"
                     required
                     value={nic}
                     onChange={(e) => setNic(e.target.value)}
-                    placeholder="199512345678 / 951234567V"
+                    placeholder="199512345678 / Super_Admin"
                     className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm font-mono-tabular"
                   />
                 </div>
@@ -387,15 +393,15 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
                   <span>
                     {busyAuth
                       ? t(lang, 'පිවිසෙමින්...', 'Signing in...', 'உள்நுழைகிறது...')
-                      : t(lang, 'NIC මගින් පිවිසෙන්න', 'Sign In with NIC', 'NIC மூலம் உள்நுழையவும்')}
+                      : t(lang, 'NIC / Username මගින් පිවිසෙන්න', 'Sign In with NIC / Username', 'NIC / பயனர் மூலம் உள்நுழையவும்')}
                   </span>
                 </button>
                 <p className="text-[11px] text-slate-700 dark:text-slate-300 text-center">
                   {t(
                     lang,
-                    'System Admin විසින් ලබා දුන් NIC අංකය සහ මුරපදය ඇතුළත් කරන්න.',
-                    'Enter the NIC number and password issued by your System Administrator.',
-                    'கணினி நிர்வாகி வழங்கிய NIC மற்றும் கடவுச்சொல்லை உள்ளிடவும்.'
+                    'ලබා දී ඇති NIC අංකය (හෝ Super_Admin වැනි Username) සහ මුරපදය ඇතුළත් කරන්න.',
+                    'Enter the NIC number (or Username such as Super_Admin) and password issued by Admin.',
+                    'வழங்கப்பட்ட NIC அல்லது பயனர் பெயர் மற்றும் கடவுச்சொல்லை உள்ளிடவும்.'
                   )}
                 </p>
               </form>
