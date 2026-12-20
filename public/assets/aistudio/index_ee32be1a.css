@@ -1,0 +1,229 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans Sinhala', sans-serif;
+    --font-sans: 'Public Sans', 'Noto Sans Sinhala', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #eef4ff;
+    color: #0f172a;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  .dark body {
+    background-color: #050814;
+    color: #f1f5f9;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Light Mode: Vivid Pastel & Bright Mesh Gradient Canvas */
+.glass-canvas {
+  background-color: #eef4ff;
+  background-image:
+    radial-gradient(at 10% 12%, rgba(56, 189, 248, 0.28) 0px, transparent 46%),
+    radial-gradient(at 88% 8%, rgba(167, 139, 250, 0.24) 0px, transparent 44%),
+    radial-gradient(at 82% 86%, rgba(52, 211, 153, 0.22) 0px, transparent 46%),
+    radial-gradient(at 16% 84%, rgba(251, 191, 36, 0.16) 0px, transparent 48%);
+}
+
+/* Dark Mode: Deep Obsidian Canvas with Luminous Edge Glows */
+.dark .glass-canvas {
+  background-color: #050814;
+  background-image:
+    radial-gradient(at 12% 10%, rgba(34, 211, 238, 0.18) 0px, transparent 44%),
+    radial-gradient(at 88% 12%, rgba(99, 102, 241, 0.22) 0px, transparent 46%),
+    radial-gradient(at 80% 88%, rgba(16, 185, 129, 0.14) 0px, transparent 44%),
+    radial-gradient(at 15% 88%, rgba(56, 189, 248, 0.12) 0px, transparent 48%);
+}
+
+/* Frosted Glass Surface (Light Airy Frost / Dark Smoked Neon Edge) */
+.glass-surface {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.66) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 12px 34px -8px rgba(30, 58, 95, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dark .glass-surface {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.78) 0%, rgba(9, 14, 29, 0.66) 100%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  box-shadow:
+    0 14px 40px -10px rgba(0, 0, 0, 0.65),
+    0 0 24px -8px rgba(34, 211, 238, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glass-dark-sidebar {
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.9) 0%, rgba(17, 34, 58, 0.94) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.dark .glass-dark-sidebar {
+  background: linear-gradient(180deg, rgba(5, 9, 22, 0.88) 0%, rgba(9, 16, 34, 0.94) 100%);
+  border-right: 1px solid rgba(56, 189, 248, 0.2);
+  box-shadow: 4px 0 32px -12px rgba(34, 211, 238, 0.15);
+}
+
+/* Specular UI Component Kit: Inputs & Controls */
+.glass-input {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  color: #0f172a;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.glass-input:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
+}
+
+.dark .glass-input {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.dark .glass-input:focus {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.2), 0 0 16px -4px rgba(34, 211, 238, 0.35);
+}
+
+.dark select.glass-input option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  body.printing-podu190 #root {
+    display: none !important;
+  }
+  .podu-print-portal {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    height: auto !important;
+  }
+  .podu-print-container {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  .podu190-sheet {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+  .podu190-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+  .podu190-page-break:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .monthly-reconcile-print-portal {
+    display: none;
+  }
+  body.printing-monthly-reconcile #root {
+    display: none !important;
+  }
+  body.printing-monthly-reconcile .monthly-reconcile-print-portal {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    page: legal-landscape;
+  }
+  .monthly-reconcile-print-container {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+  }
+  .monthly-reconcile-sheet {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    width: 100% !important;
+  }
+  .monthly-reconcile-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+  .monthly-reconcile-page-break:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  .print-only-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+@page legal-landscape {
+  size: legal landscape;
+  margin: 6mm;
+}

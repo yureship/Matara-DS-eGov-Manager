@@ -475,6 +475,32 @@ function WorkspaceApp() {
     [sectionSchemas]
   );
 
+  const getPortalFirebaseIdToken = useCallback(async () => {
+    return user ? user.getIdToken() : null;
+  }, [user]);
+
+  const pfmsPortalUser = useMemo(() => {
+    if (!user || !identity) return undefined;
+    const displayName = identity.isSuperAdmin
+      ? SUPER_ADMIN_DISPLAY_NAME
+      : identity.staffProfile?.displayName || user.displayName || user.email || 'Officer';
+    const designation = identity.isSuperAdmin
+      ? SUPER_ADMIN_DISPLAY_NAME
+      : identity.staffProfile?.designation || STAFF_ROLE_LABELS[identity.effectiveRole]?.en || 'Officer';
+    return {
+      uid: user.uid,
+      email: user.email || '',
+      nic: identity.staffProfile?.nic || '',
+      displayName,
+      designation,
+      division: identity.staffProfile?.staffDivision || '',
+      role: identity.effectiveRole,
+      isSuperAdmin: identity.isSuperAdmin,
+      isSystemAdmin: identity.isSystemAdmin,
+      isExecutiveOversight: identity.isExecutiveOversight,
+    };
+  }, [user, identity]);
+
   const handleSignIn = async () => {
     setIsSigningIn(true);
     setAuthNotice(null);
@@ -1329,7 +1355,7 @@ function WorkspaceApp() {
                   mainTheme={theme}
                   prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
                   canConfigureUrls={showAdminTab}
-                  getFirebaseIdToken={() => user.getIdToken()}
+                  getFirebaseIdToken={getPortalFirebaseIdToken}
                 />
               ) : (
                 <PersonalFilesModuleWorkspace
@@ -1337,7 +1363,8 @@ function WorkspaceApp() {
                   mainLang={lang}
                   mainTheme={theme}
                   prefillNic={identity.staffProfile?.nic || ''}
-                  getFirebaseIdToken={() => user.getIdToken()}
+                  portalUser={pfmsPortalUser}
+                  getFirebaseIdToken={getPortalFirebaseIdToken}
                 />
               )}
               {showAdminTab && (
@@ -1789,7 +1816,7 @@ function WorkspaceApp() {
                     mainTheme={theme}
                     prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
                     canConfigureUrls={showAdminTab}
-                    getFirebaseIdToken={() => user.getIdToken()}
+                    getFirebaseIdToken={getPortalFirebaseIdToken}
                   />
                   {showAdminTab && (
                     <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
@@ -1838,7 +1865,8 @@ function WorkspaceApp() {
                     mainLang={lang}
                     mainTheme={theme}
                     prefillNic={identity.staffProfile?.nic || ''}
-                    getFirebaseIdToken={() => user.getIdToken()}
+                    portalUser={pfmsPortalUser}
+                    getFirebaseIdToken={getPortalFirebaseIdToken}
                   />
                   {showAdminTab && (
                     <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
