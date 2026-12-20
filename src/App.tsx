@@ -28,6 +28,7 @@ import {
   Shield,
   ShoppingCart,
   Sun,
+  TrendingUp,
   Upload,
   UserCircle2,
   Users,
@@ -179,6 +180,7 @@ import { ConnectedAppsWorkspace } from './components/ConnectedAppsWorkspace';
 import { SocialServicesBranchView } from './components/SocialServicesBranchView';
 import { InventoryDashboard } from './components/InventoryDashboard';
 import { PostMailDashboard } from './components/PostMailDashboard';
+import { InstitutionalProgressWorkspace } from './components/InstitutionalProgressWorkspace';
 import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
 import { PersonalFilesModuleWorkspace } from './modules/personal-files/PersonalFilesModuleWorkspace';
 import {
@@ -190,6 +192,7 @@ type ActiveView =
   | 'dashboard'
   | 'social_services'
   | DashboardGovernanceView
+  | 'progress'
   | 'leave_management'
   | 'personal_files'
   | 'section'
@@ -1229,6 +1232,16 @@ function WorkspaceApp() {
             { id: 'strategic_plan', Icon: Compass, label: APP_STRINGS.nav.strategicPlan[lang] },
             { id: 'activity_plan', Icon: ClipboardList, label: APP_STRINGS.nav.activityPlan[lang] },
             { id: 'procurement_plan', Icon: ShoppingCart, label: APP_STRINGS.nav.procurementPlan[lang] },
+            {
+              id: 'progress',
+              Icon: TrendingUp,
+              label: t(
+                lang,
+                'වාර්ෂික හා කාර්තු ප්‍රගතිය',
+                'Annual & Quarterly Progress',
+                'வருடாந்திர & காலாண்டு முன்னேற்றம்'
+              ),
+            },
           ] as const
         ).map((item) => {
           const IconComp = item.Icon;
@@ -1773,6 +1786,51 @@ function WorkspaceApp() {
                   officeConfig={officeConfig}
                   lang={lang}
                   onRefresh={() => loadWorkspaceData(identity)}
+                />
+              )}
+
+              {activeView === 'progress' && (
+                <InstitutionalProgressWorkspace
+                  currentUserUid={user.uid}
+                  currentOfficerName={currentOfficerName}
+                  currentOfficerDesignation={currentRoleLabel}
+                  currentOfficerRole={identity.effectiveRole}
+                  isExecutiveOversight={isExecutiveOversight}
+                  staffMembers={staffMembers}
+                  governancePlans={governancePlans}
+                  adminReportChapters={adminReportChapters}
+                  officerProgress={officerProgress}
+                  sectionSchemas={sectionSchemas}
+                  lang={lang}
+                  onOpenGovernanceView={(view) => {
+                    setActiveView(view);
+                    setMobileMenuOpen(false);
+                  }}
+                  onCreateProgress={async (input: OfficerProgressInput) => {
+                    const id = await createOfficerProgress(input, user, identity);
+                    await logAuditAction({
+                      user,
+                      identity,
+                      action: 'CREATE_OFFICER_PROGRESS',
+                      targetType: 'officer_progress',
+                      targetId: id,
+                      details: `Logged progress for Section ${input.sectionId}: ${input.taskTitle} (${input.completedCount}/${input.targetCount})`,
+                    });
+                    await loadWorkspaceData(identity);
+                  }}
+                  onUpdateProgressStatus={async (
+                    id: string,
+                    status: ProgressStatus,
+                    completedCount: number,
+                    targetCount: number
+                  ) => {
+                    await updateOfficerProgress(id, { status, completedCount, targetCount });
+                    await loadWorkspaceData(identity);
+                  }}
+                  onDeleteProgress={async (item: OfficerProgress) => {
+                    await deleteOfficerProgress(item.id);
+                    await loadWorkspaceData(identity);
+                  }}
                 />
               )}
 

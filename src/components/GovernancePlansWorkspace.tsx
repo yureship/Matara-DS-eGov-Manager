@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Check,
   CheckCircle2,
   Columns3,
@@ -46,10 +45,8 @@ import {
 import { DS_BRANCH_AND_SOCIAL_OPTIONS, DS_DIVISIONS, isExecutiveRole } from '../utils/sriLankaUtils';
 import {
   buildUpstreamContext,
-  computeProgressPeriodMetrics,
   deriveQuarterFromTextOrMonth,
   isAiPlanningModule,
-  PLANNING_CASCADE_STAGES,
   REPORTING_PERIOD_OPTIONS,
   requestAiGeneratedPlan,
 } from '../utils/autoFillAndAiHelpers';
@@ -201,7 +198,6 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   const isPostMail = moduleId === 'post_mail';
   const isHrPlan = moduleId.startsWith('hr_plan_');
   const isAiEligible = isAiPlanningModule(moduleId);
-  const showCascadeAndQuarters = isAiEligible || moduleId === 'resource_profile';
 
   const visibleColumns = useMemo(
     () => (isPostMail ? activeColumns.filter((c) => c.key !== 'routedOfficerUid') : activeColumns),
@@ -404,24 +400,6 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     () => records.filter((r) => r.moduleId === moduleId),
     [records, moduleId]
   );
-
-  const periodMetrics = useMemo(
-    () =>
-      computeProgressPeriodMetrics(
-        officerProgress,
-        moduleRecords,
-        selectedYear === 'ALL' ? '' : selectedYear
-      ),
-    [officerProgress, moduleRecords, selectedYear]
-  );
-
-  const stageCounts = useMemo(() => {
-    const map: Record<number, number> = {};
-    PLANNING_CASCADE_STAGES.forEach((st) => {
-      map[st.stageNo] = records.filter((r) => st.relatedModuleIds.includes(r.moduleId)).length;
-    });
-    return map;
-  }, [records]);
 
   const rowModalUpstream = useMemo(
     () => buildUpstreamContext(moduleId, records, formDivision, formYear, staffMembers || []),
@@ -1133,55 +1111,6 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
             </div>
           </div>
 
-          {/* 5-Stage Planning Cascade Stepper (HR -> Strategic -> Action -> Activity -> Procurement) */}
-          {showCascadeAndQuarters && (
-            <div className="pt-2 border-t border-emerald-900/10 dark:border-emerald-400/15 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-950/80 dark:text-emerald-200/85">
-                  {t(
-                    lang,
-                    'සැලසුම් අනුපිළිවෙළ (Validated Planning Cascade): HR → උපාය මාර්ගික → ක්‍රියාකාරී → ක්‍රියාකාරකම් → ප්‍රසම්පාදන',
-                    'Planning Cascade Flow: HR / Resource → 5-Yr Strategic → Annual Action → Activity → Procurement',
-                    'திட்டமிடல் வரிசை'
-                  )}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {PLANNING_CASCADE_STAGES.map((stage, sIdx) => {
-                  const isActiveStage = stage.relatedModuleIds.includes(moduleId);
-                  return (
-                    <React.Fragment key={stage.stageNo}>
-                      <button
-                        type="button"
-                        onClick={() => onSwitchModule(stage.moduleId)}
-                        title={stage.feedsIntoSi}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
-                          isActiveStage
-                            ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
-                            : 'bg-white/85 dark:bg-emerald-950/75 text-emerald-950 dark:text-emerald-100 border-emerald-900/15 hover:bg-white'
-                        }`}
-                      >
-                        <span>{lang === 'si' ? stage.si : lang === 'ta' ? stage.ta : stage.en}</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-md font-mono-tabular text-[10px] ${
-                            isActiveStage
-                              ? 'bg-white/25 text-white'
-                              : 'bg-emerald-900/10 dark:bg-emerald-800 text-emerald-950 dark:text-emerald-100'
-                          }`}
-                        >
-                          {stageCounts[stage.stageNo] ?? 0}
-                        </span>
-                      </button>
-                      {sIdx < PLANNING_CASCADE_STAGES.length - 1 && (
-                        <ArrowRight className="w-3.5 h-3.5 text-emerald-900/45 dark:text-emerald-300/50 hidden sm:inline" />
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {/* 3-Template Tabs when inside HR Plan */}
           {moduleId.startsWith('hr_plan_') && (
             <div className="flex flex-wrap gap-2 pt-2 border-t border-emerald-900/10 dark:border-emerald-400/15">
@@ -1281,54 +1210,6 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
           )}
         </div>
 
-        {/* Separate Annual vs Quarterly Progress Strip */}
-        {showCascadeAndQuarters && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSelectedPeriodScope('ALL')}
-              className={`rounded-xl p-3 border text-left transition-all cursor-pointer ${
-                selectedPeriodScope === 'ALL'
-                  ? 'bg-emerald-900 dark:bg-emerald-600 text-white border-emerald-900'
-                  : 'glass-surface border-emerald-900/15 text-emerald-950 dark:text-emerald-50 hover:border-purple-500'
-              }`}
-            >
-              <p className="text-[10px] font-bold uppercase opacity-80">
-                {t(lang, 'සියලුම කාලසීමා', 'All Periods', 'அனைத்தும்')}
-              </p>
-              <p className="text-lg font-extrabold font-mono-tabular mt-0.5">{moduleRecords.length}</p>
-            </button>
-            {REPORTING_PERIOD_OPTIONS.map((opt) => {
-              const bucket = periodMetrics[opt.id];
-              const active = selectedPeriodScope === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSelectedPeriodScope(opt.id)}
-                  className={`rounded-xl p-3 border text-left transition-all cursor-pointer ${
-                    active
-                      ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
-                      : 'glass-surface border-emerald-900/15 text-emerald-950 dark:text-emerald-50 hover:border-purple-500'
-                  }`}
-                >
-                  <p className="text-[10px] font-bold truncate">
-                    {opt[lang]}
-                  </p>
-                  <div className="flex items-baseline justify-between gap-2 mt-0.5">
-                    <span className="text-lg font-extrabold font-mono-tabular">
-                      {bucket.planItemsCount}
-                    </span>
-                    <span className={`text-[10px] font-mono-tabular font-bold ${active ? 'text-white/90' : 'text-emerald-700 dark:text-emerald-300'}`}>
-                      {bucket.avgPercent}%
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {/* Toast Notice */}
         {toast && (
           <div
@@ -1374,6 +1255,20 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                   {d}
                 </option>
               ))}
+            </select>
+
+            <select
+              aria-label="Period Scope Filter"
+              value={selectedPeriodScope}
+              onChange={(e) => setSelectedPeriodScope(e.target.value as 'ALL' | ReportingPeriodScope)}
+              className="px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 text-xs font-semibold text-emerald-950 dark:text-emerald-50"
+            >
+              <option value="ALL">{t(lang, 'සියලු කාලසීමා (All Periods)', 'All Periods', 'அனைத்தும்')}</option>
+              <option value="ANNUAL">{t(lang, 'වාර්ෂික (Annual)', 'Annual', 'வருடாந்திர')}</option>
+              <option value="Q1">Q1 ({t(lang, '1 වන කාර්තුව', 'Quarter 1', '1வது காலாண்டு')})</option>
+              <option value="Q2">Q2 ({t(lang, '2 වන කාර්තුව', 'Quarter 2', '2வது காலாண்டு')})</option>
+              <option value="Q3">Q3 ({t(lang, '3 වන කාර්තුව', 'Quarter 3', '3வது காலாண்டு')})</option>
+              <option value="Q4">Q4 ({t(lang, '4 වන කාර්තුව', 'Quarter 4', '4வது காலாண்டு')})</option>
             </select>
 
             <div className="relative flex-1 min-w-[180px] max-w-xs">
