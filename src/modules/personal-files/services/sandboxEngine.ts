@@ -322,6 +322,116 @@ export const sandboxApi = {
     };
   },
 
+  async launchPortalUser(portalUser: {
+    uid: string;
+    email?: string;
+    nic?: string;
+    displayName: string;
+    designation?: string;
+    division?: string;
+    role: string;
+    isSuperAdmin?: boolean;
+    isSystemAdmin?: boolean;
+    isExecutiveOversight?: boolean;
+  }) {
+    const cfg = readConfigStore();
+    let authMap = readAuthStore();
+    const staff = readStaffStore();
+
+    if (!cfg.initialized) {
+      const ephemeralSalt = randomToken();
+      const ephemeralHash = await sha256Hex(`${ephemeralSalt}:${randomToken()}`);
+      writeConfigStore({
+        initialized: true,
+        commonPassHash: ephemeralHash,
+        commonPassSalt: ephemeralSalt,
+      });
+      for (const r of INITIAL_SAMPLE_ROLES) {
+        const nic = normalizeNic(r.nicNo);
+        authMap[nic] = {
+          nicNo: nic,
+          passwordHash: '',
+          salt: '',
+          roles: r.roles,
+          assignedDesignations: r.assignedDesignations,
+          mustChangePassword: false,
+          isActive: true,
+          lastLoginAt: '',
+        };
+      }
+      authMap['SA-HIDDEN-01'] = {
+        nicNo: 'SA-HIDDEN-01',
+        passwordHash: ephemeralHash,
+        salt: ephemeralSalt,
+        roles: ['SUPER_ADMIN'],
+        assignedDesignations: ['*'],
+        mustChangePassword: false,
+        isActive: true,
+        lastLoginAt: '',
+      };
+      writeAuthStore(authMap);
+    }
+
+    authMap = readAuthStore();
+    const cleanNic = normalizeNic(portalUser.nic || '');
+    const key = cleanNic || `PORTAL_${normalizeNic(portalUser.uid).slice(0, 14)}`;
+
+    let roles: RoleType[] = ['OFFICER'];
+    let assignedDesignations: string[] = [];
+    if (portalUser.isSuperAdmin) {
+      roles = ['SUPER_ADMIN'];
+      assignedDesignations = ['*'];
+    } else if (portalUser.isSystemAdmin || portalUser.role === 'system_admin') {
+      roles = ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
+      assignedDesignations = ['*'];
+    } else if (
+      portalUser.isExecutiveOversight ||
+      portalUser.role === 'divisional_secretary' ||
+      portalUser.role === 'assistant_ds' ||
+      portalUser.role === 'administrative_officer'
+    ) {
+      roles = ['ADMIN_VIEWER', 'OFFICER'];
+      assignedDesignations = ['*'];
+    } else if (
+      portalUser.role === 'section_head' ||
+      portalUser.role === 'branch_staff_officer' ||
+      portalUser.role === 'subject_officer'
+    ) {
+      roles = ['SUBJECT_OFFICER', 'OFFICER'];
+      assignedDesignations = ['*'];
+    }
+
+    const existingAuth = authMap[key];
+    const authRec: SandboxAuthRecord = {
+      nicNo: key,
+      passwordHash: existingAuth?.passwordHash || '',
+      salt: existingAuth?.salt || '',
+      roles,
+      assignedDesignations,
+      mustChangePassword: false,
+      isActive: true,
+      lastLoginAt: new Date().toISOString(),
+    };
+    authMap[key] = authRec;
+    writeAuthStore(authMap);
+
+    const token = randomToken();
+    memorySessions.set(token, { nicNo: authRec.nicNo, expiresAt: Date.now() + 1000 * 60 * 60 * 12 });
+    const staffProfile = staff.find((s) => normalizeNic(s.NIC_NO) === authRec.nicNo);
+    const userObj = buildUserAccount(authRec, staffProfile);
+    if (!staffProfile) {
+      userObj.fullName = portalUser.displayName || userObj.fullName;
+      userObj.designation = portalUser.designation || userObj.designation;
+      userObj.division = portalUser.division || userObj.division;
+    }
+
+    return {
+      ok: true,
+      token,
+      user: userObj,
+    };
+  },
+
   async login(nicNo: string, password: string) {
     const cfg = readConfigStore();
     if (!cfg.initialized) {

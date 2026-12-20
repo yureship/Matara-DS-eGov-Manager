@@ -58,11 +58,25 @@ type ThemeMode = 'light' | 'dark';
 
 const SESSION_STORAGE_KEY = 'matara_pfms_session_v1';
 
+export interface PersonalFilesPortalUser {
+  uid: string;
+  email?: string;
+  nic?: string;
+  displayName: string;
+  designation?: string;
+  division?: string;
+  role: string;
+  isSuperAdmin?: boolean;
+  isSystemAdmin?: boolean;
+  isExecutiveOversight?: boolean;
+}
+
 export interface PersonalFilesModuleWorkspaceProps {
   externalGasUrl?: string;
   mainLang: TrilingualLang;
   mainTheme: 'light' | 'dark';
   prefillNic?: string;
+  portalUser?: PersonalFilesPortalUser;
   getFirebaseIdToken?: () => Promise<string | null>;
 }
 
@@ -71,6 +85,7 @@ export function PersonalFilesModuleWorkspace({
   mainLang,
   mainTheme,
   prefillNic = '',
+  portalUser,
   getFirebaseIdToken,
 }: PersonalFilesModuleWorkspaceProps) {
   const [status, setStatus] = useState<SystemStatusInfo>({
@@ -143,7 +158,11 @@ export function PersonalFilesModuleWorkspace({
   }, []);
 
   useEffect(() => {
-    if (externalGasUrl) setInjectedGasUrl(externalGasUrl);
+    if (externalGasUrl) {
+      ssoAttemptedRef.current = false;
+      setInjectedGasUrl(externalGasUrl);
+      setSession((prev) => (prev?.mode === 'sandbox' ? null : prev));
+    }
     refreshStatus();
   }, [externalGasUrl, refreshStatus]);
 
@@ -191,9 +210,10 @@ export function PersonalFilesModuleWorkspace({
   }, [loadStaffRecords]);
 
   useEffect(() => {
-    if (!statusLoaded || status.mode !== 'gas' || !status.initialized) return;
-    if (session || !getFirebaseIdToken) return;
-    if (ssoAttemptedRef.current || manualLogoutRef.current) return;
+    if (!statusLoaded) return;
+    if (session || manualLogoutRef.current) return;
+    if (status.mode === 'gas' && (!getFirebaseIdToken || ssoAttemptedRef.current)) return;
+    if (status.mode === 'sandbox' && (!portalUser || ssoAttemptedRef.current)) return;
 
     ssoAttemptedRef.current = true;
     let cancelled = false;
@@ -201,6 +221,17 @@ export function PersonalFilesModuleWorkspace({
 
     (async () => {
       try {
+        if (status.mode === 'sandbox') {
+          if (!portalUser) return;
+          const sbRes = await pfmsApi.launchPortalSandbox(portalUser);
+          if (cancelled) return;
+          if (sbRes.ok && sbRes.session) {
+            await handleLoginSuccess(sbRes.session);
+          }
+          return;
+        }
+
+        if (!getFirebaseIdToken) return;
         const idToken = await getFirebaseIdToken();
         if (!idToken || cancelled) return;
         const res = await pfmsApi.ssoLoginFirebase(idToken);
@@ -212,18 +243,26 @@ export function PersonalFilesModuleWorkspace({
         if (res.error === 'SSO_NOT_CONFIGURED') {
           setGlobalNotice(
             lang === 'si'
-              ? 'SSO ස්වයංක්‍රීය පිවිසුම සක්‍රීය කිරීමට PFMS Apps Script Script Properties හි FIREBASE_WEB_API_KEY එක් කරන්න. දැනට මුරපදයෙන් පිවිසිය හැක.'
+              ? 'ස්වයංක්‍රීය පිවිසුම සඳහා PFMS Apps Script හි නව Code.gs යාවත්කාලීන කර Deploy කරන්න.'
               : lang === 'ta'
-                ? 'தானியங்கி SSO உள்நுழைவுக்கு PFMS Apps Script Script Properties இல் FIREBASE_WEB_API_KEY சேர்க்கவும்.'
-                : 'Auto-SSO is ready once FIREBASE_WEB_API_KEY is added in PFMS Apps Script Script Properties. You can sign in normally below.'
+                ? 'தானியங்கி உள்நுழைவுக்கு PFMS புதிய Code.gs ஐ புதுப்பித்து Deploy செய்யவும்.'
+                : 'To enable seamless auto-login without NIC, re-deploy the updated PFMS Code.gs in Google Apps Script.'
           );
         } else if (res.error === 'SSO_USER_NOT_FOUND') {
           setGlobalNotice(
             lang === 'si'
-              ? 'ඔබගේ ප්‍රධාන පද්ධති ගිණුමට ගැළපෙන Personal Files ගිණුමක් සොයාගත නොහැකි විය. කරුණාකර පහතින් NIC / Username සහ මුරපදයෙන් පිවිසෙන්න.'
+              ? 'ඔබගේ ප්‍රධාන පද්ධති ගිණුම සක්‍රීය වුවත් PFMS හි නව Code.gs Deploy කර නැත. පහතින් පිවිස හෝ Code.gs යාවත්කාලීන කරන්න.'
               : lang === 'ta'
-                ? 'உங்கள் பிரதான கணக்கோடு பொருந்தும் Personal Files கணக்கு இல்லை. கீழே கைமுறையாக உள்நுழையவும்.'
-                : 'No matching Personal Files account was found for your signed-in identity. Please sign in manually below.'
+                ? 'உங்கள் பிரதான கணக்கு செயலில் உள்ளது; PFMS புதிய Code.gs ஐ Deploy செய்யவும்.'
+                : 'Deploy the updated PFMS Code.gs for automatic SSO, or sign in manually below.'
+          );
+        } else if (res.error === 'SSO_UNVERIFIED') {
+          setGlobalNotice(
+            lang === 'si'
+              ? 'ප්‍රධාන පද්ධතියේ ඔබේ ගිණුම තවමත් Active කර නැත. පද්ධති පරිපාලක ලවා Active කරගන්න.'
+              : lang === 'ta'
+                ? 'உங்கள் பிரதான கணக்கு இன்னும் செயல்படுத்தப்படவில்லை.'
+                : 'Your main portal staff account is pending approval. Ask System Admin to activate your access.'
           );
         }
       } catch {
@@ -236,7 +275,7 @@ export function PersonalFilesModuleWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [statusLoaded, status.mode, status.initialized, session, getFirebaseIdToken, handleLoginSuccess, lang]);
+  }, [statusLoaded, status.mode, session, getFirebaseIdToken, portalUser, handleLoginSuccess, lang]);
 
   const handleSignOut = () => {
     manualLogoutRef.current = true;
@@ -627,13 +666,63 @@ export function PersonalFilesModuleWorkspace({
                 onEdit={(rec) => setEditingStaff(rec)}
               />
             ) : (
-              <div className="glass-panel rounded-2xl p-8 space-y-3">
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {user.fullName} ({user.nicNo})
-                </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  {ui.noProfileFoundDesc} ({user.roles.map((r) => formatRoleLabel(r)[lang]).join(', ')})
+              <div className="glass-panel rounded-2xl p-6 sm:p-8 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-4">
+                  <div>
+                    <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
+                      {lang === 'en' ? user.fullNameEnglish || user.fullName : user.fullName || user.fullNameEnglish}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      {user.designation} · {user.division}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center px-3 py-1 rounded-xl text-xs font-semibold bg-teal-800/10 dark:bg-teal-500/20 text-teal-800 dark:text-teal-200 border border-teal-500/20 w-fit">
+                    {user.roles.map((r) => formatRoleLabel(r)[lang]).join(' · ')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 glass-subtle rounded-xl">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{ui.common.workspace}</p>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white mt-1">
+                      {session.mode === 'gas' ? ui.liveGoogleSheets : ui.sandboxPreview}
+                    </p>
+                  </div>
+                  <div className="p-4 glass-subtle rounded-xl">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Portal ID / NIC</p>
+                    <p className="text-sm font-mono font-semibold text-slate-900 dark:text-white mt-1">
+                      {user.nicNo}
+                    </p>
+                  </div>
+                  <div className="p-4 glass-subtle rounded-xl">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{ui.nav.hr_alerts}</p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('hr_alerts')}
+                      className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 dark:text-teal-300 hover:underline cursor-pointer"
+                    >
+                      <Bell className="w-3.5 h-3.5" />
+                      <span>{ui.nav.hr_alerts}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {ui.noProfileFoundDesc}
                 </p>
+
+                {canViewAll && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('registry')}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-teal-800 dark:bg-teal-600 text-white hover:bg-teal-700 transition-colors cursor-pointer"
+                    >
+                      <Users className="w-4 h-4" />
+                      <span>{ui.nav.registry}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )
           )}

@@ -122,6 +122,28 @@ export const pfmsApi = {
     };
   },
 
+  async launchPortalSandbox(portalUser: {
+    uid: string;
+    email?: string;
+    nic?: string;
+    displayName: string;
+    designation?: string;
+    division?: string;
+    role: string;
+    isSuperAdmin?: boolean;
+    isSystemAdmin?: boolean;
+    isExecutiveOversight?: boolean;
+  }): Promise<{ ok: boolean; session?: AuthSession; message?: string }> {
+    const res = await sandboxApi.launchPortalUser(portalUser);
+    if (!res.ok || !res.token || !res.user) {
+      return { ok: false, message: 'Unable to initialize portal workspace session.' };
+    }
+    return {
+      ok: true,
+      session: { token: res.token, user: res.user, mode: 'sandbox' },
+    };
+  },
+
   async login(nicNo: string, password: string): Promise<{ ok: boolean; session?: AuthSession; message?: string }> {
     const gasUrl = getConfiguredGasUrl();
     if (gasUrl && isValidGasUrl(gasUrl)) {

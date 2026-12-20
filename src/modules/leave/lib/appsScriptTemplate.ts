@@ -2940,7 +2940,7 @@ function handleServerlessApi_(ss, data) {
     return apiOk_({ token: lToken, user: matched });
   }
 
-  // 3b. Public Firebase ID Token SSO Bridge (requires FIREBASE_WEB_API_KEY in Script Properties)
+  // 3b. Public Firebase ID Token SSO Bridge (auto-verified via Firebase Auth + Main Portal Firestore)
   if (method === 'POST' && route === '/api/auth/sso-firebase') {
     var ssoIdToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
     var verifiedFb = verifyFirebaseIdTokenGs_(ssoIdToken);
@@ -2953,9 +2953,15 @@ function handleServerlessApi_(ss, data) {
     migrateUnchangedPasswordsLeave2026IfNeeded_(ss, ssoUsers, ssoAuthMap);
 
     var ssoEmail = String(verifiedFb.email || '').trim().toLowerCase();
-    var ssoNicNorm = verifiedFb.nic ? normalizeIdGs_(verifiedFb.nic).toLowerCase() : '';
+    var fsProfile = verifiedFb.staffProfile || null;
+    var fsNic = fsProfile && fsProfile.nic ? String(fsProfile.nic) : '';
+    var rawBestNic = verifiedFb.nic || fsNic || '';
+    var ssoNicNorm = rawBestNic ? normalizeIdGs_(rawBestNic).toLowerCase() : '';
     var ssoProps = PropertiesService.getScriptProperties();
     var superAdminEmail = String(ssoProps.getProperty('SUPER_ADMIN_EMAIL') || '').trim().toLowerCase();
+    var isSuperPortalUser = Boolean(verifiedFb.isSuperAdmin) || Boolean(superAdminEmail && verifiedFb.emailVerified && ssoEmail === superAdminEmail);
+    var isActivePortalUser = isSuperPortalUser || Boolean(fsProfile && fsProfile.status === 'active');
+
     var emailMapRaw = ssoProps.getProperty('LEAVE_SSO_EMAIL_MAP') || '';
     var mappedId = '';
     if (emailMapRaw && ssoEmail) {
@@ -2976,7 +2982,7 @@ function handleServerlessApi_(ss, data) {
       var suUser = su.username ? normalizeIdGs_(su.username).toLowerCase() : '';
       var suCode = su.employeeCode ? normalizeIdGs_(su.employeeCode).toLowerCase() : '';
 
-      if (ssoNicNorm && suNic && suNic === ssoNicNorm) {
+      if (ssoNicNorm && (suNic === ssoNicNorm || suUser === ssoNicNorm || suCode === ssoNicNorm)) {
         ssoMatched = su;
         break;
       }
@@ -2989,22 +2995,93 @@ function handleServerlessApi_(ss, data) {
           ssoMatched = su;
           break;
         }
-        if (superAdminEmail && ssoEmail === superAdminEmail && su.role === 'SUPER_ADMIN') {
+        if (isSuperPortalUser && su.role === 'SUPER_ADMIN') {
           ssoMatched = su;
           break;
         }
       }
     }
 
+    var usersDirty = false;
+    var authDirty = false;
+
     if (!ssoMatched) {
-      return apiErr_(404, 'SSO_USER_NOT_FOUND: No Leave Management account matches your signed-in identity. Sign in manually or link your NIC/Email.');
+      if (!isActivePortalUser) {
+        return apiErr_(403, 'SSO_USER_NOT_FOUND: Your main portal account is pending approval or has no active Leave profile.');
+      }
+
+      var ssoRules = loadRulesFromSheets_(ss);
+      if (!ssoUsers.some(function (u) { return u.role === 'SUPER_ADMIN'; })) {
+        saveRulesToSheets_(ss, ssoRules);
+        saveCatalogsToSheets_(ss, loadCatalogsFromSheets_(ss));
+        saveHolidaysForYears_(ss, loadHolidaysFromSheets_(ss), null);
+      }
+
+      var provRole = 'USER';
+      if (isSuperPortalUser) {
+        provRole = 'SUPER_ADMIN';
+      } else if (fsProfile && fsProfile.role === 'system_admin') {
+        provRole = 'SYSTEM_ADMIN';
+      }
+
+      var provName = (fsProfile && fsProfile.displayName) || verifiedFb.displayName || (isSuperPortalUser ? 'Divisional Secretary' : ssoEmail.split('@')[0] || 'Officer');
+      var provDesig = (fsProfile && fsProfile.designation) || (isSuperPortalUser ? 'Divisional Secretary' : 'Officer');
+      var provDiv = (fsProfile && fsProfile.staffDivision) || 'Administration & Establishment';
+      var provId = (isSuperPortalUser ? 'usr-super-' : 'usr-sso-') + randomHex_(5);
+      var nowIsoSso = new Date().toISOString();
+
+      ssoMatched = {
+        id: provId,
+        employeeCode: '',
+        nic: fsNic ? String(fsNic).trim() : (verifiedFb.nic ? String(verifiedFb.nic).trim() : ''),
+        username: isSuperPortalUser ? 'ds_matara' : '',
+        email: ssoEmail,
+        fullName: provName,
+        designation: provDesig,
+        division: provDiv,
+        role: provRole,
+        appointmentType: 'PERMANENT',
+        appointmentDate: nowIsoSso.slice(0, 10),
+        active: true,
+        mustChangePassword: false,
+        balance: createInitialBalanceGs_('PERMANENT', ssoRules, 0),
+        createdAt: nowIsoSso
+      };
+      ssoUsers.push(ssoMatched);
+      usersDirty = true;
+
+      var ssoRandSalt = randomHex_(16);
+      ssoAuthMap[provId] = {
+        userId: provId,
+        passwordHash: hashPasswordGs_(randomHex_(24), ssoRandSalt, 2000),
+        passwordSalt: ssoRandSalt,
+        tokenVersion: 1
+      };
+      authDirty = true;
     }
+
     if (!ssoMatched.active) {
       return apiErr_(403, 'This account is inactive. Contact your System Administrator.');
     }
+
     var ssoCred = ssoAuthMap[ssoMatched.id];
     if (!ssoCred) {
-      return apiErr_(403, 'SSO_USER_NOT_READY: Account credentials missing in Auth_Credentials sheet. Ask System Admin to initialize your account.');
+      var repairSalt = randomHex_(16);
+      ssoCred = {
+        userId: ssoMatched.id,
+        passwordHash: hashPasswordGs_(randomHex_(24), repairSalt, 2000),
+        passwordSalt: repairSalt,
+        tokenVersion: 1
+      };
+      ssoAuthMap[ssoMatched.id] = ssoCred;
+      authDirty = true;
+    }
+
+    if (usersDirty) {
+      saveUsersAndYearlyBalances_(ss, ssoUsers);
+    }
+    if (authDirty) {
+      saveAuthMapToSheets_(ss, ssoAuthMap);
     }
 
     clearRateLimitGs_(ssoNicNorm || ssoEmail);
@@ -6454,6 +6531,40 @@ function doPost(e) {
   }
 }
 
+function decodeJwtPayloadGs_(idToken) {
+  try {
+    var parts = String(idToken || '').split('.');
+    if (parts.length !== 3) return null;
+    var payloadStr = base64UrlDecode_(parts[1]);
+    return JSON.parse(payloadStr);
+  } catch (e) {
+    return null;
+  }
+}
+
+function readFsStringFieldGs_(fields, key) {
+  if (!fields || !fields[key]) return '';
+  if (typeof fields[key].stringValue === 'string') return fields[key].stringValue.trim();
+  return '';
+}
+
+function fetchFirestoreDocGs_(idToken, collectionName, docId) {
+  if (!/^[a-zA-Z0-9_\-]{1,128}$/.test(String(docId || ''))) return null;
+  var url = 'https://firestore.googleapis.com/v1/projects/citric-lodge-xc43l/databases/ai-studio-0eb89725-d337-4320-97f6-bf1957a2a7de/documents/' +
+    encodeURIComponent(collectionName) + '/' + encodeURIComponent(docId);
+  try {
+    var resp = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: { Authorization: 'Bearer ' + idToken },
+      muteHttpExceptions: true
+    });
+    if (resp.getResponseCode() !== 200) return null;
+    return JSON.parse(resp.getContentText() || '{}');
+  } catch (e) {
+    return null;
+  }
+}
+
 function verifyFirebaseIdTokenGs_(idToken) {
   if (!idToken || typeof idToken !== 'string') {
     return { ok: false, status: 400, error: 'Missing Firebase ID token.' };
@@ -6462,48 +6573,115 @@ function verifyFirebaseIdTokenGs_(idToken) {
   if (trimmed.length < 100 || trimmed.length > 8192 || trimmed.split('.').length !== 3) {
     return { ok: false, status: 400, error: 'Invalid Firebase ID token format.' };
   }
+
+  var uid = '';
+  var email = '';
+  var emailVerified = false;
+  var displayName = '';
+  var verifiedViaAuthApi = false;
+
   var apiKey = String(PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_API_KEY') || '').trim();
-  if (!apiKey) {
+  if (apiKey) {
+    try {
+      var resp = UrlFetchApp.fetch(
+        'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey),
+        {
+          method: 'post',
+          contentType: 'application/json',
+          payload: JSON.stringify({ idToken: trimmed }),
+          muteHttpExceptions: true
+        }
+      );
+      var code = resp.getResponseCode();
+      var data = JSON.parse(resp.getContentText() || '{}');
+      if (code !== 200 || !data || !data.users || !data.users.length) {
+        return { ok: false, status: 401, error: 'SSO_INVALID_TOKEN: Firebase ID token verification failed.' };
+      }
+      var fbUser = data.users[0];
+      if (fbUser.disabled === true) {
+        return { ok: false, status: 403, error: 'Firebase account is disabled.' };
+      }
+      uid = String(fbUser.localId || '').trim();
+      email = String(fbUser.email || '').trim().toLowerCase();
+      emailVerified = Boolean(fbUser.emailVerified);
+      displayName = String(fbUser.displayName || '').trim();
+      verifiedViaAuthApi = true;
+    } catch (err) {
+      return { ok: false, status: 502, error: 'SSO verification request failed: ' + (err && err.message ? err.message : String(err)) };
+    }
+  } else {
+    var claims = decodeJwtPayloadGs_(trimmed);
+    var nowSec = Math.floor(Date.now() / 1000);
+    if (!claims || claims.aud !== 'citric-lodge-xc43l' ||
+        claims.iss !== 'https://securetoken.google.com/citric-lodge-xc43l' ||
+        !claims.sub || Number(claims.exp || 0) <= nowSec) {
+      return { ok: false, status: 401, error: 'SSO_INVALID_TOKEN: Token claims invalid or expired.' };
+    }
+    uid = String(claims.sub || '').trim();
+    email = String(claims.email || '').trim().toLowerCase();
+    emailVerified = Boolean(claims.email_verified);
+    displayName = String(claims.name || '').trim();
+  }
+
+  if (!email) {
+    return { ok: false, status: 401, error: 'SSO_NO_EMAIL: Verified Firebase account has no email identifier.' };
+  }
+  var syntheticSuffix = '@nic.matarass.lk';
+  var isSynthetic = email.length > syntheticSuffix.length && email.slice(-syntheticSuffix.length) === syntheticSuffix;
+  var nic = isSynthetic ? email.slice(0, email.length - syntheticSuffix.length) : '';
+  if (!isSynthetic && !emailVerified) {
+    return { ok: false, status: 403, error: 'SSO_EMAIL_UNVERIFIED: Your email address must be verified before SSO login.' };
+  }
+
+  // Server-side Firestore verification (also cryptographically validates the Firebase ID token when API Key is unset)
+  var isSuperAdmin = false;
+  var staffProfile = null;
+
+  var superDoc = fetchFirestoreDocGs_(trimmed, 'super_admins', uid);
+  if (superDoc && superDoc.name) {
+    isSuperAdmin = true;
+  } else if (email === 'yureship@gmail.com' && emailVerified) {
+    var bootstrapProbe = fetchFirestoreDocGs_(trimmed, 'system_settings', 'office_config') ||
+      fetchFirestoreDocGs_(trimmed, 'system_settings', 'external_apps');
+    if (bootstrapProbe && bootstrapProbe.name) {
+      isSuperAdmin = true;
+    }
+  }
+
+  var staffDoc = fetchFirestoreDocGs_(trimmed, 'staff', uid);
+  if (staffDoc && staffDoc.fields) {
+    var fsUid = readFsStringFieldGs_(staffDoc.fields, 'uid');
+    if (!fsUid || fsUid === uid) {
+      staffProfile = {
+        uid: uid,
+        email: readFsStringFieldGs_(staffDoc.fields, 'email').toLowerCase() || email,
+        nic: readFsStringFieldGs_(staffDoc.fields, 'nic'),
+        displayName: readFsStringFieldGs_(staffDoc.fields, 'displayName') || displayName,
+        designation: readFsStringFieldGs_(staffDoc.fields, 'designation'),
+        staffDivision: readFsStringFieldGs_(staffDoc.fields, 'staffDivision'),
+        role: readFsStringFieldGs_(staffDoc.fields, 'role'),
+        status: readFsStringFieldGs_(staffDoc.fields, 'status')
+      };
+    }
+  }
+
+  if (!verifiedViaAuthApi && !isSuperAdmin && (!staffProfile || staffProfile.status !== 'active')) {
     return {
       ok: false,
-      status: 501,
-      error: 'SSO_NOT_CONFIGURED: Add FIREBASE_WEB_API_KEY in Apps Script Project Settings -> Script Properties.'
+      status: 401,
+      error: 'SSO_UNVERIFIED: Unable to verify active main portal staff profile. Ensure your account is active or set FIREBASE_WEB_API_KEY.'
     };
   }
-  try {
-    var resp = UrlFetchApp.fetch(
-      'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey),
-      {
-        method: 'post',
-        contentType: 'application/json',
-        payload: JSON.stringify({ idToken: trimmed }),
-        muteHttpExceptions: true
-      }
-    );
-    var code = resp.getResponseCode();
-    var text = resp.getContentText() || '{}';
-    var data = JSON.parse(text);
-    if (code !== 200 || !data || !data.users || !data.users.length) {
-      return { ok: false, status: 401, error: 'SSO_INVALID_TOKEN: Firebase ID token verification failed.' };
-    }
-    var fbUser = data.users[0];
-    if (fbUser.disabled === true) {
-      return { ok: false, status: 403, error: 'Firebase account is disabled.' };
-    }
-    var email = String(fbUser.email || '').trim().toLowerCase();
-    if (!email) {
-      return { ok: false, status: 401, error: 'SSO_NO_EMAIL: Verified Firebase account has no email identifier.' };
-    }
-    var syntheticSuffix = '@nic.matarass.lk';
-    var isSynthetic = email.length > syntheticSuffix.length && email.slice(-syntheticSuffix.length) === syntheticSuffix;
-    var nic = isSynthetic ? email.slice(0, email.length - syntheticSuffix.length) : '';
-    var emailVerified = Boolean(fbUser.emailVerified);
-    if (!isSynthetic && !emailVerified) {
-      return { ok: false, status: 403, error: 'SSO_EMAIL_UNVERIFIED: Your email address must be verified before SSO login.' };
-    }
-    return { ok: true, email: email, nic: nic, emailVerified: emailVerified };
-  } catch (err) {
-    return { ok: false, status: 502, error: 'SSO verification request failed: ' + (err && err.message ? err.message : String(err)) };
-  }
+
+  return {
+    ok: true,
+    uid: uid,
+    email: email,
+    nic: nic,
+    emailVerified: emailVerified,
+    displayName: displayName,
+    isSuperAdmin: isSuperAdmin,
+    staffProfile: staffProfile
+  };
 }
 `;

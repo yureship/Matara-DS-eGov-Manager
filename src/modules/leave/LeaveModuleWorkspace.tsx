@@ -405,6 +405,7 @@ export function LeaveModuleWorkspace({
 
   useEffect(() => {
     if (externalScriptUrl) {
+      ssoAttemptedRef.current = false;
       setInjectedAppsScriptUrl(externalScriptUrl);
       checkBootstrapStatus();
     }
@@ -689,7 +690,7 @@ export function LeaveModuleWorkspace({
   }, [loadWorkspaceData]);
 
   useEffect(() => {
-    if (!authStatus.checked || authStatus.needsServerlessConnect || !authStatus.initialized) return;
+    if (!authStatus.checked || authStatus.needsServerlessConnect) return;
     if (currentUser || getAuthToken() || !getFirebaseIdToken) return;
     if (ssoAttemptedRef.current || manualLogoutRef.current) return;
 
@@ -713,21 +714,28 @@ export function LeaveModuleWorkspace({
         if (msg.includes('SSO_NOT_CONFIGURED')) {
           setSessionNotice(
             lang === 'si'
-              ? 'SSO ස්වයංක්‍රීය පිවිසුම සක්‍රීය කිරීමට Apps Script Script Properties හි FIREBASE_WEB_API_KEY එක් කරන්න. දැනට ඔබේ මුරපදයෙන් පිවිසිය හැක.'
+              ? 'ස්වයංක්‍රීය පිවිසුම සඳහා කරුණාකර Apps Script Hub හි නව Code.gs යාවත්කාලීන කර Deploy කරන්න.'
               : lang === 'ta'
-                ? 'தானியங்கி SSO உள்நுழைவுக்கு Apps Script Script Properties இல் FIREBASE_WEB_API_KEY சேர்க்கவும். இப்போது கடவுச்சொல் மூலம் உள்நுழையலாம்.'
-                : 'Auto-SSO is ready once FIREBASE_WEB_API_KEY is added in Apps Script Script Properties. You can sign in normally below.'
+                ? 'தானியங்கி உள்நுழைவுக்கு புதிய Code.gs ஐ புதுப்பித்து Deploy செய்யவும்.'
+                : 'To enable seamless auto-login without NIC, re-deploy the updated Code.gs in Google Apps Script.'
           );
         } else if (msg.includes('SSO_USER_NOT_FOUND') || msg.includes('SSO_USER_NOT_READY')) {
           setSessionNotice(
             lang === 'si'
-              ? 'ඔබගේ ප්‍රධාන පද්ධති ගිණුමට ගැළපෙන Leave ගිණුමක් සොයාගත නොහැකි විය. කරුණාකර පහතින් NIC / Username සහ මුරපදයෙන් පිවිසෙන්න.'
+              ? 'ඔබගේ ප්‍රධාන පද්ධති ගිණුම සක්‍රීය වුවත් Leave පද්ධතියේ නව Code.gs Deploy කර නැත. පහතින් පිවිස හෝ Code.gs යාවත්කාලීන කරන්න.'
               : lang === 'ta'
-                ? 'உங்கள் பிரதான கணக்கோடு பொருந்தும் Leave கணக்கு இல்லை. கீழே கைமுறையாக உள்நுழையவும்.'
-                : 'No matching Leave account was found for your signed-in identity. Please sign in manually below.'
+                ? 'உங்கள் பிரதான கணக்கு செயலில் உள்ளது; Leave அமைப்பில் புதிய Code.gs ஐ Deploy செய்யவும்.'
+                : 'Your main portal account is active. Deploy the updated Leave Code.gs for automatic SSO, or sign in below.'
+          );
+        } else if (msg.includes('SSO_UNVERIFIED')) {
+          setSessionNotice(
+            lang === 'si'
+              ? 'ප්‍රධාන පද්ධතියේ ඔබේ ගිණුම තවමත් Active කර නැත. පද්ධති පරිපාලක ලවා Active කරගන්න.'
+              : lang === 'ta'
+                ? 'உங்கள் பிரதான கணக்கு இன்னும் செயல்படுத்தப்படவில்லை.'
+                : 'Your main portal staff account is pending approval. Ask System Admin to activate your access.'
           );
         }
-        // Any older Code.gs without /api/auth/sso-firebase silently falls back to manual login
       } finally {
         if (!cancelled) setSsoBusy(false);
       }
@@ -739,7 +747,6 @@ export function LeaveModuleWorkspace({
   }, [
     authStatus.checked,
     authStatus.needsServerlessConnect,
-    authStatus.initialized,
     currentUser,
     getFirebaseIdToken,
     handleAuthenticated,
