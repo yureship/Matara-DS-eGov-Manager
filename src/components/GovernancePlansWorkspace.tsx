@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   Columns3,
@@ -9,6 +10,7 @@ import {
   FileSpreadsheet,
   FileText,
   Layers,
+  Link2,
   Plus,
   Printer,
   RotateCcw,
@@ -18,6 +20,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import {
@@ -25,8 +28,9 @@ import {
   GovernanceModuleId,
   GovernancePlanRecord,
   GovernancePlanStatus,
+  OfficerProgress,
+  ReportingPeriodScope,
   SectionFieldDefinition,
-  SectionId,
   SectionSchema,
   StaffMember,
   SubSectionId,
@@ -40,6 +44,15 @@ import {
   parseUploadedExcelOrWordFile,
 } from '../utils/exportAndExcelUtils';
 import { DS_BRANCH_AND_SOCIAL_OPTIONS, DS_DIVISIONS, isExecutiveRole } from '../utils/sriLankaUtils';
+import {
+  buildUpstreamContext,
+  computeProgressPeriodMetrics,
+  deriveQuarterFromTextOrMonth,
+  isAiPlanningModule,
+  PLANNING_CASCADE_STAGES,
+  REPORTING_PERIOD_OPTIONS,
+  requestAiGeneratedPlan,
+} from '../utils/autoFillAndAiHelpers';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
 import { SriLankaEmblem } from './SriLankaEmblem';
@@ -51,6 +64,7 @@ interface GovernancePlansWorkspaceProps {
   records: GovernancePlanRecord[];
   sectionSchemas: Record<string, SectionSchema>;
   staffMembers?: StaffMember[];
+  officerProgress?: OfficerProgress[];
   identity: ResolvedIdentity;
   currentUserUid: string;
   lang: AppLanguage;
@@ -149,6 +163,7 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   records,
   sectionSchemas,
   staffMembers,
+  officerProgress = [],
   identity,
   currentUserUid,
   lang,
@@ -185,6 +200,8 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
 
   const isPostMail = moduleId === 'post_mail';
   const isHrPlan = moduleId.startsWith('hr_plan_');
+  const isAiEligible = isAiPlanningModule(moduleId);
+  const showCascadeAndQuarters = isAiEligible || moduleId === 'resource_profile';
 
   const visibleColumns = useMemo(
     () => (isPostMail ? activeColumns.filter((c) => c.key !== 'routedOfficerUid') : activeColumns),
@@ -193,6 +210,7 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
 
   const defaultYear = moduleId === 'strategic_plan' ? '2025-2029' : '2026';
   const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
+  const [selectedPeriodScope, setSelectedPeriodScope] = useState<'ALL' | ReportingPeriodScope>('ALL');
   const [selectedDivision, setSelectedDivision] = useState<string>('ALL');
   const [selectedSubCat, setSelectedSubCat] = useState<string>(
     template.subCategories?.[0]?.id || 'ALL'
@@ -204,6 +222,7 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   React.useEffect(() => {
     setSelectedSubCat(template.subCategories?.[0]?.id || 'ALL');
     setSelectedYear(moduleId === 'strategic_plan' ? '2025-2029' : '2026');
+    setSelectedPeriodScope('ALL');
     setMailFilter('all');
     setSearchQuery('');
     setToast(null);
@@ -330,12 +349,31 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   const [editingRow, setEditingRow] = useState<GovernancePlanRecord | null>(null);
   const [formTitle, setFormTitle] = useState('');
   const [formYear, setFormYear] = useState(defaultYear);
+  const [formPeriodScope, setFormPeriodScope] = useState<ReportingPeriodScope>('ANNUAL');
+  const [formLinkedSourceId, setFormLinkedSourceId] = useState('');
+  const [formLinkedSourceTitle, setFormLinkedSourceTitle] = useState('');
   const [formDivision, setFormDivision] = useState(
     identity.staffProfile?.staffDivision || DS_DIVISIONS[0]
   );
   const [formSubCat, setFormSubCat] = useState('');
   const [formStatus, setFormStatus] = useState<GovernancePlanStatus>('submitted');
   const [formFields, setFormFields] = useState<Record<string, string>>({});
+
+  // AI Plan Auto-Generation Modal
+  const [showAiModal, setShowAiModal] = useState(false);
+  const [aiDivision, setAiDivision] = useState(
+    identity.staffProfile?.staffDivision || DS_DIVISIONS[0]
+  );
+  const [aiYear, setAiYear] = useState(defaultYear);
+  const [aiPeriodScope, setAiPeriodScope] = useState<ReportingPeriodScope>('ANNUAL');
+  const [aiPromptDetails, setAiPromptDetails] = useState('');
+  const [aiRowCount, setAiRowCount] = useState<number>(5);
+  const [aiUseUpstream, setAiUseUpstream] = useState<boolean>(true);
+  const [aiLinkedSourceId, setAiLinkedSourceId] = useState<string>('');
+  const [aiGenerating, setAiGenerating] = useState<boolean>(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSummarySi, setAiSummarySi] = useState<string>('');
+  const [aiDrafts, setAiDrafts] = useState<Array<GovernancePlanInput & { _selected: boolean }>>([]);
 
   // Custom Column Builder Modal / Panel
   const [showColsModal, setShowColsModal] = useState(false);
@@ -367,10 +405,45 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     [records, moduleId]
   );
 
+  const periodMetrics = useMemo(
+    () =>
+      computeProgressPeriodMetrics(
+        officerProgress,
+        moduleRecords,
+        selectedYear === 'ALL' ? '' : selectedYear
+      ),
+    [officerProgress, moduleRecords, selectedYear]
+  );
+
+  const stageCounts = useMemo(() => {
+    const map: Record<number, number> = {};
+    PLANNING_CASCADE_STAGES.forEach((st) => {
+      map[st.stageNo] = records.filter((r) => st.relatedModuleIds.includes(r.moduleId)).length;
+    });
+    return map;
+  }, [records]);
+
+  const rowModalUpstream = useMemo(
+    () => buildUpstreamContext(moduleId, records, formDivision, formYear, staffMembers || []),
+    [moduleId, records, formDivision, formYear, staffMembers]
+  );
+
+  const aiModalUpstream = useMemo(
+    () => buildUpstreamContext(moduleId, records, aiDivision, aiYear, staffMembers || []),
+    [moduleId, records, aiDivision, aiYear, staffMembers]
+  );
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return moduleRecords.filter((rec) => {
       if (selectedYear !== 'ALL' && rec.planYear !== selectedYear) return false;
+      if (selectedPeriodScope !== 'ALL') {
+        const effectiveScope = deriveQuarterFromTextOrMonth(
+          rec.fields?.timeline || rec.fields?.monthPeriod || rec.fields?.bidDate || '',
+          rec.periodScope
+        );
+        if (effectiveScope !== selectedPeriodScope) return false;
+      }
       if (selectedDivision !== 'ALL' && rec.divisionName !== selectedDivision) return false;
       if (
         template.subCategories &&
@@ -390,6 +463,8 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
           rec.titleOrItem,
           rec.divisionName,
           rec.submittedByName,
+          rec.linkedSourceTitle || '',
+          rec.periodScope || '',
           ...Object.values(rec.fields || {}),
         ]
           .join(' ')
@@ -399,7 +474,7 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moduleRecords, selectedYear, selectedDivision, selectedSubCat, template.subCategories, isPostMail, mailFilter, searchQuery, currentUserUid, identity]);
+  }, [moduleRecords, selectedYear, selectedPeriodScope, selectedDivision, selectedSubCat, template.subCategories, isPostMail, mailFilter, searchQuery, currentUserUid, identity]);
 
   const routedBranchOfficers = useMemo(() => {
     if (!isPostMail || !staffMembers) return [];
@@ -486,6 +561,9 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     setEditingRow(null);
     setFormTitle('');
     setFormYear(selectedYear === 'ALL' ? defaultYear : selectedYear);
+    setFormPeriodScope(selectedPeriodScope === 'ALL' ? 'ANNUAL' : selectedPeriodScope);
+    setFormLinkedSourceId('');
+    setFormLinkedSourceTitle('');
     setFormDivision(
       selectedDivision !== 'ALL'
         ? selectedDivision
@@ -517,6 +595,9 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     setEditingRow(rec);
     setFormTitle(rec.titleOrItem);
     setFormYear(rec.planYear || defaultYear);
+    setFormPeriodScope(rec.periodScope || 'ANNUAL');
+    setFormLinkedSourceId(rec.linkedSourceId || '');
+    setFormLinkedSourceTitle(rec.linkedSourceTitle || '');
     setFormDivision(rec.divisionName || DS_DIVISIONS[0]);
     setFormSubCat(rec.subCategory || '');
     setFormStatus(rec.status || 'submitted');
@@ -524,11 +605,191 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     activeColumns.forEach((c) => {
       populated[c.key] = rec.fields?.[c.key] ?? rec.fields?.[c.label] ?? '';
     });
-    // Preserve extra keys if present
     Object.entries(rec.fields || {}).forEach(([k, v]) => {
       if (!(k in populated)) populated[k] = v;
     });
     setFormFields(populated);
+    setShowRowModal(true);
+  };
+
+  const handleApplyUpstreamAutoFill = (sourceId: string) => {
+    setFormLinkedSourceId(sourceId);
+    const src = rowModalUpstream.matchedUpstreamRecords.find((r) => r.id === sourceId);
+    if (!src) {
+      setFormLinkedSourceTitle('');
+      return;
+    }
+    setFormLinkedSourceTitle(src.titleOrItem.slice(0, 200));
+    if (src.divisionName) setFormDivision(src.divisionName);
+    if (src.periodScope) setFormPeriodScope(src.periodScope);
+    if (!formTitle.trim()) {
+      setFormTitle(src.titleOrItem.slice(0, 200));
+    }
+    setFormFields((prev) => {
+      const next = { ...prev };
+      const f = src.fields || {};
+      activeColumns.forEach((col, idx) => {
+        if (next[col.key] && next[col.key].trim() !== '') return;
+        if (f[col.key]) {
+          next[col.key] = f[col.key];
+          return;
+        }
+        if (idx === 0) {
+          next[col.key] = src.titleOrItem;
+        } else if (col.key.toLowerCase().includes('goal') || col.key.toLowerCase().includes('pillar')) {
+          next[col.key] = f.strategicGoal || f.pillar || f.gapSummary || src.titleOrItem;
+        } else if (col.key.toLowerCase().includes('program') || col.key.toLowerCase().includes('activity')) {
+          next[col.key] = f.activityName || f.program || src.titleOrItem;
+        } else if (col.key.toLowerCase().includes('budget') || col.key.toLowerCase().includes('cost')) {
+          next[col.key] = f.budget || f.estCost || f.allocatedBudget || '';
+        } else if (col.key.toLowerCase().includes('timeline') || col.key.toLowerCase().includes('period')) {
+          next[col.key] = f.timeline || f.monthPeriod || (src.periodScope ? `${src.planYear} ${src.periodScope}` : '');
+        }
+      });
+      return next;
+    });
+  };
+
+  const openAiGeneratorModal = () => {
+    setAiDivision(
+      selectedDivision !== 'ALL'
+        ? selectedDivision
+        : isHrPlan && myHrNominatedBranches.length > 0
+        ? myHrNominatedBranches[0].divisionName
+        : identity.staffProfile?.staffDivision || DS_DIVISIONS[0]
+    );
+    setAiYear(selectedYear === 'ALL' ? defaultYear : selectedYear);
+    setAiPeriodScope(selectedPeriodScope === 'ALL' ? 'ANNUAL' : selectedPeriodScope);
+    setAiPromptDetails('');
+    setAiRowCount(5);
+    setAiUseUpstream(true);
+    setAiLinkedSourceId('');
+    setAiError(null);
+    setAiSummarySi('');
+    setAiDrafts([]);
+    setShowAiModal(true);
+  };
+
+  const handleGenerateAiPlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiGenerating(true);
+    setAiError(null);
+    try {
+      const selectedParent = aiModalUpstream.matchedUpstreamRecords.find((r) => r.id === aiLinkedSourceId);
+      const upstreamText = aiUseUpstream
+        ? [
+            selectedParent
+              ? `[Primary Selected Upstream Plan]: ${selectedParent.titleOrItem} (${selectedParent.divisionName}) — ${Object.entries(selectedParent.fields || {})
+                  .map(([k, v]) => `${k}=${v}`)
+                  .join(' | ')}`
+              : '',
+            aiModalUpstream.summaryText,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : '';
+
+      const resp = await requestAiGeneratedPlan({
+        moduleId,
+        moduleTitle: lang === 'si' ? template.labelSi : template.labelEn,
+        planYear: aiYear,
+        periodScope: aiPeriodScope,
+        divisionName: aiDivision,
+        officerName: identity.staffProfile?.displayName || 'Officer',
+        officerDesignation: identity.staffProfile?.designation || identity.effectiveRole,
+        promptDetails: aiPromptDetails.trim(),
+        rowCount: Math.min(10, Math.max(1, aiRowCount)),
+        columns: activeColumns,
+        upstreamSummary: upstreamText,
+        linkedSourceId: selectedParent?.id || '',
+        linkedSourceTitle: selectedParent?.titleOrItem || '',
+      });
+
+      setAiSummarySi(resp.summarySi);
+      setAiDrafts(
+        resp.drafts.map((d) => ({
+          ...d,
+          subCategory:
+            d.subCategory ||
+            (template.subCategories
+              ? selectedSubCat !== 'ALL'
+                ? selectedSubCat
+                : template.subCategories[0]?.id || ''
+              : ''),
+          _selected: true,
+        }))
+      );
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : t(lang, 'AI සැලැස්ම ජනනය කිරීමේ දෝෂයකි.', 'AI plan generation failed.', 'AI திட்ட உருவாக்கம் தோல்வியுற்றது.')
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleSaveSelectedAiDrafts = async () => {
+    const selected = aiDrafts.filter((d) => d._selected);
+    if (selected.length === 0) return;
+    setBusy(true);
+    setAiError(null);
+    try {
+      const payload: GovernancePlanInput[] = selected.map(({ _selected: _, ...item }) => {
+        const cleanFields: Record<string, string> = {};
+        Object.entries(item.fields || {})
+          .slice(0, 40)
+          .forEach(([k, v]) => {
+            cleanFields[k] = String(v ?? '').slice(0, 1000);
+          });
+        return {
+          ...item,
+          subCategory: item.subCategory ? item.subCategory.slice(0, 48) : '',
+          planYear: (item.planYear || aiYear).slice(0, 16),
+          periodScope: item.periodScope || aiPeriodScope,
+          linkedSourceId: item.linkedSourceId ? item.linkedSourceId.slice(0, 100) : '',
+          linkedSourceTitle: item.linkedSourceTitle ? item.linkedSourceTitle.slice(0, 200) : '',
+          divisionName: (item.divisionName || aiDivision).slice(0, 120),
+          titleOrItem: sanitizeTitle(item.titleOrItem),
+          fields: cleanFields,
+          status: 'draft',
+        };
+      });
+      const count = await onBatchCreate(payload, `AI Generated ${template.labelEn}`);
+      setShowAiModal(false);
+      setToast({
+        type: 'ok',
+        text: t(
+          lang,
+          `AI මගින් සැකසූ පේළි ${count} ක් සාර්ථකව සුරකින ලදී.`,
+          `Saved ${count} AI-generated plan rows.`,
+          `${count} AI வரிகள் சேமிக்கப்பட்டன.`
+        ),
+      });
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Failed to save AI drafts.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLoadSingleAiDraftToEditor = (draft: GovernancePlanInput) => {
+    setEditingRow(null);
+    setFormTitle(draft.titleOrItem);
+    setFormYear(draft.planYear || aiYear);
+    setFormPeriodScope(draft.periodScope || aiPeriodScope);
+    setFormLinkedSourceId(draft.linkedSourceId || '');
+    setFormLinkedSourceTitle(draft.linkedSourceTitle || '');
+    setFormDivision(draft.divisionName || aiDivision);
+    setFormSubCat(draft.subCategory || '');
+    setFormStatus('draft');
+    const populated: Record<string, string> = {};
+    activeColumns.forEach((c) => {
+      populated[c.key] = draft.fields?.[c.key] ?? draft.fields?.[c.label] ?? '';
+    });
+    setFormFields(populated);
+    setShowAiModal(false);
     setShowRowModal(true);
   };
 
@@ -555,6 +816,9 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
         moduleId,
         subCategory: formSubCat ? formSubCat.slice(0, 48) : '',
         planYear: (formYear || defaultYear).slice(0, 16),
+        periodScope: formPeriodScope,
+        linkedSourceId: formLinkedSourceId ? formLinkedSourceId.slice(0, 100) : '',
+        linkedSourceTitle: formLinkedSourceTitle ? formLinkedSourceTitle.slice(0, 200) : '',
         divisionName: (formDivision || DS_DIVISIONS[0]).slice(0, 120),
         titleOrItem: sanitizeTitle(derivedTitle),
         fields: cleanFields,
@@ -869,6 +1133,55 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
             </div>
           </div>
 
+          {/* 5-Stage Planning Cascade Stepper (HR -> Strategic -> Action -> Activity -> Procurement) */}
+          {showCascadeAndQuarters && (
+            <div className="pt-2 border-t border-emerald-900/10 dark:border-emerald-400/15 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-950/80 dark:text-emerald-200/85">
+                  {t(
+                    lang,
+                    'සැලසුම් අනුපිළිවෙළ (Validated Planning Cascade): HR → උපාය මාර්ගික → ක්‍රියාකාරී → ක්‍රියාකාරකම් → ප්‍රසම්පාදන',
+                    'Planning Cascade Flow: HR / Resource → 5-Yr Strategic → Annual Action → Activity → Procurement',
+                    'திட்டமிடல் வரிசை'
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PLANNING_CASCADE_STAGES.map((stage, sIdx) => {
+                  const isActiveStage = stage.relatedModuleIds.includes(moduleId);
+                  return (
+                    <React.Fragment key={stage.stageNo}>
+                      <button
+                        type="button"
+                        onClick={() => onSwitchModule(stage.moduleId)}
+                        title={stage.feedsIntoSi}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-colors cursor-pointer ${
+                          isActiveStage
+                            ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
+                            : 'bg-white/85 dark:bg-emerald-950/75 text-emerald-950 dark:text-emerald-100 border-emerald-900/15 hover:bg-white'
+                        }`}
+                      >
+                        <span>{lang === 'si' ? stage.si : lang === 'ta' ? stage.ta : stage.en}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md font-mono-tabular text-[10px] ${
+                            isActiveStage
+                              ? 'bg-white/25 text-white'
+                              : 'bg-emerald-900/10 dark:bg-emerald-800 text-emerald-950 dark:text-emerald-100'
+                          }`}
+                        >
+                          {stageCounts[stage.stageNo] ?? 0}
+                        </span>
+                      </button>
+                      {sIdx < PLANNING_CASCADE_STAGES.length - 1 && (
+                        <ArrowRight className="w-3.5 h-3.5 text-emerald-900/45 dark:text-emerald-300/50 hidden sm:inline" />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 3-Template Tabs when inside HR Plan */}
           {moduleId.startsWith('hr_plan_') && (
             <div className="flex flex-wrap gap-2 pt-2 border-t border-emerald-900/10 dark:border-emerald-400/15">
@@ -968,6 +1281,54 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
           )}
         </div>
 
+        {/* Separate Annual vs Quarterly Progress Strip */}
+        {showCascadeAndQuarters && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSelectedPeriodScope('ALL')}
+              className={`rounded-xl p-3 border text-left transition-all cursor-pointer ${
+                selectedPeriodScope === 'ALL'
+                  ? 'bg-emerald-900 dark:bg-emerald-600 text-white border-emerald-900'
+                  : 'glass-surface border-emerald-900/15 text-emerald-950 dark:text-emerald-50 hover:border-purple-500'
+              }`}
+            >
+              <p className="text-[10px] font-bold uppercase opacity-80">
+                {t(lang, 'සියලුම කාලසීමා', 'All Periods', 'அனைத்தும்')}
+              </p>
+              <p className="text-lg font-extrabold font-mono-tabular mt-0.5">{moduleRecords.length}</p>
+            </button>
+            {REPORTING_PERIOD_OPTIONS.map((opt) => {
+              const bucket = periodMetrics[opt.id];
+              const active = selectedPeriodScope === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSelectedPeriodScope(opt.id)}
+                  className={`rounded-xl p-3 border text-left transition-all cursor-pointer ${
+                    active
+                      ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
+                      : 'glass-surface border-emerald-900/15 text-emerald-950 dark:text-emerald-50 hover:border-purple-500'
+                  }`}
+                >
+                  <p className="text-[10px] font-bold truncate">
+                    {opt[lang]}
+                  </p>
+                  <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                    <span className="text-lg font-extrabold font-mono-tabular">
+                      {bucket.planItemsCount}
+                    </span>
+                    <span className={`text-[10px] font-mono-tabular font-bold ${active ? 'text-white/90' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                      {bucket.avgPercent}%
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Toast Notice */}
         {toast && (
           <div
@@ -1029,6 +1390,17 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
 
           {canModifyModule ? (
             <div className="flex flex-wrap items-center gap-2">
+              {isAiEligible && (
+                <button
+                  type="button"
+                  onClick={openAiGeneratorModal}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-violet-700 to-purple-700 hover:from-violet-800 hover:to-purple-800 text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'AI මගින් සාදන්න', 'AI Auto-Generate', 'AI உருவாக்கு')}</span>
+                </button>
+              )}
+
               {filteredRecords.length === 0 && template.starterRows.length > 0 && (
                 <button
                   type="button"
@@ -1164,15 +1536,27 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                           {idx + 1}
                         </td>
                         <td className="py-2.5 px-3 align-top">
-                          <span className="inline-block font-mono-tabular font-bold text-emerald-900 dark:text-emerald-200">
-                            {rec.planYear}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="inline-block font-mono-tabular font-bold text-emerald-900 dark:text-emerald-200">
+                              {rec.planYear}
+                            </span>
+                            {rec.periodScope && (
+                              <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-900 dark:text-purple-100 font-mono-tabular text-[10px] font-bold">
+                                {rec.periodScope}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-emerald-900/70 dark:text-emerald-200/75 max-w-[170px] truncate">
                             {rec.divisionName}
                           </p>
                           <p className="text-[10px] text-emerald-900/55 dark:text-emerald-300/55 truncate">
                             {rec.submittedByName}
                           </p>
+                          {rec.linkedSourceTitle && (
+                            <p className="text-[10px] text-violet-700 dark:text-violet-300 truncate max-w-[170px]" title={rec.linkedSourceTitle}>
+                              ↳ {rec.linkedSourceTitle}
+                            </p>
+                          )}
                         </td>
                         {visibleColumns.map((col) => {
                           const rawVal = rec.fields?.[col.key] ?? rec.fields?.[col.label] ?? '';
@@ -1280,7 +1664,38 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Upstream Auto-Fill Picker (HR -> Strategic -> Action -> Activity -> Procurement) */}
+            {isAiEligible && rowModalUpstream.matchedUpstreamRecords.length > 0 && (
+              <div className="rounded-xl bg-violet-50/80 dark:bg-violet-950/40 border border-violet-300/70 dark:border-violet-700/70 p-3 space-y-1.5">
+                <label className="block text-[11px] font-bold text-violet-950 dark:text-violet-100 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>
+                    {t(
+                      lang,
+                      'පෙර අදියරේ සැලැස්මකින් Auto-Fill කර සම්බන්ධ කරන්න (විකල්පයි / සංස්කරණය කළ හැක)',
+                      'Auto-Fill & Link from Upstream Stage Plan (Optional)',
+                      'முந்தைய திட்டத்திலிருந்து நிரப்புக'
+                    )}
+                  </span>
+                </label>
+                <select
+                  value={formLinkedSourceId}
+                  onChange={(e) => handleApplyUpstreamAutoFill(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  <option value="">
+                    {t(lang, '-- වෙනම අලුතින් ඇතුළත් කරන්න (Manual Entry) --', '-- Create Independently (Manual) --', '-- தனித்தனியாக உருவாக்கு --')}
+                  </option>
+                  {rowModalUpstream.matchedUpstreamRecords.map((up) => (
+                    <option key={up.id} value={up.id}>
+                      [{GOVERNANCE_MODULE_TEMPLATES[up.moduleId]?.labelEn || up.moduleId}] {up.titleOrItem} ({up.divisionName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
                   {t(lang, 'වර්ෂය (Year)', 'Plan Year', 'ஆண்டு')}
@@ -1292,6 +1707,23 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                   onChange={(e) => setFormYear(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 text-xs font-mono-tabular"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                  {t(lang, 'කාලසීමාව (වාර්ෂික / කාර්තු)', 'Period Scope', 'கால அளவு')}
+                </label>
+                <select
+                  value={formPeriodScope}
+                  onChange={(e) => setFormPeriodScope(e.target.value as ReportingPeriodScope)}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 text-xs font-semibold"
+                >
+                  {REPORTING_PERIOD_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt[lang]}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="sm:col-span-2">
@@ -1988,6 +2420,335 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* AI Plan Auto-Generator Modal */}
+      {showAiModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="glass-surface max-w-4xl w-full rounded-2xl p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-emerald-900/10 dark:border-emerald-400/15 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-emerald-950 dark:text-emerald-50 flex items-center gap-2">
+                  <Wand2 className="w-5 h-5 text-violet-700 dark:text-violet-300" />
+                  <span>
+                    {t(lang, 'AI සැලසුම් ස්වයංක්‍රීය සම්පාදනය', 'AI Plan Auto-Generator & Cascade Assistant', 'AI திட்ட உருவாக்கி')}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-emerald-900/75 dark:text-emerald-200/75 mt-0.5">
+                  {lang === 'si' ? template.labelSi : template.labelEn} ·{' '}
+                  {t(
+                    lang,
+                    'ඔබගේ තනතුර, අංශයේ තොරතුරු හෝ පෙර අදියරේ සැලසුම් අනුව සැලසුම් ජනනය කර සංස්කරණය කරන්න.',
+                    'Generate draft entries from your designation, division details, or upstream cascade plans — edit or delete freely before saving.',
+                    'உங்கள் பதவி மற்றும் பிரிவு விவரங்களின் அடிப்படையில் AI திட்டத்தை உருவாக்குங்கள்.'
+                  )}
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowAiModal(false)} className="p-1 text-slate-500 hover:text-slate-900">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {aiError && (
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/75 border border-rose-300 dark:border-rose-700 px-4 py-3 text-xs text-rose-900 dark:text-rose-200 font-medium">
+                {aiError}
+              </div>
+            )}
+
+            <form onSubmit={handleGenerateAiPlan} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold mb-1">
+                    {t(lang, 'අංශය (Division)', 'Division', 'பிரிவு')}
+                  </label>
+                  <select
+                    value={aiDivision}
+                    onChange={(e) => setAiDivision(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85"
+                  >
+                    {DS_DIVISIONS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    {t(lang, 'වර්ෂය (Year)', 'Year', 'ஆண்டு')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={aiYear}
+                    onChange={(e) => setAiYear(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 font-mono-tabular"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    {t(lang, 'කාලසීමාව (Annual / Q1-Q4)', 'Period Scope', 'கால அளவு')}
+                  </label>
+                  <select
+                    value={aiPeriodScope}
+                    onChange={(e) => setAiPeriodScope(e.target.value as ReportingPeriodScope)}
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 font-semibold"
+                  >
+                    {REPORTING_PERIOD_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt[lang]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {aiModalUpstream.matchedUpstreamRecords.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-violet-50/75 dark:bg-violet-950/35 border border-violet-300/60 dark:border-violet-700/60 p-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-violet-950 dark:text-violet-100 mb-1">
+                      {t(lang, 'පෙර අදියරේ සැලැස්මක් පදනම් කර ගන්න (විකල්පයි)', 'Focus on Specific Upstream Item (Optional)', 'முந்தைய திட்டம்')}
+                    </label>
+                    <select
+                      value={aiLinkedSourceId}
+                      onChange={(e) => setAiLinkedSourceId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-950 text-xs"
+                    >
+                      <option value="">
+                        {t(lang, '-- සියලු පෙර අදියර දත්ත භාවිතා කරන්න --', '-- Use All Matching Upstream Records --', '-- அனைத்தும் --')}
+                      </option>
+                      {aiModalUpstream.matchedUpstreamRecords.map((up) => (
+                        <option key={up.id} value={up.id}>
+                          [{GOVERNANCE_MODULE_TEMPLATES[up.moduleId]?.labelEn || up.moduleId}] {up.titleOrItem}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs font-bold text-violet-950 dark:text-violet-100 cursor-pointer pt-1">
+                      <input
+                        type="checkbox"
+                        checked={aiUseUpstream}
+                        onChange={(e) => setAiUseUpstream(e.target.checked)}
+                      />
+                      <span>
+                        {t(
+                          lang,
+                          `පෙර අදියර දත්ත (${aiModalUpstream.matchedUpstreamRecords.length}) සහ සක්‍රිය කාර්ය මණ්ඩල දත්ත AI වෙත ලබා දෙන්න`,
+                          `Feed upstream cascade data (${aiModalUpstream.matchedUpstreamRecords.length} items) & live staff roster`,
+                          `முந்தைய தரவு (${aiModalUpstream.matchedUpstreamRecords.length}) பயன்படுத்து`
+                        )}
+                      </span>
+                    </label>
+                    <p className="text-[11px] text-violet-900/75 dark:text-violet-200/80">
+                      {t(lang, 'ඔබගේ තනතුර:', 'Your Designation:', 'பதவி:')} <strong>{identity.staffProfile?.designation || identity.effectiveRole}</strong>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold mb-1">
+                    {t(
+                      lang,
+                      'අවශ්‍ය විස්තර, ඉලක්ක හෝ විශේෂ උපදෙස් (හිස්ව තැබුවහොත් තනතුර හා පෙර සැලසුම් අනුව සාදයි)',
+                      'Specific Details, Priorities, or Instructions (leave blank to auto-derive from role & upstream plans)',
+                      'விவரங்கள் அல்லது வழிமுறைகள்'
+                    )}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={aiPromptDetails}
+                    onChange={(e) => setAiPromptDetails(e.target.value)}
+                    placeholder={t(
+                      lang,
+                      'උදා: ක්ෂේත්‍ර නිලධාරීන්ගේ පුහුණු අවශ්‍යතා, 2026 සුබසාධන වැඩසටහන්, කාර්යාල පරිගණක උපකරණ ප්‍රසම්පාදනය...',
+                      'e.g., Field officer training gaps, 2026 elderly welfare clinics, office IT equipment procurement...',
+                      'உங்கள் தேவைகளை உள்ளிடவும்...'
+                    )}
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold mb-1">
+                    {t(lang, 'පේළි ගණන (Rows)', 'Rows (1–10)', 'வரிகள்')}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={aiRowCount}
+                    onChange={(e) => setAiRowCount(Math.min(10, Math.max(1, Number(e.target.value) || 5)))}
+                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 font-mono-tabular"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="submit"
+                  disabled={aiGenerating}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-700 to-purple-700 hover:from-violet-800 hover:to-purple-800 text-white text-xs font-bold disabled:opacity-60 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>
+                    {aiGenerating
+                      ? t(lang, 'AI සැලැස්ම සකසමින් පවතී...', 'Generating with AI...', 'உருவாக்கப்படுகிறது...')
+                      : t(lang, 'AI කෙටුම්පත ජනනය කරන්න', 'Generate Draft Rows', 'AI வரைவு உருவாக்கு')}
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {/* Editable AI Drafts Preview */}
+            {aiDrafts.length > 0 && (
+              <div className="space-y-3 pt-3 border-t border-emerald-900/15 dark:border-emerald-400/20">
+                {aiSummarySi && (
+                  <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 px-3.5 py-2.5 text-xs text-emerald-950 dark:text-emerald-100">
+                    <strong>{t(lang, 'AI සාරාංශය:', 'AI Summary:', 'சுருக்கம்:')}</strong> {aiSummarySi}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-emerald-950 dark:text-emerald-50">
+                    {t(
+                      lang,
+                      `AI ජනනය කළ පේළි (${aiDrafts.filter((d) => d._selected).length}/${aiDrafts.length}) — සුරැකීමට පෙර ඕනෑම අගයක් සංස්කරණය හෝ මකා දැමිය හැක`,
+                      `Review Generated Rows (${aiDrafts.filter((d) => d._selected).length}/${aiDrafts.length}) — Edit or remove before saving`,
+                      'சேமிக்கும் முன் திருத்தவும் அல்லது நீக்கவும்'
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={busy || aiDrafts.every((d) => !d._selected)}
+                    onClick={handleSaveSelectedAiDrafts}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 dark:bg-emerald-600 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {busy
+                        ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...')
+                        : t(
+                            lang,
+                            `තෝරාගත් පේළි (${aiDrafts.filter((d) => d._selected).length}) සුරකින්න`,
+                            `Save Selected (${aiDrafts.filter((d) => d._selected).length})`,
+                            'தேர்ந்தெடுத்தவற்றை சேமி'
+                          )}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-1">
+                  {aiDrafts.map((draft, dIdx) => (
+                    <div
+                      key={dIdx}
+                      className={`rounded-xl border p-3.5 space-y-2.5 ${
+                        draft._selected
+                          ? 'bg-white/95 dark:bg-slate-900/90 border-violet-300 dark:border-violet-700'
+                          : 'bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 opacity-60'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer flex-1 min-w-[200px]">
+                          <input
+                            type="checkbox"
+                            checked={draft._selected}
+                            onChange={(e) =>
+                              setAiDrafts((prev) =>
+                                prev.map((item, i) =>
+                                  i === dIdx ? { ...item, _selected: e.target.checked } : item
+                                )
+                              )
+                            }
+                          />
+                          <input
+                            type="text"
+                            value={draft.titleOrItem}
+                            onChange={(e) =>
+                              setAiDrafts((prev) =>
+                                prev.map((item, i) =>
+                                  i === dIdx ? { ...item, titleOrItem: e.target.value } : item
+                                )
+                              )
+                            }
+                            className="flex-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold"
+                          />
+                        </label>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <select
+                            value={draft.periodScope || aiPeriodScope}
+                            onChange={(e) =>
+                              setAiDrafts((prev) =>
+                                prev.map((item, i) =>
+                                  i === dIdx
+                                    ? { ...item, periodScope: e.target.value as ReportingPeriodScope }
+                                    : item
+                                )
+                              )
+                            }
+                            className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px] font-semibold"
+                          >
+                            {REPORTING_PERIOD_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.id}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleLoadSingleAiDraftToEditor(draft)}
+                            className="px-2 py-1 rounded-lg bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-100 text-[11px] font-bold cursor-pointer"
+                            title={t(lang, 'තනි පේළි පෝරමයට ගන්න', 'Open in Row Editor', 'திருத்து')}
+                          >
+                            {t(lang, 'පෝරමයට', 'Edit Row', 'திருத்து')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAiDrafts((prev) => prev.filter((_, i) => i !== dIdx))}
+                            className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer"
+                            title={t(lang, 'ඉවත් කරන්න', 'Remove draft', 'நீக்கு')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {activeColumns.slice(0, 9).map((col) => (
+                          <div key={col.key}>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5 truncate">
+                              {col.label}
+                            </label>
+                            <input
+                              type={col.fieldType === 'number' ? 'number' : col.fieldType === 'date' ? 'date' : 'text'}
+                              value={draft.fields?.[col.key] ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setAiDrafts((prev) =>
+                                  prev.map((item, i) =>
+                                    i === dIdx
+                                      ? { ...item, fields: { ...(item.fields || {}), [col.key]: val } }
+                                      : item
+                                  )
+                                );
+                              }}
+                              className="w-full px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-[11px]"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -38,13 +38,18 @@ interface SocialServicesBranchViewProps {
   assignedSubSections: SubSectionId[];
   isExecutiveOversight: boolean;
   canManageAccess: boolean;
+  canManageFullAccess?: boolean;
   schemas: Record<string, SectionSchema>;
   records: SubjectRecord[];
   staffMembers: StaffMember[];
   lang: AppLanguage;
   onOpenSection: (sectionId: WorkspaceSectionId, subSectionId?: SubSectionId) => void;
   onUpdateStaff: (uid: string, updates: StaffUpdatePayload) => Promise<void>;
-  onProvisionOfficer: (params: ProvisionOfficerPayload) => Promise<void>;
+  onProvisionOfficer?: (
+    params: ProvisionOfficerPayload,
+    options?: { skipReload?: boolean }
+  ) => Promise<void>;
+  onRefreshStaff?: () => Promise<void>;
   onCreateCustomSection?: (payload: {
     titleSi: string;
     titleEn: string;
@@ -59,6 +64,7 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
   assignedSubSections,
   isExecutiveOversight,
   canManageAccess,
+  canManageFullAccess = true,
   schemas,
   records,
   staffMembers,
@@ -66,6 +72,7 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
   onOpenSection,
   onUpdateStaff,
   onProvisionOfficer,
+  onRefreshStaff,
   onCreateCustomSection,
   onDeleteCustomSection,
 }) => {
@@ -550,8 +557,10 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
           staffMembers={staffMembers}
           schemas={schemas}
           lang={lang}
+          canManageFullAccess={canManageFullAccess}
           onUpdateStaff={onUpdateStaff}
           onProvisionOfficer={onProvisionOfficer}
+          onRefreshStaff={onRefreshStaff}
         />
       ) : cards.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-8 text-center text-xs text-slate-500">

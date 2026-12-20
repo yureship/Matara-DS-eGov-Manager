@@ -5,6 +5,7 @@ import {
   GenderOption,
   SectionFieldDefinition,
   SectionId,
+  StaffMember,
   StaffRole,
   SubSectionId,
   VoluntaryOrgScope,
@@ -28,6 +29,26 @@ export function nicToAuthEmail(nic: string): string {
 
 export function isSyntheticNicEmail(email: string | null | undefined): boolean {
   return Boolean(email && email.toLowerCase().endsWith('@nic.matarass.lk'));
+}
+
+export function isCommunityEmpowermentOfficer(
+  staff: Pick<StaffMember, 'designation' | 'staffDivision' | 'customOfficerSubjects'>
+): boolean {
+  const hay = [
+    staff.designation || '',
+    staff.staffDivision || '',
+    ...(Array.isArray(staff.customOfficerSubjects) ? staff.customOfficerSubjects : []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  const compact = hay.replace(/\s+/g, '');
+  if (compact.includes('විශෝධන') || compact.includes('correction')) return false;
+  return (
+    compact.includes('සවිබල') ||
+    compact.includes('empower') ||
+    compact.includes('savibala') ||
+    compact.includes('sabala')
+  );
 }
 
 export interface SubSectionDefinition {

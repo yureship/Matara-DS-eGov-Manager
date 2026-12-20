@@ -16,14 +16,18 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  TrendingUp,
   Upload,
   UserCircle2,
+  Users,
   X,
 } from 'lucide-react';
 import {
   AppLanguage,
+  Beneficiary,
   BranchId,
   DynamicFieldType,
+  OfficerProgress,
   SectionFieldDefinition,
   SectionSchema,
   StaffMember,
@@ -41,6 +45,7 @@ import {
   getSubSectionById,
   getSubSectionLabel,
   isBranchId,
+  isCommunityEmpowermentOfficer,
   MATARA_GN_DIVISIONS,
   MONTH_OPTIONS,
   STAFF_ROLE_LABELS,
@@ -75,8 +80,11 @@ interface SubjectSectionWorkspaceProps {
   isExecutiveOversight: boolean;
   isNormalOfficer?: boolean;
   canManageBranchAccess?: boolean;
+  canManageFullAccess?: boolean;
   schemas: Record<string, SectionSchema>;
   records: SubjectRecord[];
+  beneficiaries?: Beneficiary[];
+  officerProgress?: OfficerProgress[];
   staffMembers: StaffMember[];
   availableGnDivisions: string[];
   canCreate: boolean;
@@ -99,7 +107,11 @@ interface SubjectSectionWorkspaceProps {
   onDeleteRecord: (rec: SubjectRecord) => Promise<void>;
   onOpenLegacyLink?: (target: 'registry' | 'welfare' | 'orgs' | 'sheets') => void;
   onUpdateStaff?: (uid: string, updates: StaffUpdatePayload) => Promise<void>;
-  onProvisionOfficer?: (params: ProvisionOfficerPayload) => Promise<void>;
+  onProvisionOfficer?: (
+    params: ProvisionOfficerPayload,
+    options?: { skipReload?: boolean }
+  ) => Promise<void>;
+  onRefreshStaff?: () => Promise<void>;
 }
 
 interface SheetColumnMapping {
@@ -212,8 +224,11 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
   isExecutiveOversight,
   isNormalOfficer = false,
   canManageBranchAccess = false,
+  canManageFullAccess = true,
   schemas,
   records,
+  beneficiaries = [],
+  officerProgress = [],
   staffMembers,
   availableGnDivisions,
   canCreate,
@@ -232,14 +247,18 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
   onOpenLegacyLink,
   onUpdateStaff,
   onProvisionOfficer,
+  onRefreshStaff,
 }) => {
   const sectionDef = useMemo(() => getSectionById(sectionId, schemas), [sectionId, schemas]);
   const [showBranchAccess, setShowBranchAccess] = useState(false);
+  const [empowermentSearch, setEmpowermentSearch] = useState('');
+  const [autoFillQuery, setAutoFillQuery] = useState('');
   useEffect(() => {
     setShowBranchAccess(false);
+    setEmpowermentSearch('');
   }, [sectionId]);
   const showBranchAccessButton = Boolean(
-    isBranchId(sectionId) && canManageBranchAccess && onUpdateStaff && onProvisionOfficer
+    isBranchId(sectionId) && canManageBranchAccess && onUpdateStaff
   );
 
   const combinedSubSections: CombinedSubSectionItem[] = useMemo(
@@ -947,9 +966,67 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
     }
   };
 
+  // --- Cross-Module Smart Auto-Fill Candidates (Beneficiaries + Existing Records) ---
+  const autoFillMatches = useMemo(() => {
+    if (!showEntryModal || editingRecord) return [];
+    const q = (autoFillQuery.trim() || formNic.trim() || formTitle.trim()).toLowerCase();
+    const results: Array<{
+      id: string;
+      source: 'citizen' | 'record';
+      name: string;
+      nic: string;
+      gn: string;
+      remarks: string;
+      numericValue?: number;
+      subtitle: string;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const b of beneficiaries) {
+      const hay = `${b.name} ${b.nic} ${b.gnDivision} ${b.disabilityStatus || ''} ${b.fileNo || ''}`.toLowerCase();
+      if (q.length >= 2 && !hay.includes(q)) continue;
+      const dedupKey = `ben-${(b.nic || b.name).toLowerCase()}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+      results.push({
+        id: `ben-${b.id}`,
+        source: 'citizen',
+        name: b.name,
+        nic: b.nic || '',
+        gn: b.gnDivision || '',
+        remarks: [b.disabilityStatus, b.rehabPlan, b.address, b.phone].filter(Boolean).join(' · '),
+        subtitle: `${b.gnDivision || ''}${b.disabilityStatus ? ` · ${b.disabilityStatus}` : ''}`,
+      });
+      if (results.length >= 6) break;
+    }
+
+    if (results.length < 6) {
+      for (const rec of records) {
+        const hay = `${rec.titleOrName} ${rec.nicOrRegNo || ''} ${rec.gnDivision || ''} ${rec.remarks || ''}`.toLowerCase();
+        if (q.length >= 2 && !hay.includes(q)) continue;
+        const dedupKey = `rec-${(rec.nicOrRegNo || rec.titleOrName).toLowerCase()}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        results.push({
+          id: `rec-${rec.id}`,
+          source: 'record',
+          name: rec.titleOrName,
+          nic: rec.nicOrRegNo || '',
+          gn: rec.gnDivision || '',
+          remarks: rec.remarks || '',
+          numericValue: rec.numericValue || undefined,
+          subtitle: `${rec.sectionId}${rec.gnDivision ? ` · ${rec.gnDivision}` : ''}`,
+        });
+        if (results.length >= 6) break;
+      }
+    }
+    return results;
+  }, [showEntryModal, editingRecord, autoFillQuery, formNic, formTitle, beneficiaries, records]);
+
   // --- Record CRUD Handlers ---
   const openNewEntryModal = (presetTitle = '') => {
     setEditingRecord(null);
+    setAutoFillQuery('');
     setFormRef(`${sectionId}-${String(scopedRecords.length + 1).padStart(3, '0')}`);
     setFormTitle(presetTitle);
     setFormNic('');
@@ -968,6 +1045,7 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
 
   const openEditEntryModal = (rec: SubjectRecord) => {
     setEditingRecord(rec);
+    setAutoFillQuery('');
     setFormRef(rec.referenceNo || '');
     setFormTitle(rec.titleOrName || '');
     setFormNic(rec.nicOrRegNo || '');
@@ -1249,7 +1327,7 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
           </div>
         </div>
 
-        {showBranchAccessButton && showBranchAccess && onUpdateStaff && onProvisionOfficer && (
+        {showBranchAccessButton && showBranchAccess && onUpdateStaff && (
           <div className="mt-4 pt-4 border-t border-slate-900/10 dark:border-white/10">
             <BranchAccessManager
               mode="branch"
@@ -1257,8 +1335,10 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
               branchLabel={activeSectionTitle}
               staffMembers={staffMembers}
               lang={lang}
+              canManageFullAccess={canManageFullAccess}
               onUpdateStaff={onUpdateStaff}
               onProvisionOfficer={onProvisionOfficer}
+              onRefreshStaff={onRefreshStaff}
             />
           </div>
         )}
@@ -1587,146 +1667,402 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
       </section>
 
       {/* Assigned Officers Roster — Highlight Section Heads & Staff Officers separately */}
-      {sectionOfficers.length > 0 && (() => {
+      {(sectionOfficers.length > 0 || sectionId === 'B07') && (() => {
         const sectionHeads = sectionOfficers.filter((o) => o.role === 'section_head');
         const staffOfficers = sectionOfficers.filter((o) => o.role === 'branch_staff_officer');
         const regularOfficers = sectionOfficers.filter(
           (o) => o.role !== 'section_head' && o.role !== 'branch_staff_officer'
         );
+        const empowermentOfficers =
+          sectionId === 'B07'
+            ? regularOfficers.filter((o) => isCommunityEmpowermentOfficer(o))
+            : [];
+        const otherRegularOfficers =
+          sectionId === 'B07'
+            ? regularOfficers.filter((o) => !isCommunityEmpowermentOfficer(o))
+            : regularOfficers;
+
+        const empowermentCards = empowermentOfficers.map((off) => {
+          const logs = officerProgress.filter((p) => p.officerUid === off.uid);
+          const avgPct =
+            logs.length > 0
+              ? Math.round(logs.reduce((acc, l) => acc + (l.progressPercent || 0), 0) / logs.length)
+              : 0;
+          const totalTarget = logs.reduce((acc, l) => acc + (l.targetCount || 0), 0);
+          const totalDone = logs.reduce((acc, l) => acc + (l.completedCount || 0), 0);
+          const submittedCount = records.filter((r) => r.submittedByUid === off.uid).length;
+          const latestLog = logs[0] || null;
+          return {
+            officer: off,
+            logsCount: logs.length,
+            avgPct,
+            totalTarget,
+            totalDone,
+            submittedCount,
+            latestLog,
+          };
+        });
+
+        const empowermentAvgPct =
+          empowermentCards.length > 0
+            ? Math.round(
+                empowermentCards.reduce((acc, c) => acc + c.avgPct, 0) / empowermentCards.length
+              )
+            : 0;
+        const empowermentTotalDone = empowermentCards.reduce((acc, c) => acc + c.totalDone, 0);
+        const empowermentTotalTarget = empowermentCards.reduce((acc, c) => acc + c.totalTarget, 0);
+        const empowermentTotalEntries = empowermentCards.reduce(
+          (acc, c) => acc + c.submittedCount,
+          0
+        );
+        const empowermentTotalLogs = empowermentCards.reduce((acc, c) => acc + c.logsCount, 0);
+        const empQuery = empowermentSearch.trim().toLowerCase();
+        const filteredEmpowermentCards = empQuery
+          ? empowermentCards.filter(
+              (c) =>
+                (c.officer.displayName || '').toLowerCase().includes(empQuery) ||
+                (c.officer.nic || '').toLowerCase().includes(empQuery) ||
+                (c.officer.designation || '').toLowerCase().includes(empQuery)
+            )
+          : empowermentCards;
 
         return (
-          <section className="glass-surface rounded-2xl p-4 space-y-4 no-print">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/65 dark:text-emerald-300/80">
-                {t(
-                  lang,
-                  'මෙම අංශයට / කොටසට පත් කළ නිලධාරීන්',
-                  'Assigned Section & Sub-Section Officers',
-                  'இப்பிரிவிற்கு நியமிக்கப்பட்ட உத்தியோகத்தர்கள்'
-                )}{' '}
-                ({sectionOfficers.length})
-              </p>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                {sectionHeads.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-100 border border-amber-300 dark:border-amber-600">
-                    <Crown className="w-3 h-3" />
-                    {t(lang, `අංශ ප්‍රධානීන් (${sectionHeads.length})`, `Section Heads (${sectionHeads.length})`, `பிரிவுத் தலைவர் (${sectionHeads.length})`)}
-                  </span>
-                )}
-                {staffOfficers.length > 0 && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-900 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-600">
-                    <ShieldCheck className="w-3 h-3" />
-                    {t(lang, `මාණ්ඩලික නිලධාරීන් (${staffOfficers.length})`, `Staff Officers (${staffOfficers.length})`, `பதவிநிலை உத்தியோகத்தர் (${staffOfficers.length})`)}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {(sectionHeads.length > 0 || staffOfficers.length > 0) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {sectionHeads.map((off) => (
-                  <div
-                    key={off.uid}
-                    className="rounded-xl p-3.5 bg-gradient-to-br from-amber-50 to-orange-50/90 dark:from-amber-950/65 dark:to-orange-950/50 border-2 border-amber-400 dark:border-amber-500 shadow-sm flex items-center gap-3"
-                  >
-                    {off.photoURL ? (
-                      <img
-                        src={off.photoURL}
-                        alt={off.displayName}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-xl object-cover border-2 border-amber-400 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl bg-amber-200/80 dark:bg-amber-800/70 flex items-center justify-center text-amber-900 dark:text-amber-100 shrink-0">
-                        <Crown className="w-6 h-6" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-extrabold mb-1">
-                        <Crown className="w-2.5 h-2.5" />
-                        {t(lang, 'අංශ ප්‍රධානී', 'Section Head', 'பிரிவுத் தலைவர்')}
-                      </span>
-                      <p className="text-xs font-extrabold text-slate-950 dark:text-white leading-tight truncate">
-                        {off.displayName}
-                      </p>
-                      <p className="text-[11px] font-medium text-amber-950/80 dark:text-amber-200/85 leading-tight mt-0.5 truncate">
-                        {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-
-                {staffOfficers.map((off) => (
-                  <div
-                    key={off.uid}
-                    className="rounded-xl p-3.5 bg-gradient-to-br from-indigo-50 to-sky-50/90 dark:from-indigo-950/65 dark:to-sky-950/50 border-2 border-indigo-400 dark:border-indigo-500 shadow-sm flex items-center gap-3"
-                  >
-                    {off.photoURL ? (
-                      <img
-                        src={off.photoURL}
-                        alt={off.displayName}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-12 rounded-xl object-cover border-2 border-indigo-400 shrink-0"
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl bg-indigo-200/80 dark:bg-indigo-800/70 flex items-center justify-center text-indigo-900 dark:text-indigo-100 shrink-0">
-                        <ShieldCheck className="w-6 h-6" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-extrabold mb-1">
-                        <ShieldCheck className="w-2.5 h-2.5" />
-                        {t(lang, 'මාණ්ඩලික නිලධාරී', 'Staff Officer', 'பதவிநிலை உத்தியோகத்தர்')}
-                      </span>
-                      <p className="text-xs font-extrabold text-slate-950 dark:text-white leading-tight truncate">
-                        {off.displayName}
-                      </p>
-                      <p className="text-[11px] font-medium text-indigo-950/80 dark:text-indigo-200/85 leading-tight mt-0.5 truncate">
-                        {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {regularOfficers.length > 0 && (
-              <div className="space-y-2">
-                {(sectionHeads.length > 0 || staffOfficers.length > 0) && (
-                  <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    {t(lang, `අංශ නිලධාරීන් (${regularOfficers.length})`, `Branch / Subject Officers (${regularOfficers.length})`, `உத்தியோகத்தர்கள் (${regularOfficers.length})`)}
+          <div className="space-y-4 no-print">
+            {sectionOfficers.length > 0 && (
+              <section className="glass-surface rounded-2xl p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/65 dark:text-emerald-300/80">
+                    {t(
+                      lang,
+                      'මෙම අංශයට / කොටසට පත් කළ නිලධාරීන්',
+                      'Assigned Section & Sub-Section Officers',
+                      'இப்பிரிவிற்கு நியமிக்கப்பட்ட உத்தியோகத்தர்கள்'
+                    )}{' '}
+                    ({sectionOfficers.length})
                   </p>
-                )}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-3">
-                  {regularOfficers.map((off) => (
-                    <div
-                      key={off.uid}
-                      className="rounded-xl p-3 bg-white/80 dark:bg-emerald-950/55 border border-emerald-900/10 dark:border-emerald-400/15 flex flex-col items-center text-center"
-                    >
-                      {off.photoURL ? (
-                        <img
-                          src={off.photoURL}
-                          alt={off.displayName}
-                          referrerPolicy="no-referrer"
-                          className="w-12 h-12 rounded-xl object-cover border border-emerald-900/15 dark:border-emerald-400/25 mb-2"
-                        />
-                      ) : (
-                        <div className="w-12 h-12 rounded-xl bg-emerald-900/10 dark:bg-emerald-800/50 flex items-center justify-center text-emerald-800 dark:text-emerald-200 mb-2">
-                          <UserCircle2 className="w-7 h-7" />
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                    {sectionHeads.length > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-100 border border-amber-300 dark:border-amber-600">
+                        <Crown className="w-3 h-3" />
+                        {t(lang, `අංශ ප්‍රධානීන් (${sectionHeads.length})`, `Section Heads (${sectionHeads.length})`, `பிரிவுத் தலைவர் (${sectionHeads.length})`)}
+                      </span>
+                    )}
+                    {staffOfficers.length > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-900 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-600">
+                        <ShieldCheck className="w-3 h-3" />
+                        {t(lang, `මාණ්ඩලික නිලධාරීන් (${staffOfficers.length})`, `Staff Officers (${staffOfficers.length})`, `பதவிநிலை உத்தியோகத்தர் (${staffOfficers.length})`)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {(sectionHeads.length > 0 || staffOfficers.length > 0) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {sectionHeads.map((off) => (
+                      <div
+                        key={off.uid}
+                        className="rounded-xl p-3.5 bg-gradient-to-br from-amber-50 to-orange-50/90 dark:from-amber-950/65 dark:to-orange-950/50 border-2 border-amber-400 dark:border-amber-500 shadow-sm flex items-center gap-3"
+                      >
+                        {off.photoURL ? (
+                          <img
+                            src={off.photoURL}
+                            alt={off.displayName}
+                            referrerPolicy="no-referrer"
+                            className="w-12 h-12 rounded-xl object-cover border-2 border-amber-400 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-amber-200/80 dark:bg-amber-800/70 flex items-center justify-center text-amber-900 dark:text-amber-100 shrink-0">
+                            <Crown className="w-6 h-6" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-extrabold mb-1">
+                            <Crown className="w-2.5 h-2.5" />
+                            {t(lang, 'අංශ ප්‍රධානී', 'Section Head', 'பிரிவுத் தலைவர்')}
+                          </span>
+                          <p className="text-xs font-extrabold text-slate-950 dark:text-white leading-tight truncate">
+                            {off.displayName}
+                          </p>
+                          <p className="text-[11px] font-medium text-amber-950/80 dark:text-amber-200/85 leading-tight mt-0.5 truncate">
+                            {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                          </p>
                         </div>
-                      )}
-                      <p className="text-xs font-bold text-emerald-950 dark:text-emerald-50 leading-tight line-clamp-1">
-                        {off.displayName}
+                      </div>
+                    ))}
+
+                    {staffOfficers.map((off) => (
+                      <div
+                        key={off.uid}
+                        className="rounded-xl p-3.5 bg-gradient-to-br from-indigo-50 to-sky-50/90 dark:from-indigo-950/65 dark:to-sky-950/50 border-2 border-indigo-400 dark:border-indigo-500 shadow-sm flex items-center gap-3"
+                      >
+                        {off.photoURL ? (
+                          <img
+                            src={off.photoURL}
+                            alt={off.displayName}
+                            referrerPolicy="no-referrer"
+                            className="w-12 h-12 rounded-xl object-cover border-2 border-indigo-400 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-xl bg-indigo-200/80 dark:bg-indigo-800/70 flex items-center justify-center text-indigo-900 dark:text-indigo-100 shrink-0">
+                            <ShieldCheck className="w-6 h-6" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-extrabold mb-1">
+                            <ShieldCheck className="w-2.5 h-2.5" />
+                            {t(lang, 'මාණ්ඩලික නිලධාරී', 'Staff Officer', 'பதவிநிலை உத்தியோகத்தர்')}
+                          </span>
+                          <p className="text-xs font-extrabold text-slate-950 dark:text-white leading-tight truncate">
+                            {off.displayName}
+                          </p>
+                          <p className="text-[11px] font-medium text-indigo-950/80 dark:text-indigo-200/85 leading-tight mt-0.5 truncate">
+                            {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {otherRegularOfficers.length > 0 && (
+                  <div className="space-y-2">
+                    {(sectionHeads.length > 0 || staffOfficers.length > 0 || empowermentOfficers.length > 0) && (
+                      <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                        {t(
+                          lang,
+                          `අංශ නිලධාරීන් (${otherRegularOfficers.length})`,
+                          `Branch / Subject Officers (${otherRegularOfficers.length})`,
+                          `உத்தியோகத்தர்கள் (${otherRegularOfficers.length})`
+                        )}
                       </p>
-                      <p className="text-[10px] text-emerald-900/75 dark:text-emerald-200/80 leading-tight mt-0.5 line-clamp-1">
-                        {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-3">
+                      {otherRegularOfficers.map((off) => (
+                        <div
+                          key={off.uid}
+                          className="rounded-xl p-3 bg-white/80 dark:bg-emerald-950/55 border border-emerald-900/10 dark:border-emerald-400/15 flex flex-col items-center text-center"
+                        >
+                          {off.photoURL ? (
+                            <img
+                              src={off.photoURL}
+                              alt={off.displayName}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-12 rounded-xl object-cover border border-emerald-900/15 dark:border-emerald-400/25 mb-2"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-emerald-900/10 dark:bg-emerald-800/50 flex items-center justify-center text-emerald-800 dark:text-emerald-200 mb-2">
+                              <UserCircle2 className="w-7 h-7" />
+                            </div>
+                          )}
+                          <p className="text-xs font-bold text-emerald-950 dark:text-emerald-50 leading-tight line-clamp-1">
+                            {off.displayName}
+                          </p>
+                          <p className="text-[10px] text-emerald-900/75 dark:text-emerald-200/80 leading-tight mt-0.5 line-clamp-1">
+                            {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Dedicated Community Empowerment Officers Card inside Development Branch (B07) */}
+            {sectionId === 'B07' && (
+              <section className="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-teal-50/95 via-emerald-50/90 to-cyan-50/95 dark:from-teal-950/60 dark:via-emerald-950/55 dark:to-cyan-950/60 border-2 border-teal-400/80 dark:border-teal-600/70 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm sm:text-base font-extrabold text-teal-950 dark:text-teal-50 flex flex-wrap items-center gap-2">
+                        <span>
+                          {t(
+                            lang,
+                            'ප්‍රජා සවිබලගැන්වීමේ නිලධාරීන්',
+                            'Community Empowerment Officers',
+                            'சமூக வலுவூட்டல் உத்தியோகத்தர்கள்'
+                          )}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-teal-600 text-white">
+                          {empowermentOfficers.length}
+                        </span>
+                      </h3>
+                      <p className="text-[11px] text-teal-900/75 dark:text-teal-200/80">
+                        {t(
+                          lang,
+                          'සංවර්ධන අංශයේ ප්‍රජා සවිබලගැන්වීමේ නිලධාරීන් සහ ඔවුන්ගේ වෙනම ප්‍රගති වාර්තා.',
+                          'Dedicated roster & individual performance progress for Community Empowerment Officers.',
+                          'சமூக வலுவூட்டல் உத்தியோகத்தர்களின் தனிப்பட்ட முன்னேற்றம்.'
+                        )}
                       </p>
                     </div>
-                  ))}
+                  </div>
+
+                  {empowermentOfficers.length > 0 && (
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-teal-600 dark:text-teal-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={empowermentSearch}
+                        onChange={(e) => setEmpowermentSearch(e.target.value)}
+                        placeholder={t(
+                          lang,
+                          'නිලධාරියා / NIC සොයන්න...',
+                          'Search officer or NIC...',
+                          'தேடுக...'
+                        )}
+                        className="glass-input w-full pl-8 pr-3 py-1.5 rounded-xl text-xs"
+                      />
+                    </div>
+                  )}
                 </div>
-              </div>
+
+                {/* Group Progress KPI Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl bg-white/85 dark:bg-slate-900/75 border border-teal-200 dark:border-teal-700/60 p-3">
+                    <p className="text-[11px] font-semibold text-teal-900/70 dark:text-teal-200/75">
+                      {t(lang, 'නිලධාරීන් ගණන', 'Total Officers', 'மொத்த உத்தியோகத்தர்')}
+                    </p>
+                    <p className="text-xl font-extrabold font-mono-tabular text-teal-950 dark:text-teal-50 mt-0.5">
+                      {empowermentOfficers.length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/85 dark:bg-slate-900/75 border border-teal-200 dark:border-teal-700/60 p-3">
+                    <p className="text-[11px] font-semibold text-teal-900/70 dark:text-teal-200/75 flex items-center gap-1">
+                      <TrendingUp className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      {t(lang, 'සාමාන්‍ය ප්‍රගතිය', 'Avg Progress', 'சராசரி முன்னேற்றம்')}
+                    </p>
+                    <p className="text-xl font-extrabold font-mono-tabular text-teal-700 dark:text-teal-300 mt-0.5">
+                      {empowermentAvgPct}%
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/85 dark:bg-slate-900/75 border border-teal-200 dark:border-teal-700/60 p-3">
+                    <p className="text-[11px] font-semibold text-teal-900/70 dark:text-teal-200/75">
+                      {t(lang, 'සම්පූර්ණ / ඉලක්ක', 'Done / Target', 'முடிந்தது / இலக்கு')}
+                    </p>
+                    <p className="text-xl font-extrabold font-mono-tabular text-teal-950 dark:text-teal-50 mt-0.5">
+                      {empowermentTotalDone}/{empowermentTotalTarget}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-white/85 dark:bg-slate-900/75 border border-teal-200 dark:border-teal-700/60 p-3">
+                    <p className="text-[11px] font-semibold text-teal-900/70 dark:text-teal-200/75">
+                      {t(lang, 'දත්ත සහ ප්‍රගති වාර්තා', 'Entries & Logs', 'பதிவுகள் & அறிக்கைகள்')}
+                    </p>
+                    <p className="text-xl font-extrabold font-mono-tabular text-teal-950 dark:text-teal-50 mt-0.5">
+                      {empowermentTotalEntries} <span className="text-xs font-semibold text-teal-700/75 dark:text-teal-300/75">({empowermentTotalLogs} logs)</span>
+                    </p>
+                  </div>
+                </div>
+
+                {empowermentCards.length === 0 ? (
+                  <div className="rounded-xl bg-white/75 dark:bg-slate-900/60 border border-dashed border-teal-300 dark:border-teal-700 p-4 text-center text-xs text-teal-900/75 dark:text-teal-200/80">
+                    {t(
+                      lang,
+                      'තවම ප්‍රජා සවිබලගැන්වීමේ නිලධාරීන් මෙම අංශයට එක් වී නොමැත. "ප්‍රජා සවිබලගැන්වීමේ නිලධාරි" තනතුර සහිත නිලධාරීන් Upload කළ විගස ස්වයංක්‍රීයව මෙම කාඩ්පතට එක් වී ඔවුන්ගේ ප්‍රගතිය වෙනම පෙන්වයි.',
+                      'No Community Empowerment Officers added yet. Officers with Community Empowerment designations automatically appear here with separate progress tracking.',
+                      'சமூக வலுவூட்டல் உத்தியோகத்தர்கள் சேர்க்கப்பட்டதும் இங்கே தனித்தனியாக முன்னேற்றத்துடன் காண்பிக்கப்படும்.'
+                    )}
+                  </div>
+                ) : filteredEmpowermentCards.length === 0 ? (
+                  <p className="text-xs text-center text-teal-900/70 dark:text-teal-200/75 py-3">
+                    {t(lang, 'සෙවුමට ගැලපෙන නිලධාරීන් නොමැත.', 'No matching officers found.', 'உத்தியோகத்தர்கள் இல்லை.')}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {filteredEmpowermentCards.map(
+                      ({ officer: off, logsCount, avgPct, totalTarget, totalDone, submittedCount, latestLog }) => (
+                        <div
+                          key={off.uid}
+                          className="rounded-xl p-3.5 bg-white/95 dark:bg-slate-900/85 border border-teal-300/80 dark:border-teal-700/70 shadow-sm space-y-2.5"
+                        >
+                          <div className="flex items-center gap-3">
+                            {off.photoURL ? (
+                              <img
+                                src={off.photoURL}
+                                alt={off.displayName}
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 rounded-xl object-cover border border-teal-400 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-11 h-11 rounded-xl bg-teal-100 dark:bg-teal-900/70 flex items-center justify-center text-teal-800 dark:text-teal-200 shrink-0">
+                                <UserCircle2 className="w-6 h-6" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-extrabold text-slate-950 dark:text-white truncate">
+                                {off.displayName}
+                              </p>
+                              <p className="text-[11px] font-medium text-teal-800 dark:text-teal-300 truncate">
+                                {off.designation}
+                              </p>
+                              {off.nic && (
+                                <p className="text-[10px] font-mono-tabular text-slate-500 dark:text-slate-400 truncate">
+                                  NIC: {off.nic}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                {t(lang, 'ප්‍රගතිය', 'Progress', 'முன்னேற்றம்')}
+                              </span>
+                              <span className="font-mono-tabular font-extrabold text-teal-700 dark:text-teal-300">
+                                {avgPct}%
+                              </span>
+                            </div>
+                            <div className="h-2 rounded-full bg-teal-950/10 dark:bg-teal-400/15 overflow-hidden">
+                              <div
+                                className="h-full bg-teal-600 dark:bg-teal-400 rounded-full transition-all"
+                                style={{ width: `${avgPct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-teal-900/10 dark:border-teal-400/15 text-[11px]">
+                            <div>
+                              <span className="text-slate-500 dark:text-slate-400 block">
+                                {t(lang, 'දත්ත', 'Entries', 'பதிவுகள்')}
+                              </span>
+                              <span className="font-mono-tabular font-bold text-slate-900 dark:text-white">
+                                {submittedCount}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 dark:text-slate-400 block">
+                                {t(lang, 'ඉලක්ක/කළ', 'Done/Target', 'முடிந்தது')}
+                              </span>
+                              <span className="font-mono-tabular font-bold text-slate-900 dark:text-white">
+                                {totalDone}/{totalTarget}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 dark:text-slate-400 block">
+                                {t(lang, 'වාර්තා', 'Logs', 'அறிக்கை')}
+                              </span>
+                              <span className="font-mono-tabular font-bold text-slate-900 dark:text-white">
+                                {logsCount}
+                              </span>
+                            </div>
+                          </div>
+
+                          {latestLog && (
+                            <p className="text-[10px] text-teal-900/80 dark:text-teal-200/85 truncate">
+                              {t(lang, 'මෑත කාර්යය:', 'Latest:', 'சமீபத்தியது:')} {latestLog.taskTitle} ({latestLog.progressPercent}%)
+                            </p>
+                          )}
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+              </section>
             )}
-          </section>
+          </div>
         );
       })()}
 
@@ -2521,6 +2857,71 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
             </div>
 
             <form onSubmit={handleSubmitRecord} className="space-y-4 text-xs">
+              {!editingRecord && (beneficiaries.length > 0 || records.length > 0) && (
+                <div className="p-3 rounded-2xl bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-900 dark:text-sky-100">
+                      <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                      {t(
+                        lang,
+                        'පවතින දත්ත මගින් ස්වයංක්‍රීය පිරවුම (Auto-Fill · සංස්කරණය කළ හැක)',
+                        'Smart Auto-Fill from Registry & Past Records (Editable)',
+                        'ஏற்கனவே உள்ள தரவுகளிலிருந்து தானியங்கி நிரப்பல்'
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoFillQuery('');
+                        setFormTitle('');
+                        setFormNic('');
+                        setFormRemarks('');
+                        setFormValue('0');
+                      }}
+                      className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:underline cursor-pointer"
+                    >
+                      {t(lang, 'පිරවුම හිස් කරන්න', 'Clear Fields', 'துடைக்கவும்')}
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={autoFillQuery}
+                    onChange={(e) => setAutoFillQuery(e.target.value)}
+                    placeholder={t(
+                      lang,
+                      'නම, NIC හෝ වසම ටයිප් කර පෙර දත්ත ස්වයංක්‍රීයව ලබාගන්න...',
+                      'Type Name, NIC, or GN Division to pull matching details...',
+                      'பெயர் அல்லது NIC தட்டச்சு செய்யவும்...'
+                    )}
+                    className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-xs"
+                  />
+                  {autoFillMatches.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {autoFillMatches.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setFormTitle(m.name);
+                            if (m.nic) setFormNic(m.nic);
+                            if (m.gn) setFormGn(m.gn);
+                            if (m.remarks) setFormRemarks(m.remarks);
+                            if (m.numericValue && m.numericValue > 0) {
+                              setFormValue(String(m.numericValue));
+                            }
+                          }}
+                          className="text-left px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-700 hover:border-sky-500 text-[11px] shadow-xs cursor-pointer"
+                        >
+                          <span className="font-bold text-slate-900 dark:text-white">{m.name}</span>
+                          {m.nic ? <span className="ml-1 text-sky-700 dark:text-sky-300">({m.nic})</span> : null}
+                          {m.subtitle ? <span className="block text-[10px] text-slate-500 dark:text-slate-400">{m.subtitle}</span> : null}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {activeColumns.map((col) => {
                   if (col.key === 'referenceNo') {

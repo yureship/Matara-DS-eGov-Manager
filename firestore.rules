@@ -391,7 +391,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'officerUid', 'officerName', 'officerDesignation', 'officerRole',
-          'sectionId', 'subSectionId', 'periodYear', 'periodMonth',
+          'sectionId', 'subSectionId', 'periodYear', 'periodMonth', 'periodType', 'periodQuarter',
           'taskTitle', 'targetCount', 'completedCount', 'progressPercent',
           'status', 'remarks', 'recordDate', 'createdAt', 'updatedAt'
         ]) &&
@@ -403,6 +403,8 @@ service cloud.firestore {
         data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
         data.periodYear is string && data.periodYear.size() >= 4 && data.periodYear.size() <= 8 &&
         data.periodMonth is string && data.periodMonth.size() >= 1 && data.periodMonth.size() <= 8 &&
+        (!('periodType' in data) || data.periodType in ['annual', 'quarterly', 'monthly']) &&
+        (!('periodQuarter' in data) || data.periodQuarter in ['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4']) &&
         data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 200 &&
         (data.targetCount is int || data.targetCount is float) && data.targetCount >= 0 &&
         (data.completedCount is int || data.completedCount is float) && data.completedCount >= 0 &&
@@ -516,7 +518,8 @@ service cloud.firestore {
           'status', 'submittedByUid', 'submittedByName', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'moduleId', 'subCategory', 'planYear', 'divisionName', 'titleOrItem', 'fields',
+          'moduleId', 'subCategory', 'planYear', 'periodScope', 'linkedSourceId', 'linkedSourceTitle',
+          'divisionName', 'titleOrItem', 'fields',
           'status', 'submittedByUid', 'submittedByName', 'submittedByDesignation',
           'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
@@ -527,6 +530,9 @@ service cloud.firestore {
         ] &&
         (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 48)) &&
         data.planYear is string && data.planYear.size() >= 1 && data.planYear.size() <= 16 &&
+        (!('periodScope' in data) || data.periodScope in ['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4']) &&
+        (!('linkedSourceId' in data) || (data.linkedSourceId is string && data.linkedSourceId.size() <= 128)) &&
+        (!('linkedSourceTitle' in data) || (data.linkedSourceTitle is string && data.linkedSourceTitle.size() <= 200)) &&
         data.divisionName is string && data.divisionName.size() >= 1 && data.divisionName.size() <= 120 &&
         data.titleOrItem is string && data.titleOrItem.size() >= 1 && data.titleOrItem.size() <= 200 &&
         data.fields is map && data.fields.keys().size() <= 40 &&
@@ -546,7 +552,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'reportYear', 'chapterNo', 'chapterTitle', 'divisionName', 'narrativeText',
-          'columns', 'rows', 'status', 'assignedUid', 'assignedName',
+          'columns', 'rows', 'status', 'assignedUid', 'assignedName', 'assignedUids', 'assignedOfficers',
           'updatedByUid', 'updatedByName', 'updatedByDesignation', 'finalApprovedBy', 'updatedAt'
         ]) &&
         data.reportYear is string && data.reportYear.size() >= 4 && data.reportYear.size() <= 8 &&
@@ -561,6 +567,16 @@ service cloud.firestore {
         data.status in ['draft', 'submitted', 'compiled', 'final'] &&
         (!('assignedUid' in data) || (data.assignedUid is string && data.assignedUid.size() <= 128)) &&
         (!('assignedName' in data) || (data.assignedName is string && data.assignedName.size() <= 150)) &&
+        (!('assignedUids' in data) || (
+          data.assignedUids is list &&
+          data.assignedUids.size() <= 20 &&
+          (data.assignedUids.size() == 0 || (data.assignedUids[0] is string && data.assignedUids[0].size() <= 128))
+        )) &&
+        (!('assignedOfficers' in data) || (
+          data.assignedOfficers is list &&
+          data.assignedOfficers.size() <= 20 &&
+          (data.assignedOfficers.size() == 0 || data.assignedOfficers[0] is map)
+        )) &&
         isValidId(data.updatedByUid) &&
         data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 150 &&
         (!('updatedByDesignation' in data) || (data.updatedByDesignation is string && data.updatedByDesignation.size() <= 120)) &&
@@ -635,6 +651,20 @@ service cloud.firestore {
               'canManageWelfare', 'canSyncSheets', 'canExportData',
               'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
               'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveStaff() &&
+            staffDoc().role == 'section_head' &&
+            existing().role in ['officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer'] &&
+            (
+              (staffDoc().get('assignedBranches', []).size() > 0 &&
+                existing().get('assignedBranches', []).hasAny(staffDoc().get('assignedBranches', []))) ||
+              (staffDoc().get('assignedSections', []).size() > 0 &&
+                existing().get('assignedSections', []).hasAny(staffDoc().get('assignedSections', [])))
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'hrPlanBranches', 'canEditHrPlan', 'adminReportChapters', 'updatedAt'
             ])
           ) ||
           (
@@ -835,7 +865,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'officerName', 'officerDesignation', 'officerRole', 'sectionId', 'subSectionId',
-          'periodYear', 'periodMonth', 'taskTitle', 'targetCount', 'completedCount',
+          'periodYear', 'periodMonth', 'periodType', 'periodQuarter', 'taskTitle', 'targetCount', 'completedCount',
           'progressPercent', 'status', 'remarks', 'recordDate', 'updatedAt'
         ]);
 
@@ -927,7 +957,8 @@ service cloud.firestore {
           (
             (canWriteGovernanceModule(existing().moduleId) || (isActiveStaff() && existing().submittedByUid == request.auth.uid)) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'subCategory', 'planYear', 'divisionName', 'titleOrItem', 'fields',
+              'subCategory', 'planYear', 'periodScope', 'linkedSourceId', 'linkedSourceTitle',
+              'divisionName', 'titleOrItem', 'fields',
               'status', 'submittedByDesignation', 'updatedByUid', 'updatedAt'
             ])
           ) ||
@@ -962,9 +993,11 @@ service cloud.firestore {
           (isActiveStaff() && staffDoc().get('canCompileAdminReport', false) == true) ||
           (
             isActiveStaff() &&
-            ('adminReportChapters' in staffDoc()) &&
-            (incoming().chapterNo in staffDoc().adminReportChapters) &&
-            incoming().status in ['draft', 'submitted']
+            incoming().status in ['draft', 'submitted'] && (
+              (('adminReportChapters' in staffDoc()) && (incoming().chapterNo in staffDoc().adminReportChapters)) ||
+              (request.auth.uid in incoming().get('assignedUids', [])) ||
+              (resource != null && (request.auth.uid in existing().get('assignedUids', [])))
+            )
           )
         );
 

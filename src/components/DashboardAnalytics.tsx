@@ -17,6 +17,7 @@ import {
   Trash2,
   TrendingUp,
   UserCheck,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import {
   GovernanceModuleId,
   OfficerProgress,
   ProgressStatus,
+  ReportingPeriodScope,
   SectionId,
   SectionSchema,
   StaffMember,
@@ -43,12 +45,18 @@ import {
   getSectionById,
   getSectionLabel,
   isBranchId,
+  isCommunityEmpowermentOfficer,
   KPI_CARD_PALETTES,
   MONTH_OPTIONS,
   SERVICE_SECTIONS_16,
   STAFF_ROLE_LABELS,
   SUBSECTION_CARD_PALETTE,
 } from '../utils/sriLankaUtils';
+import {
+  computeProgressPeriodMetrics,
+  deriveQuarterFromTextOrMonth,
+  REPORTING_PERIOD_OPTIONS,
+} from '../utils/autoFillAndAiHelpers';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -143,8 +151,9 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
     [visibleBranches, visibleSections]
   );
 
-  const [officerRoleFilter, setOfficerRoleFilter] = useState<'all' | 'subject' | 'records'>('all');
+  const [officerRoleFilter, setOfficerRoleFilter] = useState<'all' | 'subject' | 'records' | 'empowerment'>('all');
   const [sectionFilter, setSectionFilter] = useState<WorkspaceSectionId | 'all'>('all');
+  const [progressPeriodFilter, setProgressPeriodFilter] = useState<'ALL' | ReportingPeriodScope>('ALL');
   const [selectedOfficerUid, setSelectedOfficerUid] = useState<string | null>(null);
   const [drilldownBranchId, setDrilldownBranchId] = useState<BranchId | null>(null);
   const [drilldownSearch, setDrilldownSearch] = useState('');
@@ -156,6 +165,10 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   const [pSubSectionId, setPSubSectionId] = useState<SubSectionId>('main');
   const [pYear, setPYear] = useState<string>(String(new Date().getFullYear()));
   const [pMonth, setPMonth] = useState<string>(String(new Date().getMonth() + 1).padStart(2, '0'));
+  const [pPeriodType, setPPeriodType] = useState<'annual' | 'quarterly' | 'monthly'>('quarterly');
+  const [pPeriodQuarter, setPPeriodQuarter] = useState<ReportingPeriodScope>(() =>
+    deriveQuarterFromTextOrMonth(String(new Date().getMonth() + 1).padStart(2, '0'))
+  );
   const [pTaskTitle, setPTaskTitle] = useState('');
   const [pTarget, setPTarget] = useState<number>(10);
   const [pCompleted, setPCompleted] = useState<number>(0);
@@ -203,6 +216,9 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         if (officerRoleFilter === 'records') {
           return m.role === 'records_officer';
         }
+        if (officerRoleFilter === 'empowerment') {
+          return isCommunityEmpowermentOfficer(m);
+        }
         return true;
       })
       .filter((m) => {
@@ -240,6 +256,43 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
     assignedSections,
     officerRoleFilter,
     sectionFilter,
+    officerProgress,
+    subjectRecords,
+  ]);
+
+  const empowermentStats = useMemo(() => {
+    const active = staffMembers.filter((m) => m.status === 'active');
+    const scoped = isExecutiveOversight
+      ? active
+      : active.filter(
+          (m) =>
+            m.uid === currentUserUid ||
+            (m.assignedBranches || []).some((b) => assignedBranches.includes(b)) ||
+            (m.assignedSections || []).some((s) => assignedSections.includes(s))
+        );
+    const emps = scoped.filter((m) => isCommunityEmpowermentOfficer(m));
+    if (emps.length === 0) {
+      return { count: 0, avgPct: 0, totalDone: 0, totalTarget: 0, totalEntries: 0 };
+    }
+    const uidSet = new Set(emps.map((e) => e.uid));
+    const empLogs = officerProgress.filter((p) => uidSet.has(p.officerUid));
+    const totalDone = empLogs.reduce((acc, l) => acc + (l.completedCount || 0), 0);
+    const totalTarget = empLogs.reduce((acc, l) => acc + (l.targetCount || 0), 0);
+    const totalEntries = subjectRecords.filter((r) => uidSet.has(r.submittedByUid)).length;
+    const perOfficerAvg = emps.map((o) => {
+      const oLogs = empLogs.filter((l) => l.officerUid === o.uid);
+      return oLogs.length > 0
+        ? Math.round(oLogs.reduce((a, l) => a + (l.progressPercent || 0), 0) / oLogs.length)
+        : 0;
+    });
+    const avgPct = Math.round(perOfficerAvg.reduce((a, v) => a + v, 0) / emps.length);
+    return { count: emps.length, avgPct, totalDone, totalTarget, totalEntries };
+  }, [
+    staffMembers,
+    isExecutiveOversight,
+    currentUserUid,
+    assignedBranches,
+    assignedSections,
     officerProgress,
     subjectRecords,
   ]);
@@ -305,14 +358,35 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   }, [visibleSections, subjectRecords, staffMembers, schemas, lang, isExecutiveOversight, assignedSubSections]);
 
   const scopedProgressLogs = useMemo(() => {
-    if (isExecutiveOversight) return officerProgress;
-    return officerProgress.filter(
-      (p) =>
-        p.officerUid === currentUserUid ||
-        (isBranchId(p.sectionId)
-          ? assignedBranches.includes(p.sectionId)
-          : assignedSections.includes(p.sectionId))
+    const base = isExecutiveOversight
+      ? officerProgress
+      : officerProgress.filter(
+          (p) =>
+            p.officerUid === currentUserUid ||
+            (isBranchId(p.sectionId)
+              ? assignedBranches.includes(p.sectionId)
+              : assignedSections.includes(p.sectionId))
+        );
+    if (progressPeriodFilter === 'ALL') return base;
+    if (progressPeriodFilter === 'ANNUAL') {
+      return base.filter((p) => p.periodType === 'annual' || p.periodQuarter === 'ANNUAL');
+    }
+    return base.filter(
+      (p) => deriveQuarterFromTextOrMonth(p.periodMonth, p.periodQuarter) === progressPeriodFilter
     );
+  }, [officerProgress, isExecutiveOversight, currentUserUid, assignedBranches, assignedSections, progressPeriodFilter]);
+
+  const progressPeriodBuckets = useMemo(() => {
+    const base = isExecutiveOversight
+      ? officerProgress
+      : officerProgress.filter(
+          (p) =>
+            p.officerUid === currentUserUid ||
+            (isBranchId(p.sectionId)
+              ? assignedBranches.includes(p.sectionId)
+              : assignedSections.includes(p.sectionId))
+        );
+    return computeProgressPeriodMetrics(base, [], String(new Date().getFullYear()));
   }, [officerProgress, isExecutiveOversight, currentUserUid, assignedBranches, assignedSections]);
 
   const handleSaveProgress = async (e: React.FormEvent) => {
@@ -325,6 +399,8 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         subSectionId: pSubSectionId || 'main',
         periodYear: pYear,
         periodMonth: pMonth,
+        periodType: pPeriodType,
+        periodQuarter: pPeriodType === 'annual' ? 'ANNUAL' : pPeriodQuarter,
         taskTitle: pTaskTitle.trim(),
         targetCount: Math.max(0, Number(pTarget) || 0),
         completedCount: Math.max(0, Number(pCompleted) || 0),
@@ -529,12 +605,13 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-emerald-950/6 dark:bg-emerald-900/40 p-1 text-xs font-semibold">
+            <div className="inline-flex flex-wrap rounded-xl bg-emerald-950/6 dark:bg-emerald-900/40 p-1 text-xs font-semibold">
               {(
                 [
                   ['all', t(lang, 'සියලුම', 'All', 'அனைத்தும்')],
                   ['subject', t(lang, 'විෂය නිලධාරීන්', 'Subject Officers', 'விடய உத்தியோகத்தர்')],
                   ['records', t(lang, 'ලේඛන නිලධාරීන්', 'Records Officers', 'ஆவண உத்தியோகத்தர்')],
+                  ['empowerment', t(lang, 'ප්‍රජා සවිබලගැන්වීම', 'Community Empowerment', 'சமூக வலுவூட்டல்')],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -579,6 +656,49 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
             </select>
           </div>
         </div>
+
+        {empowermentStats.count > 0 && (
+          <div className="rounded-2xl p-3.5 bg-gradient-to-r from-teal-50 via-emerald-50 to-cyan-50 dark:from-teal-950/60 dark:via-emerald-950/50 dark:to-cyan-950/60 border border-teal-300 dark:border-teal-700 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold text-teal-950 dark:text-teal-50">
+                  {t(
+                    lang,
+                    `ප්‍රජා සවිබලගැන්වීමේ නිලධාරීන්ගේ වෙනම ප්‍රගතිය (${empowermentStats.count})`,
+                    `Community Empowerment Officers Progress (${empowermentStats.count})`,
+                    `சமூக வலுவூட்டல் உத்தியோகத்தர் முன்னேற்றம் (${empowermentStats.count})`
+                  )}
+                </p>
+                <p className="text-[11px] text-teal-900/75 dark:text-teal-200/80">
+                  {t(
+                    lang,
+                    `සාමාන්‍ය ප්‍රගතිය: ${empowermentStats.avgPct}% · සම්පූර්ණ/ඉලක්ක: ${empowermentStats.totalDone}/${empowermentStats.totalTarget} · දත්ත වාර්තා: ${empowermentStats.totalEntries}`,
+                    `Avg Progress: ${empowermentStats.avgPct}% · Done/Target: ${empowermentStats.totalDone}/${empowermentStats.totalTarget} · Entries: ${empowermentStats.totalEntries}`,
+                    `சராசரி: ${empowermentStats.avgPct}% · முடிந்தது: ${empowermentStats.totalDone}/${empowermentStats.totalTarget}`
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setOfficerRoleFilter((prev) => (prev === 'empowerment' ? 'all' : 'empowerment'))
+              }
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                officerRoleFilter === 'empowerment'
+                  ? 'bg-teal-700 text-white'
+                  : 'bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-100 border border-teal-300 dark:border-teal-700 hover:bg-teal-100/70'
+              }`}
+            >
+              {officerRoleFilter === 'empowerment'
+                ? t(lang, 'සියලුම පෙන්වන්න', 'Show All Officers', 'அனைத்தையும் காட்டு')
+                : t(lang, 'වෙනම බලන්න', 'Filter Empowerment Officers', 'தனியாகப் பார்')}
+            </button>
+          </div>
+        )}
 
         {visibleOfficers.length === 0 ? (
           <p className="text-xs text-emerald-900/65 dark:text-emerald-200/70 py-4 text-center">
@@ -748,23 +868,71 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         )}
       </div>
 
-      {/* Submitted Progress Entries Table (Every Officer Can Add & Update Their Own) */}
+      {/* Submitted Progress Entries Table (Annual vs Quarterly Separated) */}
       <div className="glass-surface rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ClipboardList className="w-5 h-5 text-emerald-700 dark:text-emerald-300" />
-            <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
-              {t(lang, 'කාර්ය සාධන හා ප්‍රගති සටහන්', 'Submitted Officer Progress Logs', 'முன்னேற்றப் பதிவுகள்')}
-            </h3>
+            <div>
+              <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-50">
+                {t(lang, 'වාර්ෂික සහ කාර්තුමය ප්‍රගති සටහන් (Annual & Quarterly)', 'Annual & Quarterly Progress Logs', 'வருடாந்த மற்றும் காலாண்டு முன்னேற்றம்')}
+              </h3>
+              <p className="text-[11px] text-emerald-900/70 dark:text-emerald-200/75">
+                {t(lang, 'වාර්ෂික ප්‍රගතිය සහ Q1, Q2, Q3, Q4 කාර්තු ප්‍රගතිය වෙන වෙනම නිරීක්ෂණය කරන්න.', 'Compare Annual progress and Q1–Q4 quarterly breakdown separately.', 'வருடாந்த மற்றும் Q1-Q4 காலாண்டு முன்னேற்றத்தைப் பார்க்கவும்.')}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setShowProgressModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-800"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t(lang, 'නව ප්‍රගතියක් එක් කරන්න', 'Add Progress Entry', 'புதிய பதிவு')}</span>
           </button>
+        </div>
+
+        {/* Separate Annual vs Q1-Q4 Summary & Filter Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <button
+            type="button"
+            onClick={() => setProgressPeriodFilter('ALL')}
+            className={`rounded-xl p-3 border text-left transition-all cursor-pointer ${
+              progressPeriodFilter === 'ALL'
+                ? 'bg-emerald-900 dark:bg-emerald-600 text-white border-emerald-900'
+                : 'bg-white/80 dark:bg-emerald-950/60 border-emerald-900/15 text-emerald-950 dark:text-emerald-50 hover:border-purple-500'
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase opacity-80">
+              {t(lang, 'සියලු කාලසීමා', 'All Logs', 'அனைத்தும்')}
+            </p>
+            <p className="text-lg font-extrabold font-mono-tabular mt-0.5">{progressPeriodBuckets.ANNUAL.logsCount}</p>
+          </button>
+
+          {REPORTING_PERIOD_OPTIONS.map((opt) => {
+            const b = progressPeriodBuckets[opt.id];
+            const active = progressPeriodFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setProgressPeriodFilter(opt.id)}
+                className={`rounded-xl p-3 border text-left transition-all cursor-pointer ${
+                  active
+                    ? 'bg-purple-700 text-white border-purple-700 shadow-sm'
+                    : 'bg-white/80 dark:bg-emerald-950/60 border-emerald-900/15 text-emerald-950 dark:text-emerald-50 hover:border-purple-500'
+                }`}
+              >
+                <p className="text-[10px] font-bold truncate">{opt[lang]}</p>
+                <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                  <span className="text-base font-extrabold font-mono-tabular">{b.avgPercent}%</span>
+                  <span className={`text-[10px] font-mono-tabular ${active ? 'text-white/90' : 'text-emerald-800/75 dark:text-emerald-300/80'}`}>
+                    {b.completedSum}/{b.targetSum}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {scopedProgressLogs.length === 0 ? (
@@ -773,8 +941,8 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
             <p className="text-xs text-emerald-900/70 dark:text-emerald-200/75">
               {t(
                 lang,
-                'තවමත් ප්‍රගති සටහන් ඇතුළත් කර නොමැත. ඉහත බොත්තමෙන් ඔබගේ කාර්ය සාධනය එක් කරන්න.',
-                'No progress logs submitted yet. Click "Add Progress Entry" to record your targets.',
+                'තෝරාගත් කාලසීමාව සඳහා ප්‍රගති සටහන් ඇතුළත් කර නොමැත. ඉහත බොත්තමෙන් ඔබගේ කාර්ය සාධනය එක් කරන්න.',
+                'No progress logs found for this period. Click "Add Progress Entry" to record your targets.',
                 'இதுவரை முன்னேற்றப் பதிவுகள் இல்லை.'
               )}
             </p>
@@ -798,6 +966,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                   const canEditItem = isMine || isExecutiveOversight;
                   const secObj = getSectionById(item.sectionId, schemas);
                   const stInfo = PROGRESS_STATUS_LABELS[item.status] || PROGRESS_STATUS_LABELS.in_progress;
+                  const derivedQ = deriveQuarterFromTextOrMonth(item.periodMonth, item.periodQuarter);
 
                   return (
                     <tr key={item.id} className="hover:bg-emerald-50/40 dark:hover:bg-emerald-900/20">
@@ -812,9 +981,14 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                           {secObj.id}. {lang === 'si' ? secObj.shortSi : lang === 'ta' ? secObj.shortTa : secObj.shortEn}
                           {item.subSectionId && item.subSectionId !== 'main' ? ` (${item.subSectionId})` : ''}
                         </p>
-                        <p className="text-[11px] font-mono-tabular text-emerald-900/65 dark:text-emerald-200/65">
-                          {item.periodYear}-{item.periodMonth}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                          <span className="text-[11px] font-mono-tabular text-emerald-900/65 dark:text-emerald-200/65">
+                            {item.periodYear}-{item.periodMonth}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-900 dark:text-purple-100 text-[10px] font-bold font-mono-tabular">
+                            {item.periodType === 'annual' ? 'ANNUAL' : derivedQ}
+                          </span>
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 max-w-xs">
                         <p className="font-semibold text-emerald-950 dark:text-emerald-50">{item.taskTitle}</p>
@@ -1380,12 +1554,54 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                 </label>
                 <select
                   value={pMonth}
-                  onChange={(e) => setPMonth(e.target.value)}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    setPMonth(m);
+                    setPPeriodQuarter(deriveQuarterFromTextOrMonth(m));
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs"
                 >
                   {MONTH_OPTIONS.map((m) => (
                     <option key={m.value} value={m.value}>
                       {m[lang]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1 text-emerald-900/80 dark:text-emerald-200">
+                  {t(lang, 'ප්‍රගති වර්ගය (වාර්ෂික / කාර්තු)', 'Report Type', 'வகை')}
+                </label>
+                <select
+                  value={pPeriodType}
+                  onChange={(e) => {
+                    const v = e.target.value as 'annual' | 'quarterly' | 'monthly';
+                    setPPeriodType(v);
+                    if (v === 'annual') setPPeriodQuarter('ANNUAL');
+                    else if (pPeriodQuarter === 'ANNUAL') setPPeriodQuarter(deriveQuarterFromTextOrMonth(pMonth));
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs font-semibold"
+                >
+                  <option value="quarterly">{t(lang, 'කාර්තුමය (Quarterly)', 'Quarterly', 'காலாண்டு')}</option>
+                  <option value="annual">{t(lang, 'වාර්ෂික (Annual)', 'Annual', 'வருடாந்தம்')}</option>
+                  <option value="monthly">{t(lang, 'මාසික (Monthly)', 'Monthly', 'மாதாந்தம்')}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1 text-emerald-900/80 dark:text-emerald-200">
+                  {t(lang, 'කාර්තුව (Q1-Q4)', 'Quarter', 'காலாண்டு')}
+                </label>
+                <select
+                  value={pPeriodQuarter}
+                  disabled={pPeriodType === 'annual'}
+                  onChange={(e) => setPPeriodQuarter(e.target.value as ReportingPeriodScope)}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs font-semibold disabled:opacity-50"
+                >
+                  {REPORTING_PERIOD_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt[lang]}
                     </option>
                   ))}
                 </select>

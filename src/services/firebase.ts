@@ -196,7 +196,7 @@ export const createStaffEmailAccount = async (
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/too-many-requests') {
       throw new Error(
-        'කෙටි වේලාවකදී බොහෝ උත්සාහයන් සිදු කළ නිසා Firebase තාවකාලිකව අවහිර කර ඇත. කරුණාකර විනාඩි 5–10ක් රැඳී නැවත උත්සාහ කරන්න, නැතිනම් වෙනත් Username එකක් (උදා: Super_Admin2) භාවිතා කරන්න. (Firebase: auth/too-many-requests)'
+        'Firebase Auth මගින් පැයකට / එක් IP ලිපිනයකින් නව ගිණුම් ~100ක් පමණක් සෑදීමට ඉඩ දෙන බැවින් තාවකාලිකව අවහිර වී ඇත. කරුණාකර පැය 1ක් පමණ රැඳී ඉතිරි නිලධාරීන් නැවත Upload කරන්න (නැතිනම් Mobile Hotspot වැනි වෙනත් අන්තර්ජාල සම්බන්ධතාවයකින් දැන්ම ඉතිරිය එක් කළ හැක). (Firebase: auth/too-many-requests)'
       );
     }
     if (code === 'auth/email-already-in-use') {
@@ -221,7 +221,7 @@ export const createStaffEmailAccount = async (
           const siCode = (signInErr as { code?: string })?.code || '';
           if (siCode === 'auth/too-many-requests') {
             throw new Error(
-              'කෙටි වේලාවකදී බොහෝ උත්සාහයන් සිදු කළ නිසා Firebase තාවකාලිකව අවහිර කර ඇත. කරුණාකර විනාඩි 5–10ක් රැඳී නැවත උත්සාහ කරන්න, නැතිනම් වෙනත් Username එකක් (උදා: Super_Admin2) භාවිතා කරන්න. (Firebase: auth/too-many-requests)'
+              'Firebase Auth මගින් පැයකට / එක් IP ලිපිනයකින් නව ගිණුම් ~100ක් පමණක් සෑදීමට ඉඩ දෙන බැවින් තාවකාලිකව අවහිර වී ඇත. කරුණාකර පැය 1ක් පමණ රැඳී ඉතිරි නිලධාරීන් නැවත Upload කරන්න (නැතිනම් Mobile Hotspot වැනි වෙනත් අන්තර්ජාල සම්බන්ධතාවයකින් දැන්ම ඉතිරිය එක් කළ හැක). (Firebase: auth/too-many-requests)'
             );
           }
           if (

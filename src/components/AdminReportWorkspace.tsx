@@ -9,19 +9,33 @@ import {
   Plus,
   Printer,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
+  AdminReportAssignedOfficer,
   AdminReportChapter,
   AdminReportStatus,
   AppLanguage,
+  Beneficiary,
+  GovernancePlanRecord,
+  OfficerProgress,
   SectionFieldDefinition,
   StaffMember,
+  SubjectRecord,
+  VoluntaryOrg,
+  WelfareActivity,
 } from '../types';
 import { ResolvedIdentity } from '../services/firestoreService';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
+import {
+  buildAdminReportAutoFill,
+  computeProgressPeriodMetrics,
+} from '../utils/autoFillAndAiHelpers';
 import {
   exportAdminReportBookWordDoc,
   parseUploadedExcelOrWordFile,
@@ -38,6 +52,12 @@ interface AdminReportWorkspaceProps {
   identity: ResolvedIdentity;
   currentUserUid: string;
   lang: AppLanguage;
+  beneficiaries?: Beneficiary[];
+  welfareActivities?: WelfareActivity[];
+  voluntaryOrgs?: VoluntaryOrg[];
+  subjectRecords?: SubjectRecord[];
+  governancePlans?: GovernancePlanRecord[];
+  officerProgress?: OfficerProgress[];
   onSaveChapter: (input: {
     reportYear: string;
     chapterNo: string;
@@ -49,6 +69,8 @@ interface AdminReportWorkspaceProps {
     status: AdminReportStatus;
     assignedUid?: string;
     assignedName?: string;
+    assignedUids?: string[];
+    assignedOfficers?: AdminReportAssignedOfficer[];
     finalApprovedBy?: string;
   }) => Promise<string>;
   onDeleteChapter?: (id: string) => Promise<void>;
@@ -109,7 +131,14 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   chapters,
   staffMembers,
   identity,
+  currentUserUid,
   lang,
+  beneficiaries = [],
+  welfareActivities = [],
+  voluntaryOrgs = [],
+  subjectRecords = [],
+  governancePlans = [],
+  officerProgress = [],
   onSaveChapter,
   onDeleteChapter,
   onUpdateStaff,
@@ -123,11 +152,19 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   const canCompileFull =
     identity.isExecutiveOversight || Boolean(identity.staffProfile?.canCompileAdminReport);
 
-  const canEditChapter = (chapNo: string): boolean => {
+  const canEditChapter = (chapNo: string, docObj?: AdminReportChapter): boolean => {
     if (canCompileFull) return true;
     const assigned = identity.staffProfile?.adminReportChapters || [];
-    return assigned.includes(chapNo);
+    if (assigned.includes(chapNo)) return true;
+    if (docObj?.assignedUids?.includes(currentUserUid)) return true;
+    if (docObj?.assignedUid === currentUserUid) return true;
+    return false;
   };
+
+  const periodMetrics = useMemo(
+    () => computeProgressPeriodMetrics(officerProgress, governancePlans, selectedYear),
+    [officerProgress, governancePlans, selectedYear]
+  );
 
   // Resolve active year chapters (saved doc OR starter definition)
   const resolvedChapters = useMemo(() => {
@@ -177,7 +214,15 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   const [draftColumns, setDraftColumns] = useState<SectionFieldDefinition[]>(currentResolved.doc.columns);
   const [draftRows, setDraftRows] = useState<Array<Record<string, string>>>(currentResolved.doc.rows);
   const [draftStatus, setDraftStatus] = useState<AdminReportStatus>(currentResolved.doc.status);
-  const [draftAssignedUid, setDraftAssignedUid] = useState(currentResolved.doc.assignedUid || '');
+  const [draftAssignedOfficers, setDraftAssignedOfficers] = useState<AdminReportAssignedOfficer[]>(() => {
+    if (currentResolved.doc.assignedOfficers?.length) return currentResolved.doc.assignedOfficers;
+    if (currentResolved.doc.assignedUid) {
+      return [{ uid: currentResolved.doc.assignedUid, name: currentResolved.doc.assignedName || 'Officer' }];
+    }
+    return [];
+  });
+  const [pickOfficerUid, setPickOfficerUid] = useState('');
+  const [pickSubPart, setPickSubPart] = useState('');
 
   React.useEffect(() => {
     setDraftTitle(currentResolved.doc.chapterTitle);
@@ -190,7 +235,17 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
     );
     setDraftRows(currentResolved.doc.rows || []);
     setDraftStatus(currentResolved.doc.status || 'draft');
-    setDraftAssignedUid(currentResolved.doc.assignedUid || '');
+    if (currentResolved.doc.assignedOfficers?.length) {
+      setDraftAssignedOfficers(currentResolved.doc.assignedOfficers);
+    } else if (currentResolved.doc.assignedUid) {
+      setDraftAssignedOfficers([
+        { uid: currentResolved.doc.assignedUid, name: currentResolved.doc.assignedName || 'Officer' },
+      ]);
+    } else {
+      setDraftAssignedOfficers([]);
+    }
+    setPickOfficerUid('');
+    setPickSubPart('');
     setToast(null);
   }, [currentResolved]);
 
@@ -208,7 +263,46 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   // Confirm reset chapter
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState(false);
 
-  const allowEditActive = canEditChapter(activeChapNo);
+  const allowEditActive = canEditChapter(activeChapNo, currentResolved.doc);
+
+  const handleAddAssignedOfficer = () => {
+    if (!pickOfficerUid) return;
+    const staff = staffMembers.find((s) => s.uid === pickOfficerUid);
+    if (!staff) return;
+    const subPartClean = pickSubPart.trim();
+    setDraftAssignedOfficers((prev) => {
+      const filtered = prev.filter((o) => !(o.uid === staff.uid && (o.subPart || '') === subPartClean));
+      return [...filtered, { uid: staff.uid, name: staff.displayName, subPart: subPartClean }].slice(0, 20);
+    });
+    setPickOfficerUid('');
+    setPickSubPart('');
+  };
+
+  const handleAutoFillChapter = () => {
+    if (!allowEditActive) return;
+    const result = buildAdminReportAutoFill(activeChapNo, selectedYear, {
+      staffMembers,
+      beneficiaries,
+      welfareActivities,
+      voluntaryOrgs,
+      subjectRecords,
+      governancePlans,
+      officerProgress,
+    });
+    setDraftNarrative(result.narrativeText.slice(0, 12000));
+    if (result.rows.length > 0) {
+      setDraftRows(result.rows.slice(0, 120));
+    }
+    setToast({
+      type: 'ok',
+      text: t(
+        lang,
+        `පද්ධති දත්ත වලින් පේළි ${result.sourceCount}ක් සහ වාර්ෂික/කාර්තු සාරාංශය ස්වයංක්‍රීයව පුරවන ලදී. අවශ්‍ය පරිදි Edit/Delete කර සුරකින්න.`,
+        `Auto-filled ${result.sourceCount} row(s) and Annual/Quarterly narrative from live app data. Edit/delete as needed and Save.`,
+        `கணினி தரவுகளிலிருந்து ${result.sourceCount} வரிகள் நிரப்பப்பட்டன.`
+      ),
+    });
+  };
 
   const handleSaveCurrent = async (overrideStatus?: AdminReportStatus) => {
     if (!allowEditActive) return;
@@ -219,7 +313,8 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
       if (!canCompileFull && (targetStatus === 'compiled' || targetStatus === 'final')) {
         targetStatus = 'submitted';
       }
-      const assignedStaff = staffMembers.find((s) => s.uid === draftAssignedUid);
+      const assignedUids = Array.from(new Set(draftAssignedOfficers.map((o) => o.uid)));
+      const primaryOfficer = draftAssignedOfficers[0];
 
       await onSaveChapter({
         reportYear: selectedYear.slice(0, 8),
@@ -230,13 +325,31 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
         columns: draftColumns.slice(0, 40),
         rows: draftRows.slice(0, 120),
         status: targetStatus,
-        assignedUid: draftAssignedUid || '',
-        assignedName: assignedStaff?.displayName || currentResolved.doc.assignedName || '',
+        assignedUid: primaryOfficer?.uid || '',
+        assignedName:
+          draftAssignedOfficers.length > 0
+            ? draftAssignedOfficers.map((o) => (o.subPart ? `${o.name} (${o.subPart})` : o.name)).join(', ').slice(0, 150)
+            : '',
+        assignedUids,
+        assignedOfficers: draftAssignedOfficers,
         finalApprovedBy:
           targetStatus === 'final'
             ? identity.staffProfile?.displayName || 'Authorized Compiler'
             : currentResolved.doc.finalApprovedBy || '',
       });
+
+      // Keep staff/{uid}.adminReportChapters synced when admin saves assignments
+      if (onUpdateStaff) {
+        for (const uid of assignedUids) {
+          const st = staffMembers.find((m) => m.uid === uid);
+          if (st && !(st.adminReportChapters || []).includes(activeChapNo)) {
+            await onUpdateStaff(uid, {
+              adminReportChapters: Array.from(new Set([...(st.adminReportChapters || []), activeChapNo])).slice(0, 16),
+            }).catch(() => {});
+          }
+        }
+      }
+
       setDraftStatus(targetStatus);
       setToast({
         type: 'ok',
@@ -323,6 +436,8 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
           status: 'final',
           assignedUid: item.doc.assignedUid || '',
           assignedName: item.doc.assignedName || '',
+          assignedUids: item.doc.assignedUids || [],
+          assignedOfficers: item.doc.assignedOfficers || [],
           finalApprovedBy: identity.staffProfile?.displayName || 'Authorized Compiler',
         });
       }
@@ -503,6 +618,30 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
             </button>
           </div>
         </div>
+        {/* Annual vs Quarterly Progress Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-white/15 text-[11px]">
+          {(['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4'] as const).map((sc) => {
+            const m = periodMetrics[sc];
+            return (
+              <div
+                key={sc}
+                className="rounded-xl px-2.5 py-2 bg-white/12 border border-white/20 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-emerald-100 truncate">
+                    {sc === 'ANNUAL' ? t(lang, 'වාර්ෂික ප්‍රගතිය', 'Annual', 'வருடாந்தம்') : `${sc} කාර්තුව`}
+                  </p>
+                  <p className="text-[10px] text-white/80 font-mono-tabular">
+                    {m.logsCount} logs · {m.planItemsCount} plans
+                  </p>
+                </div>
+                <span className="font-mono-tabular font-extrabold text-sm text-amber-300 shrink-0">
+                  {m.avgPercent}%
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {toast && (
@@ -526,9 +665,10 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
           <div className="lg:col-span-4 space-y-2 max-h-[75vh] overflow-y-auto pr-1">
             {resolvedChapters.map(({ def, doc: chDoc, isSaved }, idx) => {
               const active = def.chapterNo === activeChapNo;
-              const canEditThis = canEditChapter(def.chapterNo);
+              const canEditThis = canEditChapter(def.chapterNo, chDoc);
               const stMeta = REPORT_STATUS_META[chDoc.status] || REPORT_STATUS_META.draft;
               const grad = CHAPTER_CARD_GRADIENTS[idx % CHAPTER_CARD_GRADIENTS.length];
+              const assignedCnt = chDoc.assignedOfficers?.length || (chDoc.assignedUid ? 1 : 0);
               return (
                 <button
                   key={def.chapterNo}
@@ -549,6 +689,7 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                   <div className="mt-1.5 flex items-center justify-between text-[10px] text-emerald-900/75 dark:text-emerald-200/80">
                     <span className="truncate">{chDoc.divisionName}</span>
                     <span className="font-mono-tabular shrink-0 ml-2">
+                      {assignedCnt > 0 ? `${assignedCnt} off · ` : ''}
                       {chDoc.rows?.length || 0} rows {canEditThis ? '· Edit' : ''}
                     </span>
                   </div>
@@ -572,6 +713,14 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 {allowEditActive && (
                   <>
+                    <button
+                      type="button"
+                      onClick={handleAutoFillChapter}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-sm cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'පද්ධති දත්ත වලින් Auto-Fill', 'Auto-Fill App Data', 'தரவுகளை நிரப்பு')}</span>
+                    </button>
                     <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{t(lang, 'Word / Excel Upload', 'Upload Word / Excel', 'Word / Excel பதிவேற்று')}</span>
@@ -635,28 +784,6 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                 />
               </div>
 
-              {canCompileFull && (
-                <div>
-                  <label className="block text-[11px] font-semibold mb-1 text-emerald-900/80 dark:text-emerald-200">
-                    {t(lang, 'භාර නිලධාරියා (Compiler Assignment)', 'Lead Officer', 'பொறுப்பு அதிகாரி')}
-                  </label>
-                  <select
-                    value={draftAssignedUid}
-                    onChange={(e) => setDraftAssignedUid(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85"
-                  >
-                    <option value="">{t(lang, 'නිලධාරියෙකු තෝරන්න...', 'Select Officer...', 'தேர்ந்தெடுக்கவும்...')}</option>
-                    {staffMembers
-                      .filter((s) => s.status === 'active')
-                      .map((s) => (
-                        <option key={s.uid} value={s.uid}>
-                          {s.displayName} ({s.designation})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              )}
-
               <div>
                 <label className="block text-[11px] font-semibold mb-1 text-emerald-900/80 dark:text-emerald-200">
                   {t(lang, 'වාර්තා තත්ත්වය', 'Chapter Status', 'அத்தியாய நிலை')}
@@ -677,6 +804,104 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                   )}
                 </select>
               </div>
+            </div>
+
+            {/* Multi-Officer & Sub-Part Assignment Card */}
+            <div className="rounded-xl bg-purple-50/70 dark:bg-purple-950/35 border border-purple-300/70 dark:border-purple-700/60 p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-purple-950 dark:text-purple-100 flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-purple-700 dark:text-purple-300" />
+                  <span>
+                    {t(
+                      lang,
+                      `මෙම පරිච්ඡේදයේ කොටස් භාර නිලධාරීන් (${draftAssignedOfficers.length})`,
+                      `Assigned Officers & Sub-Parts for Chapter ${activeChapNo} (${draftAssignedOfficers.length})`,
+                      `அத்தியாயத்திற்கு நியமிக்கப்பட்ட அதிகாரிகள் (${draftAssignedOfficers.length})`
+                    )}
+                  </span>
+                </p>
+              </div>
+
+              {draftAssignedOfficers.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {draftAssignedOfficers.map((off, idx) => (
+                    <span
+                      key={`${off.uid}-${off.subPart || ''}-${idx}`}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 text-[11px] font-semibold text-purple-950 dark:text-purple-100"
+                    >
+                      <span>{off.name}</span>
+                      {off.subPart && (
+                        <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/70 text-purple-800 dark:text-purple-200 text-[10px]">
+                          {off.subPart}
+                        </span>
+                      )}
+                      {canCompileFull && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftAssignedOfficers((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="text-rose-600 hover:text-rose-800 ml-0.5 cursor-pointer"
+                          title="Remove"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-purple-900/70 dark:text-purple-200/75">
+                  {t(
+                    lang,
+                    'මෙම පරිච්ඡේදය හෝ එහි උප කොටස් සඳහා නිලධාරීන් එක් කර නොමැත.',
+                    'No officers assigned specifically to this chapter yet.',
+                    'இன்னும் அதிகாரிகள் நியமிக்கப்படவில்லை.'
+                  )}
+                </p>
+              )}
+
+              {canCompileFull && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <select
+                    value={pickOfficerUid}
+                    onChange={(e) => setPickOfficerUid(e.target.value)}
+                    className="flex-1 min-w-[170px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
+                  >
+                    <option value="">
+                      {t(lang, 'නිලධාරියෙකු තෝරන්න...', 'Select Officer...', 'அதிகாரியைத் தேர்ந்தெடு...')}
+                    </option>
+                    {staffMembers
+                      .filter((s) => s.status === 'active')
+                      .map((s) => (
+                        <option key={s.uid} value={s.uid}>
+                          {s.displayName} ({s.designation})
+                        </option>
+                      ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={pickSubPart}
+                    onChange={(e) => setPickSubPart(e.target.value)}
+                    placeholder={t(
+                      lang,
+                      'උප කොටස / විෂය (උදා: කොටස A, ව්‍යාපෘති)',
+                      'Sub-part / Section (optional)',
+                      'துணைப்பகுதி (விருப்பம்)'
+                    )}
+                    className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={!pickOfficerUid}
+                    onClick={handleAddAssignedOfficer}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'නිලධාරියා එක් කරන්න', 'Assign Officer', 'நியமி')}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Narrative Editor */}

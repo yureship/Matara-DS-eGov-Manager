@@ -35,6 +35,7 @@ import {
   STAFF_ROLE_LABELS,
 } from '../utils/sriLankaUtils';
 import { mapDivisionStringToBranchesAndSections } from '../utils/dsStaffDirectoryData';
+import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
 import {
   exportRowsToExcelXlsx,
   parseUploadedExcelFile,
@@ -96,8 +97,13 @@ interface BranchAccessManagerProps {
   staffMembers: StaffMember[];
   schemas?: Record<string, SectionSchema>;
   lang: AppLanguage;
+  canManageFullAccess?: boolean;
   onUpdateStaff: (uid: string, updates: StaffUpdatePayload) => Promise<void>;
-  onProvisionOfficer: (params: ProvisionOfficerPayload) => Promise<void>;
+  onProvisionOfficer?: (
+    params: ProvisionOfficerPayload,
+    options?: { skipReload?: boolean }
+  ) => Promise<void>;
+  onRefreshStaff?: () => Promise<void>;
 }
 
 interface ParsedBranchOfficerRow {
@@ -145,10 +151,13 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
   staffMembers,
   schemas,
   lang,
+  canManageFullAccess = true,
   onUpdateStaff,
   onProvisionOfficer,
+  onRefreshStaff,
 }) => {
   const isSocial = mode === 'social_services';
+  const branchHrKey = isSocial ? 'SOCIAL' : (branchId || 'B01');
   const allSocialSections = useMemo(() => getCombinedSubjectSections(schemas), [schemas]);
   const [search, setSearch] = useState('');
   const [busyUid, setBusyUid] = useState<string | null>(null);
@@ -157,6 +166,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
   const [showAddExisting, setShowAddExisting] = useState(false);
   const [subjectDraftByUid, setSubjectDraftByUid] = useState<Record<string, string>>({});
   const [expandedSecByUid, setExpandedSecByUid] = useState<Record<string, SectionId | null>>({});
+  const [expandedChaptersUid, setExpandedChaptersUid] = useState<string | null>(null);
 
   // Excel Bulk Upload state
   const [defaultTempPassword, setDefaultTempPassword] = useState('Matara@2026');
@@ -168,6 +178,11 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
 
   const existingNicSet = useMemo(
     () => new Set(staffMembers.map((m) => normalizeNic(m.nic || '')).filter(Boolean)),
+    [staffMembers]
+  );
+
+  const existingEmailSet = useMemo(
+    () => new Set(staffMembers.map((m) => (m.email || '').trim().toLowerCase()).filter(Boolean)),
     [staffMembers]
   );
 
@@ -287,6 +302,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
 
           const combinedSubjects = Array.from(new Set([...detected.defaultSubjects, ...manualSubjects])).slice(0, 20);
           const normNic = nic ? normalizeNic(nic) : '';
+          const normEmail = email ? email.trim().toLowerCase() : '';
 
           return {
             nic,
@@ -298,10 +314,14 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
             sections: isSocial ? detected.sections : [],
             subSections: isSocial ? detected.subSections : [],
             customSubjects: combinedSubjects,
-            alreadyExists: Boolean(normNic && existingNicSet.has(normNic)),
+            alreadyExists: Boolean(
+              (normNic && existingNicSet.has(normNic)) ||
+                (normEmail && existingEmailSet.has(normEmail))
+            ),
           };
         })
-        .filter((row) => row.displayName && (row.nic || row.email));
+        .filter((row) => row.displayName && (row.nic || row.email))
+        .sort((a, b) => Number(a.alreadyExists) - Number(b.alreadyExists));
 
       setBulkRows(mapped);
       setBulkFileName(file.name);
@@ -326,7 +346,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
 
   const handleRunBulkUpload = async () => {
     const toImport = bulkRows.filter((r) => !r.alreadyExists);
-    if (toImport.length === 0) return;
+    if (!onProvisionOfficer || toImport.length === 0) return;
 
     setBulkImporting(true);
     setBulkProgress({ done: 0, total: toImport.length });
@@ -335,6 +355,8 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
 
     let created = 0;
     const skipped: string[] = [];
+    const createdNicSet = new Set<string>();
+    const createdEmailSet = new Set<string>();
     let rateLimited = false;
 
     for (let i = 0; i < toImport.length; i++) {
@@ -349,24 +371,29 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
       }
       try {
         const execFlag = isExecutiveRole(row.role);
-        await onProvisionOfficer({
-          nic: row.nic,
-          email: row.email,
-          tempPassword: row.tempPassword,
-          displayName: row.displayName,
-          designation: row.designation,
-          staffDivision: isSocial ? 'සමාජ සේවා අංශය (Social Services Division)' : branchLabel,
-          role: row.role,
-          assignedBranches: execFlag ? ALL_BRANCH_IDS : isSocial ? [] : branchId ? [branchId] : [],
-          assignedSections: execFlag ? ALL_SECTION_IDS : isSocial ? row.sections : [],
-          assignedSubSections: execFlag ? ALL_SUBSECTION_IDS : isSocial ? row.subSections : [],
-          customOfficerSubjects: row.customSubjects,
-          canEditResourceProfile: execFlag,
-          canCompileAdminReport: execFlag,
-          canEditHrPlan: execFlag || row.role === 'section_head' || row.role === 'branch_staff_officer',
-          canManageOfficeOps: execFlag,
-        });
+        await onProvisionOfficer(
+          {
+            nic: row.nic,
+            email: row.email,
+            tempPassword: row.tempPassword,
+            displayName: row.displayName,
+            designation: row.designation,
+            staffDivision: isSocial ? 'සමාජ සේවා අංශය (Social Services Division)' : branchLabel,
+            role: row.role,
+            assignedBranches: execFlag ? ALL_BRANCH_IDS : isSocial ? [] : branchId ? [branchId] : [],
+            assignedSections: execFlag ? ALL_SECTION_IDS : isSocial ? row.sections : [],
+            assignedSubSections: execFlag ? ALL_SUBSECTION_IDS : isSocial ? row.subSections : [],
+            customOfficerSubjects: row.customSubjects,
+            canEditResourceProfile: execFlag,
+            canCompileAdminReport: execFlag,
+            canEditHrPlan: execFlag || row.role === 'section_head' || row.role === 'branch_staff_officer',
+            canManageOfficeOps: execFlag,
+          },
+          { skipReload: true }
+        );
         created++;
+        if (row.nic) createdNicSet.add(normalizeNic(row.nic));
+        if (row.email) createdEmailSet.add(row.email.trim().toLowerCase());
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed';
         skipped.push(`${row.displayName} (${row.nic || row.email}): ${msg}`);
@@ -381,8 +408,8 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
             skipped.push(
               t(
                 lang,
-                `තවත් පේළි ${remaining}ක් Firebase සීමාව නිසා නතර කරන ලදී — විනාඩි 5–10කින් නැවත උත්සාහ කරන්න.`,
-                `Stopped ${remaining} remaining row(s) due to Firebase Auth limit — please wait 5–10 minutes and retry.`,
+                `තවත් පේළි ${remaining}ක් Firebase පැයක ගිණුම් ~100 සීමාව නිසා නතර කරන ලදී — පැය 1කින් හෝ වෙනත් අන්තර්ජාල සබැඳියකින් (Mobile Hotspot) නැවත උත්සාහ කරන්න.`,
+                `Paused ${remaining} remaining row(s) due to Firebase Auth's ~100/hour IP limit — retry in ~1 hour or from another network/mobile hotspot.`,
                 `மீதமுள்ள ${remaining} வரிசைகள் நிறுத்தப்பட்டன.`
               )
             );
@@ -394,10 +421,25 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
       setBulkProgress({ done: i + 1, total: toImport.length });
     }
 
+    if (created > 0) {
+      await onRefreshStaff?.();
+    }
+
     setBulkImporting(false);
     if (!rateLimited && skipped.length === 0) {
       setBulkRows([]);
       setBulkFileName('');
+    } else if (created > 0) {
+      setBulkRows((prev) =>
+        prev
+          .map((r) => {
+            const matched =
+              (r.nic && createdNicSet.has(normalizeNic(r.nic))) ||
+              (r.email && createdEmailSet.has(r.email.trim().toLowerCase()));
+            return matched ? { ...r, alreadyExists: true } : r;
+          })
+          .sort((a, b) => Number(a.alreadyExists) - Number(b.alreadyExists))
+      );
     }
     setBulkSkipDetails(skipped);
     setToast({
@@ -405,8 +447,8 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
       text: rateLimited
         ? t(
             lang,
-            `නිලධාරීන් ${created}ක් එක් කළා — Firebase Auth තාවකාලික සීමාව (too-many-requests) නිසා ඉතිරිය නතර විය. විනාඩි 5–10කින් නැවත උත්සාහ කරන්න.`,
-            `Added ${created} officer(s) — paused remaining rows due to Firebase Auth rate limit (too-many-requests). Wait 5–10 minutes and retry.`,
+            `නිලධාරීන් ${created}ක් එක් කළා — Firebase Auth පැයකට ගිණුම් ~100 IP සීමාව (too-many-requests) නිසා ඉතිරිය නතර විය. පැය 1කින් නැවත Upload කරන්න (නැතිනම් Mobile Hotspot වැනි වෙනත් IP එකකින් දැන්ම ඉතිරිය එක් කළ හැක).`,
+            `Added ${created} officer(s) — paused remaining rows due to Firebase Auth's ~100/hour IP limit (too-many-requests). Wait ~1 hour or switch to another network/hotspot to add the rest.`,
             `${created} சேர்க்கப்பட்டது — Firebase வரம்பு காரணமாக நிறுத்தப்பட்டது.`
           )
         : t(
@@ -649,6 +691,36 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
     }
   };
 
+  const handleToggleBranchHrPlan = async (staff: StaffMember) => {
+    setBusyUid(staff.uid);
+    try {
+      const current = Array.isArray(staff.hrPlanBranches) ? staff.hrPlanBranches : [];
+      const hasThisBranch = current.includes(branchHrKey);
+      const nextBranches = hasThisBranch
+        ? current.filter((k) => k !== branchHrKey)
+        : [...current, branchHrKey];
+      await onUpdateStaff(staff.uid, {
+        hrPlanBranches: nextBranches,
+        canEditHrPlan: nextBranches.length > 0,
+      });
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleToggleAdminChapter = async (staff: StaffMember, chNo: string) => {
+    setBusyUid(staff.uid);
+    try {
+      const current = Array.isArray(staff.adminReportChapters) ? staff.adminReportChapters : [];
+      const next = current.includes(chNo)
+        ? current.filter((c) => c !== chNo)
+        : [...current, chNo].sort();
+      await onUpdateStaff(staff.uid, { adminReportChapters: next.slice(0, 16) });
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {toast && (
@@ -722,18 +794,20 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAddExisting((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          <span>{t(lang, '+ පවතින නිලධාරියෙකු එක් කරන්න', '+ Add Existing Officer', '+ உத்தியோகத்தர் சேர்')}</span>
-        </button>
+        {canManageFullAccess && (
+          <button
+            type="button"
+            onClick={() => setShowAddExisting((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>{t(lang, '+ පවතින නිලධාරියෙකු එක් කරන්න', '+ Add Existing Officer', '+ உத்தியோகத்தர் சேர்')}</span>
+          </button>
+        )}
       </div>
 
       {/* Add Existing Officer Picker */}
-      {showAddExisting && (
+      {canManageFullAccess && showAddExisting && (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-bold text-slate-900 dark:text-white">
@@ -793,6 +867,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
       )}
 
       {/* Excel Bulk Upload for This Branch */}
+      {canManageFullAccess && onProvisionOfficer && (
       <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/35 border border-sky-300 dark:border-sky-800 p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -866,7 +941,10 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-slate-900 dark:text-white">
                 {bulkFileName} — {bulkRows.filter((r) => !r.alreadyExists).length}{' '}
-                {t(lang, 'නව නිලධාරීන් ගිණුම්ගත කිරීමට සූදානම්', 'new officer(s) ready', 'புதிய கணக்குகள்')}
+                {t(lang, 'නව එක් කිරීමට සූදානම්', 'new ready', 'புதிய கணக்குகள்')}
+                {' · '}
+                {bulkRows.filter((r) => r.alreadyExists).length}{' '}
+                {t(lang, 'දැනටමත් ඇත', 'already exist', 'ஏற்கனவே உள்ளது')}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -960,6 +1038,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Officers Access Matrix for This Branch */}
       <div className="space-y-3">
@@ -1027,7 +1106,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                       </p>
                     </div>
 
-                    {!isExec && (
+                    {!isExec && canManageFullAccess && (
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button
                           type="button"
@@ -1075,8 +1154,77 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                     )}
                   </div>
 
-                  {/* Quick Record Permissions */}
-                  {!isExec && (
+                  {/* Branch-Level HR Plan & Admin Report Chapter Nomination (Section Head + Admin) */}
+                  {!isExec && (() => {
+                    const hrList = Array.isArray(staff.hrPlanBranches) ? staff.hrPlanBranches : [];
+                    const hasHrForBranch = hrList.includes(branchHrKey);
+                    const chList = Array.isArray(staff.adminReportChapters) ? staff.adminReportChapters : [];
+                    const isChExpanded = expandedChaptersUid === staff.uid;
+                    return (
+                      <div className="space-y-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleBranchHrPlan(staff)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                              hasHrForBranch
+                                ? 'bg-purple-700 text-white border-purple-700'
+                                : 'bg-purple-50 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 border-purple-300 dark:border-purple-700'
+                            }`}
+                          >
+                            {hasHrForBranch ? '✓ ' : '+ '}
+                            {t(lang, 'මෙම අංශයේ HR සැලැස්මට ප්‍රවේශය', 'HR Plan Access (This Branch)', 'HR திட்ட அணுகல்')}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setExpandedChaptersUid(isChExpanded ? null : staff.uid)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer inline-flex items-center gap-1 ${
+                              chList.length > 0
+                                ? 'bg-amber-600 text-white border-amber-600'
+                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                            }`}
+                          >
+                            <span>
+                              {t(lang, 'පාලන වාර්තා පරිච්ඡේද', 'Admin Report Ch.', 'நிருவாக அறிக்கை')} ({chList.length}/16)
+                            </span>
+                            {isChExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                          </button>
+                        </div>
+
+                        {isChExpanded && (
+                          <div className="p-2.5 rounded-xl bg-amber-50/75 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700 flex flex-wrap gap-1.5">
+                            <span className="w-full text-[10px] font-bold text-amber-950 dark:text-amber-100">
+                              {t(lang, 'මෙම නිලධාරියාට පවරන පාලන වාර්තා පරිච්ඡේද (01–16) තෝරන්න:', 'Select Admin Report Chapters (01–16) for this officer:', 'அறிக்கை அத்தியாயங்களைத் தேர்க:')}
+                            </span>
+                            {ADMIN_REPORT_CHAPTERS_16.map((ch) => {
+                              const on = chList.includes(ch.chapterNo);
+                              return (
+                                <button
+                                  key={ch.chapterNo}
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleToggleAdminChapter(staff, ch.chapterNo)}
+                                  title={lang === 'si' ? ch.titleSi : ch.titleEn}
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
+                                    on
+                                      ? 'bg-amber-700 text-white border-amber-700'
+                                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                                  }`}
+                                >
+                                  {ch.chapterNo}. {(lang === 'si' ? ch.titleSi : ch.titleEn).slice(0, 18)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Quick Record Permissions (Admin Only) */}
+                  {!isExec && canManageFullAccess && (
                     <div className="flex flex-wrap gap-1.5">
                       {(
                         [
@@ -1107,8 +1255,8 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                     </div>
                   )}
 
-                  {/* Per-Branch Custom Subjects OR Social Services 16 Section Matrix */}
-                  {isSocial && !isExec ? (
+                  {/* Per-Branch Custom Subjects OR Social Services 16 Section Matrix (Admin Only) */}
+                  {canManageFullAccess && isSocial && !isExec ? (
                     <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                       <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
                         {t(
@@ -1186,7 +1334,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                         );
                       })()}
                     </div>
-                  ) : !isExec ? (
+                  ) : canManageFullAccess && !isExec ? (
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-700">
                       <span className="text-[10px] font-bold text-slate-500 mr-1">
                         {t(lang, 'පැවරූ විෂයයන්:', 'Assigned Subjects:', 'விடயங்கள்:')}

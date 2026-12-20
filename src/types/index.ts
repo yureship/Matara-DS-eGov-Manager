@@ -248,6 +248,8 @@ export interface SubjectRecord {
 
 export type ProgressStatus = 'not_started' | 'in_progress' | 'completed' | 'delayed';
 
+export type ReportingPeriodScope = 'ANNUAL' | 'Q1' | 'Q2' | 'Q3' | 'Q4';
+
 export interface OfficerProgress {
   id: string;
   officerUid: string;
@@ -258,6 +260,8 @@ export interface OfficerProgress {
   subSectionId: SubSectionId;
   periodYear: string;
   periodMonth: string;
+  periodType?: 'annual' | 'quarterly' | 'monthly';
+  periodQuarter?: ReportingPeriodScope;
   taskTitle: string;
   targetCount: number;
   completedCount: number;
@@ -354,6 +358,9 @@ export interface GovernancePlanRecord {
   moduleId: GovernanceModuleId;
   subCategory?: string;
   planYear: string; // e.g. '2025' or '2025-2029'
+  periodScope?: ReportingPeriodScope;
+  linkedSourceId?: string;
+  linkedSourceTitle?: string;
   divisionName: string;
   titleOrItem: string;
   fields: Record<string, string>;
@@ -368,6 +375,12 @@ export interface GovernancePlanRecord {
 
 export type AdminReportStatus = 'draft' | 'submitted' | 'compiled' | 'final';
 
+export interface AdminReportAssignedOfficer {
+  uid: string;
+  name: string;
+  subPart?: string;
+}
+
 export interface AdminReportChapter {
   id: string; // e.g. `${reportYear}_${chapterNo}`
   reportYear: string;
@@ -380,6 +393,8 @@ export interface AdminReportChapter {
   status: AdminReportStatus;
   assignedUid?: string;
   assignedName?: string;
+  assignedUids?: string[];
+  assignedOfficers?: AdminReportAssignedOfficer[];
   updatedByUid: string;
   updatedByName: string;
   updatedByDesignation?: string;

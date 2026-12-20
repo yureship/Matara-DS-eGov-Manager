@@ -140,14 +140,19 @@ import {
   WelfareInput,
 } from './services/firestoreService';
 import {
+  ALL_BRANCH_IDS,
+  ALL_SECTION_IDS,
+  ALL_SUBSECTION_IDS,
   DS_BRANCHES_8,
   getCombinedSubSections,
   getCombinedSubjectSections,
   getNextCustomSectionId,
   getSectionLabel,
   isBranchId,
+  isExecutiveRole,
   isSyntheticNicEmail,
   MATARA_GN_DIVISIONS,
+  normalizeNic,
   SOCIAL_SERVICES_META_SECTION_ID,
   STAFF_ROLE_LABELS,
   SUPER_ADMIN_DISPLAY_NAME,
@@ -729,7 +734,15 @@ function WorkspaceApp() {
     await loadWorkspaceData(identity);
   };
 
-  const handleProvisionOfficer = async (params: ProvisionOfficerPayload) => {
+  const handleRefreshStaffOnly = async () => {
+    const staff = await listStaffMembers();
+    setStaffMembers(staff);
+  };
+
+  const handleProvisionOfficer = async (
+    params: ProvisionOfficerPayload,
+    options?: { skipReload?: boolean }
+  ) => {
     const created = await createStaffEmailAccount(
       params.email,
       params.tempPassword,
@@ -758,6 +771,58 @@ function WorkspaceApp() {
       canManageOfficeOps: params.canManageOfficeOps,
       canEnterPostMail: params.canEnterPostMail,
     });
+    const isExec = isExecutiveRole(params.role);
+    const isEditor =
+      isExec ||
+      params.role === 'subject_officer' ||
+      params.role === 'records_officer' ||
+      params.role === 'section_head' ||
+      params.role === 'branch_staff_officer' ||
+      params.role === 'officer';
+    const cleanBranches = Array.isArray(params.assignedBranches)
+      ? params.assignedBranches.filter(Boolean).slice(0, 1)
+      : [];
+    const optimisticMember: StaffMember = {
+      uid: created.uid,
+      email: created.email,
+      nic: params.nic ? normalizeNic(params.nic) : '',
+      authType: created.authType,
+      displayName: params.displayName,
+      designation: params.designation || 'Subject Officer',
+      staffDivision: params.staffDivision || 'ආයතන අංශය (Establishments)',
+      photoURL: params.photoURL || '',
+      role: params.role,
+      assignedBranches: isExec ? ALL_BRANCH_IDS : cleanBranches,
+      assignedSections: isExec ? ALL_SECTION_IDS : cleanBranches.length > 0 ? [] : params.assignedSections,
+      assignedSubSections: isExec
+        ? ALL_SUBSECTION_IDS
+        : cleanBranches.length > 0
+        ? []
+        : params.assignedSubSections,
+      customOfficerSubjects: params.customOfficerSubjects || [],
+      adminReportChapters: isExec ? [] : params.adminReportChapters || [],
+      hrPlanBranches: isExec ? [] : params.hrPlanBranches || [],
+      status: 'active',
+      canCreateBeneficiary: isEditor,
+      canEditBeneficiary: isEditor,
+      canDeleteBeneficiary: isEditor,
+      canManageWelfare: isEditor,
+      canSyncSheets:
+        isExec || params.role === 'section_head' || params.role === 'branch_staff_officer',
+      canExportData: true,
+      canEditResourceProfile: Boolean(params.canEditResourceProfile ?? isExec),
+      canCompileAdminReport: Boolean(params.canCompileAdminReport ?? isExec),
+      canEditHrPlan: Boolean(
+        params.canEditHrPlan ??
+          (isExec || params.role === 'section_head' || params.role === 'branch_staff_officer')
+      ),
+      canManageOfficeOps: Boolean(params.canManageOfficeOps ?? isExec),
+      canEnterPostMail: Boolean(params.canEnterPostMail ?? isExec),
+    };
+    setStaffMembers((prev) => {
+      const rest = prev.filter((m) => m.uid !== created.uid);
+      return [optimisticMember, ...rest];
+    });
     await logAuditAction({
       user,
       identity,
@@ -766,7 +831,9 @@ function WorkspaceApp() {
       targetId: created.uid,
       details: `Provisioned officer ${params.nic || created.email} (${params.role})`,
     });
-    await loadWorkspaceData(identity);
+    if (!options?.skipReload) {
+      await loadWorkspaceData(identity);
+    }
   };
 
   const currentAvatarUrl = identity.isSuperAdmin
@@ -1594,14 +1661,16 @@ function WorkspaceApp() {
                   assignedSections={assignedSections}
                   assignedSubSections={assignedSubSections}
                   isExecutiveOversight={isExecutiveOversight}
-                  canManageAccess={showAdminTab}
+                  canManageAccess={showAdminTab || identity.effectiveRole === 'section_head'}
+                  canManageFullAccess={showAdminTab}
                   schemas={sectionSchemas}
                   records={subjectRecords}
                   staffMembers={staffMembers}
                   lang={lang}
                   onOpenSection={(secId, subId) => navigateToSection(secId, subId)}
                   onUpdateStaff={handleUpdateStaff}
-                  onProvisionOfficer={handleProvisionOfficer}
+                  onProvisionOfficer={showAdminTab ? handleProvisionOfficer : undefined}
+                  onRefreshStaff={handleRefreshStaffOnly}
                   onCreateCustomSection={async ({ titleSi, titleEn, titleTa, columns }) => {
                     const nextId = getNextCustomSectionId(sectionSchemas);
                     await saveSectionSchema({
@@ -1647,6 +1716,12 @@ function WorkspaceApp() {
                   identity={identity}
                   currentUserUid={user.uid}
                   lang={lang}
+                  beneficiaries={beneficiaries}
+                  welfareActivities={welfareActivities}
+                  voluntaryOrgs={voluntaryOrgs}
+                  subjectRecords={subjectRecords}
+                  governancePlans={governancePlans}
+                  officerProgress={officerProgress}
                   onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
                   onSaveChapter={async (input) => {
                     const id = await saveAdminReportChapter(
@@ -1717,6 +1792,7 @@ function WorkspaceApp() {
                   records={governancePlans}
                   sectionSchemas={sectionSchemas}
                   staffMembers={staffMembers}
+                  officerProgress={officerProgress}
                   identity={identity}
                   currentUserUid={user.uid}
                   lang={lang}
@@ -1729,6 +1805,15 @@ function WorkspaceApp() {
                     ) {
                       setHrPlanModule(nextMod);
                       setActiveView('hr_plan');
+                    } else if (
+                      nextMod === 'resource_profile' ||
+                      nextMod === 'strategic_plan' ||
+                      nextMod === 'action_plan' ||
+                      nextMod === 'activity_plan' ||
+                      nextMod === 'procurement_plan' ||
+                      nextMod === 'maintenance'
+                    ) {
+                      setActiveView(nextMod);
                     }
                   }}
                   onSaveColumns={async (modId, cols: SectionFieldDefinition[]) => {
@@ -1918,9 +2003,12 @@ function WorkspaceApp() {
                     !isExecutiveOversight &&
                     identity.effectiveRole !== 'section_head'
                   }
-                  canManageBranchAccess={showAdminTab}
+                  canManageBranchAccess={showAdminTab || identity.effectiveRole === 'section_head'}
+                  canManageFullAccess={showAdminTab}
                   schemas={sectionSchemas}
                   records={subjectRecords}
+                  beneficiaries={beneficiaries}
+                  officerProgress={officerProgress}
                   staffMembers={staffMembers}
                   availableGnDivisions={availableGnDivisions}
                   canCreate={perms.canCreate}
@@ -1930,8 +2018,17 @@ function WorkspaceApp() {
                   lang={lang}
                   currentUserUid={user.uid}
                   currentUserName={currentOfficerName}
-                  onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
+                  onUpdateStaff={
+                    showAdminTab || identity.effectiveRole === 'section_head'
+                      ? handleUpdateStaff
+                      : undefined
+                  }
                   onProvisionOfficer={showAdminTab ? handleProvisionOfficer : undefined}
+                  onRefreshStaff={
+                    showAdminTab || identity.effectiveRole === 'section_head'
+                      ? handleRefreshStaffOnly
+                      : undefined
+                  }
                   onSaveSchema={async (secId, subId, columns: SectionFieldDefinition[], meta) => {
                     await saveSectionSchema({
                       sectionId: secId,

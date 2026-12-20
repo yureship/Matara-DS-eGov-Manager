@@ -528,6 +528,8 @@ export type OfficerProgressInput = {
   subSectionId: SubSectionId;
   periodYear: string;
   periodMonth: string;
+  periodType?: 'annual' | 'quarterly' | 'monthly';
+  periodQuarter?: 'ANNUAL' | 'Q1' | 'Q2' | 'Q3' | 'Q4';
   taskTitle: string;
   targetCount: number;
   completedCount: number;
@@ -565,7 +567,7 @@ export async function createOfficerProgress(
       : 0;
 
   try {
-    await setDoc(doc(db, 'officer_progress', id), {
+    const payload: Record<string, unknown> = {
       officerUid: user.uid,
       officerName: clip(identity.staffProfile?.displayName || user.displayName || user.email || 'Officer', 150),
       officerDesignation: clip(identity.staffProfile?.designation || 'Officer', 120),
@@ -583,7 +585,10 @@ export async function createOfficerProgress(
       recordDate: clip(input.recordDate || new Date().toISOString().slice(0, 10), 20),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (input.periodType) payload.periodType = input.periodType;
+    if (input.periodQuarter) payload.periodQuarter = input.periodQuarter;
+    await setDoc(doc(db, 'officer_progress', id), payload);
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -601,6 +606,8 @@ export async function updateOfficerProgress(
     if (input.subSectionId !== undefined) payload.subSectionId = clip(input.subSectionId, 40);
     if (input.periodYear !== undefined) payload.periodYear = clip(input.periodYear, 8);
     if (input.periodMonth !== undefined) payload.periodMonth = clip(input.periodMonth, 8);
+    if (input.periodType !== undefined) payload.periodType = input.periodType;
+    if (input.periodQuarter !== undefined) payload.periodQuarter = input.periodQuarter;
     if (input.taskTitle !== undefined) payload.taskTitle = clip(input.taskTitle, 200);
     if (input.targetCount !== undefined && input.completedCount !== undefined) {
       const target = Math.max(0, Number(input.targetCount) || 0);
@@ -892,7 +899,7 @@ export async function deleteWelfareActivity(id: string): Promise<void> {
 export async function listStaffMembers(): Promise<StaffMember[]> {
   const path = 'staff';
   try {
-    const q = query(collection(db, path), limit(600));
+    const q = query(collection(db, path), limit(1200));
     const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as StaffMember);
   } catch (err) {
@@ -1575,6 +1582,9 @@ export type GovernancePlanInput = {
   moduleId: GovernanceModuleId;
   subCategory?: string;
   planYear: string;
+  periodScope?: 'ANNUAL' | 'Q1' | 'Q2' | 'Q3' | 'Q4';
+  linkedSourceId?: string;
+  linkedSourceTitle?: string;
   divisionName: string;
   titleOrItem: string;
   fields: Record<string, string>;
@@ -1583,7 +1593,7 @@ export type GovernancePlanInput = {
 
 function sanitizeGovernanceFields(raw: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
-  const entries = Object.entries(raw || {}).slice(0, 45);
+  const entries = Object.entries(raw || {}).slice(0, 40);
   for (const [k, v] of entries) {
     const key = clip(k, 120);
     if (!key) continue;
@@ -1621,12 +1631,12 @@ export async function createGovernancePlan(
   const id = safeId('gov');
   const path = `governance_plans/${id}`;
   try {
-    await setDoc(doc(db, 'governance_plans', id), {
+    const payload: Record<string, unknown> = {
       moduleId: clip(input.moduleId, 32),
-      subCategory: clip(input.subCategory || '', 64),
+      subCategory: clip(input.subCategory || '', 48),
       planYear: clip(input.planYear || String(new Date().getFullYear()), 16),
       divisionName: clip(input.divisionName || 'පාලන අංශය (Administration Division)', 120),
-      titleOrItem: clip(input.titleOrItem || 'Untitled Entry', 240),
+      titleOrItem: clip(input.titleOrItem || 'Untitled Entry', 200),
       fields: sanitizeGovernanceFields(input.fields),
       status: input.status || 'draft',
       submittedByUid: user.uid,
@@ -1635,7 +1645,11 @@ export async function createGovernancePlan(
       updatedByUid: user.uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (input.periodScope) payload.periodScope = input.periodScope;
+    if (input.linkedSourceId) payload.linkedSourceId = clip(input.linkedSourceId, 128);
+    if (input.linkedSourceTitle) payload.linkedSourceTitle = clip(input.linkedSourceTitle, 200);
+    await setDoc(doc(db, 'governance_plans', id), payload);
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -1657,12 +1671,12 @@ export async function batchCreateGovernancePlans(
       const batch = writeBatch(db);
       for (const input of chunk) {
         const id = safeId('gov');
-        batch.set(doc(db, 'governance_plans', id), {
+        const payload: Record<string, unknown> = {
           moduleId: clip(input.moduleId, 32),
-          subCategory: clip(input.subCategory || '', 64),
+          subCategory: clip(input.subCategory || '', 48),
           planYear: clip(input.planYear || String(new Date().getFullYear()), 16),
           divisionName: clip(input.divisionName || 'පාලන අංශය (Administration Division)', 120),
-          titleOrItem: clip(input.titleOrItem || `Item ${imported + 1}`, 240),
+          titleOrItem: clip(input.titleOrItem || `Item ${imported + 1}`, 200),
           fields: sanitizeGovernanceFields(input.fields),
           status: input.status || 'submitted',
           submittedByUid: user.uid,
@@ -1671,7 +1685,11 @@ export async function batchCreateGovernancePlans(
           updatedByUid: user.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (input.periodScope) payload.periodScope = input.periodScope;
+        if (input.linkedSourceId) payload.linkedSourceId = clip(input.linkedSourceId, 128);
+        if (input.linkedSourceTitle) payload.linkedSourceTitle = clip(input.linkedSourceTitle, 200);
+        batch.set(doc(db, 'governance_plans', id), payload);
         imported++;
       }
       await batch.commit();
@@ -1693,10 +1711,13 @@ export async function updateGovernancePlan(
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     };
-    if (input.subCategory !== undefined) payload.subCategory = clip(input.subCategory, 64);
+    if (input.subCategory !== undefined) payload.subCategory = clip(input.subCategory, 48);
     if (input.planYear !== undefined) payload.planYear = clip(input.planYear, 16);
+    if (input.periodScope !== undefined) payload.periodScope = input.periodScope;
+    if (input.linkedSourceId !== undefined) payload.linkedSourceId = clip(input.linkedSourceId, 128);
+    if (input.linkedSourceTitle !== undefined) payload.linkedSourceTitle = clip(input.linkedSourceTitle, 200);
     if (input.divisionName !== undefined) payload.divisionName = clip(input.divisionName, 120);
-    if (input.titleOrItem !== undefined) payload.titleOrItem = clip(input.titleOrItem, 240);
+    if (input.titleOrItem !== undefined) payload.titleOrItem = clip(input.titleOrItem, 200);
     if (input.fields !== undefined) payload.fields = sanitizeGovernanceFields(input.fields);
     if (input.status !== undefined) payload.status = input.status;
     await updateDoc(doc(db, 'governance_plans', id), payload);
@@ -1761,6 +1782,8 @@ export async function saveAdminReportChapter(
     status: AdminReportStatus;
     assignedUid?: string;
     assignedName?: string;
+    assignedUids?: string[];
+    assignedOfficers?: Array<{ uid: string; name: string; subPart?: string }>;
     finalApprovedBy?: string;
   },
   user: User,
@@ -1772,31 +1795,56 @@ export async function saveAdminReportChapter(
   const id = `rep_${safeYear}_${safeChap}`;
   const path = `admin_report_chapters/${id}`;
   try {
-    const cleanCols = (chapter.columns || []).slice(0, 30).map((col, idx) => ({
+    const cleanCols = (chapter.columns || []).slice(0, 40).map((col, idx) => ({
       key: clip(col.key || `col_${idx}`, 64),
       label: clip(col.label || `Field ${idx + 1}`, 120),
       fieldType: col.fieldType === 'number' || col.fieldType === 'date' ? col.fieldType : 'text',
       isCustom: Boolean(col.isCustom),
     }));
-    const cleanRows = (chapter.rows || []).slice(0, 400).map((r) => sanitizeGovernanceFields(r));
+    const cleanRows = (chapter.rows || []).slice(0, 120).map((r) => sanitizeGovernanceFields(r));
+    const cleanOfficers = (chapter.assignedOfficers || [])
+      .filter((o) => o && typeof o.uid === 'string' && o.uid.trim())
+      .slice(0, 20)
+      .map((o) => ({
+        uid: clip(o.uid, 128),
+        name: clip(o.name || 'Officer', 150),
+        subPart: clip(o.subPart || '', 120),
+      }));
+    const cleanUids = Array.from(
+      new Set([
+        ...cleanOfficers.map((o) => o.uid),
+        ...(chapter.assignedUids || []).map((u) => clip(u, 128)).filter(Boolean),
+        ...(chapter.assignedUid ? [clip(chapter.assignedUid, 128)] : []),
+      ])
+    ).slice(0, 20);
 
-    await setDoc(doc(db, 'admin_report_chapters', id), {
+    const primaryUid = cleanOfficers[0]?.uid || clip(chapter.assignedUid || '', 128);
+    const primaryName =
+      cleanOfficers.length > 0
+        ? cleanOfficers.map((o) => (o.subPart ? `${o.name} (${o.subPart})` : o.name)).join(', ')
+        : clip(chapter.assignedName || '', 150);
+
+    const docPayload: Record<string, unknown> = {
       reportYear: clip(chapter.reportYear, 8),
       chapterNo: clip(chapter.chapterNo, 8),
-      chapterTitle: clip(chapter.chapterTitle, 240),
+      chapterTitle: clip(chapter.chapterTitle, 180),
       divisionName: clip(chapter.divisionName, 120),
-      narrativeText: clip(chapter.narrativeText, 25000),
+      narrativeText: clip(chapter.narrativeText, 12000),
       columns: cleanCols,
       rows: cleanRows,
       status: chapter.status || 'draft',
-      assignedUid: clip(chapter.assignedUid || '', 128),
-      assignedName: clip(chapter.assignedName || '', 150),
+      assignedUid: primaryUid,
+      assignedName: clip(primaryName, 150),
+      assignedUids: cleanUids,
+      assignedOfficers: cleanOfficers,
       finalApprovedBy: clip(chapter.finalApprovedBy || '', 150),
       updatedByUid: user.uid,
       updatedByName: clip(actorName || user.displayName || user.email || 'Officer', 150),
       updatedByDesignation: clip(actorDesignation || 'Officer', 120),
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    await setDoc(doc(db, 'admin_report_chapters', id), docPayload);
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
