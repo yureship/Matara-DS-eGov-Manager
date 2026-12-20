@@ -232,7 +232,7 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
   onUpdateStaff,
   onProvisionOfficer,
 }) => {
-  const sectionDef = useMemo(() => getSectionById(sectionId), [sectionId]);
+  const sectionDef = useMemo(() => getSectionById(sectionId, schemas), [sectionId, schemas]);
   const [showBranchAccess, setShowBranchAccess] = useState(false);
   useEffect(() => {
     setShowBranchAccess(false);

@@ -3,11 +3,15 @@ import {
   ArrowRight,
   FolderPlus,
   LayoutGrid,
+  Plus,
   ShieldCheck,
+  Trash2,
   UserCircle2,
+  X,
 } from 'lucide-react';
 import {
   AppLanguage,
+  SectionFieldDefinition,
   SectionId,
   SectionSchema,
   StaffMember,
@@ -17,8 +21,9 @@ import {
 } from '../types';
 import {
   getCombinedSubSections,
+  getCombinedSubjectSections,
   getSectionLabel,
-  SERVICE_SECTIONS_16,
+  STANDARD_SUBJECT_COLUMNS,
 } from '../utils/sriLankaUtils';
 import { t } from '../utils/i18n';
 import {
@@ -39,6 +44,13 @@ interface SocialServicesBranchViewProps {
   onOpenSection: (sectionId: WorkspaceSectionId, subSectionId?: SubSectionId) => void;
   onUpdateStaff: (uid: string, updates: StaffUpdatePayload) => Promise<void>;
   onProvisionOfficer: (params: ProvisionOfficerPayload) => Promise<void>;
+  onCreateCustomSection?: (payload: {
+    titleSi: string;
+    titleEn: string;
+    titleTa: string;
+    columns: SectionFieldDefinition[];
+  }) => Promise<void>;
+  onDeleteCustomSection?: (schemaDocId: string) => Promise<void>;
 }
 
 export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> = ({
@@ -53,18 +65,94 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
   onOpenSection,
   onUpdateStaff,
   onProvisionOfficer,
+  onCreateCustomSection,
+  onDeleteCustomSection,
 }) => {
   const [activeTab, setActiveTab] = useState<'subjects' | 'access'>('subjects');
   const [showSubSecPicker, setShowSubSecPicker] = useState(false);
+  const [showNewSecForm, setShowNewSecForm] = useState(false);
+  const [newSecTitleSi, setNewSecTitleSi] = useState('');
+  const [newSecTitleEn, setNewSecTitleEn] = useState('');
+  const [newSecTitleTa, setNewSecTitleTa] = useState('');
+  const [newSecColInput, setNewSecColInput] = useState('');
+  const [newSecCols, setNewSecCols] = useState<SectionFieldDefinition[]>(() =>
+    STANDARD_SUBJECT_COLUMNS.map((c) => ({ ...c }))
+  );
+  const [newSecBusy, setNewSecBusy] = useState(false);
+  const [newSecError, setNewSecError] = useState('');
+  const [newSecSuccess, setNewSecSuccess] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null);
+
+  const allSubjectSections = useMemo(() => getCombinedSubjectSections(schemas), [schemas]);
 
   const visibleSections = useMemo(() => {
-    if (isExecutiveOversight) return SERVICE_SECTIONS_16;
-    return SERVICE_SECTIONS_16.filter(
+    if (isExecutiveOversight) return allSubjectSections;
+    return allSubjectSections.filter(
       (s) =>
         assignedSections.includes(s.id as SectionId) ||
         s.subSections.some((sub) => assignedSubSections.includes(sub.id))
     );
-  }, [isExecutiveOversight, assignedSections, assignedSubSections]);
+  }, [allSubjectSections, isExecutiveOversight, assignedSections, assignedSubSections]);
+
+  const canCreateCustomSection = Boolean((isExecutiveOversight || canManageAccess) && onCreateCustomSection);
+
+  const handleAddFieldDraft = () => {
+    const clean = newSecColInput.trim();
+    if (!clean) return;
+    if (newSecCols.some((c) => c.label.toLowerCase() === clean.toLowerCase())) {
+      setNewSecColInput('');
+      return;
+    }
+    const key = clean
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0D80-\u0DFF\u0B80-\u0BFF]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40) || `field_${newSecCols.length + 1}`;
+    setNewSecCols((prev) => [...prev, { key, label: clean, fieldType: 'text', isCustom: true }]);
+    setNewSecColInput('');
+  };
+
+  const handleCreateCustomSectionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateCustomSection) return;
+    const titleSi = newSecTitleSi.trim();
+    if (!titleSi) {
+      setNewSecError(
+        t(lang, 'කරුණාකර නව විෂය කොටසේ නම ඇතුළත් කරන්න.', 'Please enter a subject section title.', 'பிரிவின் பெயரை உள்ளிடவும்.')
+      );
+      return;
+    }
+    setNewSecBusy(true);
+    setNewSecError('');
+    setNewSecSuccess('');
+    try {
+      await onCreateCustomSection({
+        titleSi,
+        titleEn: newSecTitleEn.trim() || titleSi,
+        titleTa: newSecTitleTa.trim() || titleSi,
+        columns: newSecCols.length > 0 ? newSecCols : STANDARD_SUBJECT_COLUMNS,
+      });
+      setNewSecTitleSi('');
+      setNewSecTitleEn('');
+      setNewSecTitleTa('');
+      setNewSecColInput('');
+      setNewSecCols(STANDARD_SUBJECT_COLUMNS.map((c) => ({ ...c })));
+      setShowNewSecForm(false);
+      setNewSecSuccess(
+        t(
+          lang,
+          `"${titleSi}" නව විෂය කොටස සාර්ථකව එකතු කරන ලදී.`,
+          `"${titleSi}" subject section added successfully.`,
+          `"${titleSi}" பிரிவு சேர்க்கப்பட்டது.`
+        )
+      );
+    } catch (err) {
+      setNewSecError(err instanceof Error ? err.message : 'Unable to create subject section.');
+    } finally {
+      setNewSecBusy(false);
+    }
+  };
 
   const cards = useMemo(() => {
     return visibleSections.map((sec) => {
@@ -99,19 +187,37 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
             <p className="text-xs text-slate-700 dark:text-slate-200 mt-1">
               {t(
                 lang,
-                'ප්‍රධාන විෂය කොටස් 16, ප්‍රතිලාභී ලේඛනය, ආධාර හා උපකරණ, ස්වේච්ඡා සංවිධාන සහ නිලධාරී ප්‍රවේශ පාලනය.',
-                'All 16 Social Services subject sections, Beneficiary Registry, Welfare Aid, Voluntary Orgs, and Officer Access.',
-                '16 சமூக சேவைப் பிரிவுகள், பயனாளிகள், நலன்புரி மற்றும் அணுகல் கட்டுப்பாடு.'
+                `ප්‍රධාන විෂය කොටස් ${allSubjectSections.length}, ප්‍රතිලාභී ලේඛනය, ආධාර හා උපකරණ, ස්වේච්ඡා සංවිධාන සහ නිලධාරී ප්‍රවේශ පාලනය.`,
+                `All ${allSubjectSections.length} Social Services subject sections, Beneficiary Registry, Welfare Aid, Voluntary Orgs, and Officer Access.`,
+                `${allSubjectSections.length} சமூக சேவைப் பிரிவுகள், பயனாளிகள், நலன்புரி மற்றும் அணுகல் கட்டுப்பாடு.`
               )}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 relative">
+            {canCreateCustomSection && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSubSecPicker(false);
+                  setShowNewSecForm((prev) => !prev);
+                  setNewSecError('');
+                  setNewSecSuccess('');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t(lang, '+ නව විෂය කොටසක්', '+ New Subject Section', '+ புதிய பிரிவு')}</span>
+              </button>
+            )}
             {visibleSections.length > 0 && (
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowSubSecPicker((prev) => !prev)}
+                  onClick={() => {
+                    setShowNewSecForm(false);
+                    setShowSubSecPicker((prev) => !prev);
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold shadow-sm cursor-pointer"
                 >
                   <FolderPlus className="w-4 h-4" />
@@ -187,11 +293,175 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
         </div>
       </section>
 
+      {newSecSuccess && (
+        <div className="rounded-xl px-4 py-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+          <span>{newSecSuccess}</span>
+          <button
+            type="button"
+            onClick={() => setNewSecSuccess('')}
+            className="text-emerald-700 dark:text-emerald-300 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {showNewSecForm && canCreateCustomSection && (
+        <form
+          onSubmit={handleCreateCustomSectionSubmit}
+          className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-teal-400 dark:border-teal-600 p-5 space-y-4 shadow-sm"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                {t(
+                  lang,
+                  'සමාජ සේවා අංශයට නව විෂය කොටසක් (Card) එක් කරන්න',
+                  'Add New Subject Section Card to Social Services',
+                  'சமூக சேவைப் பிரிவில் புதிய அட்டையைச் சேர்க்கவும்'
+                )}
+              </h3>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                {t(
+                  lang,
+                  'උදා: නිවාස සංවර්ධන නිලධාරී, කුඩා ව්‍යාපාර අංශය, තරුණ කටයුතු අංශය ආදිය.',
+                  'e.g., Youth Affairs Unit, Housing Development, Small Enterprise Unit, etc.',
+                  'எ.கா: இளைஞர் விவகாரப் பிரிவு, வீட்டுவசதி பிரிவு முதலியன.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewSecForm(false)}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                {t(lang, 'සිංහල නම *', 'Sinhala Title *', 'சிங்கள பெயர் *')}
+              </span>
+              <input
+                type="text"
+                required
+                value={newSecTitleSi}
+                onChange={(e) => setNewSecTitleSi(e.target.value)}
+                placeholder="උදා: තරුණ කටයුතු නිලධාරී"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                {t(lang, 'English Name', 'English Name', 'ஆங்கில பெயர்')}
+              </span>
+              <input
+                type="text"
+                value={newSecTitleEn}
+                onChange={(e) => setNewSecTitleEn(e.target.value)}
+                placeholder="e.g., Youth Affairs Officer"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                {t(lang, 'தமிழ் பெயர்', 'Tamil Name', 'தமிழ் பெயர்')}
+              </span>
+              <input
+                type="text"
+                value={newSecTitleTa}
+                onChange={(e) => setNewSecTitleTa(e.target.value)}
+                placeholder="விருப்பமானால்"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+              />
+            </label>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+              {t(
+                lang,
+                `ප්‍රධාන දත්ත තීරු / Fields (${newSecCols.length})`,
+                `Default Data Fields / Columns (${newSecCols.length})`,
+                `தரவு நெடுவரிசைகள் (${newSecCols.length})`
+              )}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {newSecCols.map((col) => (
+                <span
+                  key={col.key}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[11px] font-medium text-slate-800 dark:text-slate-200"
+                >
+                  <span>{col.label}</span>
+                  {newSecCols.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setNewSecCols((prev) => prev.filter((c) => c.key !== col.key))}
+                      className="text-slate-500 hover:text-red-600 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2 max-w-md">
+              <input
+                type="text"
+                value={newSecColInput}
+                onChange={(e) => setNewSecColInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddFieldDraft();
+                  }
+                }}
+                placeholder={t(lang, 'නව තීරුවක් එක් කරන්න...', 'Add a custom field...', 'புதிய நெடுவரிசை சேர்க்கவும்...')}
+                className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={handleAddFieldDraft}
+                className="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-300 dark:hover:bg-slate-600 cursor-pointer"
+              >
+                {t(lang, 'එක් කරන්න', 'Add', 'சேர்')}
+              </button>
+            </div>
+          </div>
+
+          {newSecError && (
+            <p className="text-xs font-semibold text-red-600 dark:text-red-400">{newSecError}</p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowNewSecForm(false)}
+              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து செய்')}
+            </button>
+            <button
+              type="submit"
+              disabled={newSecBusy}
+              className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+            >
+              {newSecBusy
+                ? t(lang, 'සුරකිමින් පවතී...', 'Creating...', 'உருவாக்கப்படுகிறது...')
+                : t(lang, 'නව විෂය කොටස සාදන්න', 'Create Subject Section', 'பிரிவை உருவாக்கு')}
+            </button>
+          </div>
+        </form>
+      )}
+
       {activeTab === 'access' && canManageAccess ? (
         <BranchAccessManager
           mode="social_services"
           branchLabel={t(lang, '09. සමාජ සේවා අංශය', '09. Social Services Division', '09. சமூக சேவைப் பிரிவு')}
           staffMembers={staffMembers}
+          schemas={schemas}
           lang={lang}
           onUpdateStaff={onUpdateStaff}
           onProvisionOfficer={onProvisionOfficer}
@@ -222,9 +492,49 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
                     <span>{getSectionLabel(sec, lang)}</span>
                     <ArrowRight className="w-3.5 h-3.5 inline-block ml-1.5 -mt-0.5 align-middle opacity-75 group-hover:translate-x-0.5 transition-transform" />
                   </button>
-                  <span className="font-mono-tabular text-xs font-extrabold text-slate-950 dark:text-white bg-white dark:bg-slate-900 px-2 py-0.5 rounded-md shrink-0 border border-slate-200 dark:border-slate-700">
-                    {recordsCount}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {sec.isCustomSection && sec.schemaDocId && onDeleteCustomSection && (canManageAccess || isExecutiveOversight) && (
+                      confirmDeleteId === sec.schemaDocId ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={deleteBusyId === sec.schemaDocId}
+                            onClick={async () => {
+                              setDeleteBusyId(sec.schemaDocId!);
+                              try {
+                                await onDeleteCustomSection(sec.schemaDocId!);
+                                setConfirmDeleteId(null);
+                              } finally {
+                                setDeleteBusyId(null);
+                              }
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {t(lang, 'මකන්න', 'Yes', 'ஆம்')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-[10px] font-semibold cursor-pointer"
+                          >
+                            {t(lang, 'නැත', 'No', 'இல்லை')}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(sec.schemaDocId!)}
+                          title={t(lang, 'මෙම කොටස මකන්න', 'Delete custom section', 'பிரிவை நீக்கு')}
+                          className="p-1 rounded-md bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-600 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )
+                    )}
+                    <span className="font-mono-tabular text-xs font-extrabold text-slate-950 dark:text-white bg-white dark:bg-slate-900 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                      {recordsCount}
+                    </span>
+                  </div>
                 </div>
 
                 {totalVal > 0 && (

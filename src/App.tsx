@@ -142,11 +142,13 @@ import {
 import {
   DS_BRANCHES_8,
   getCombinedSubSections,
+  getCombinedSubjectSections,
+  getNextCustomSectionId,
   getSectionLabel,
   isBranchId,
   isSyntheticNicEmail,
   MATARA_GN_DIVISIONS,
-  SERVICE_SECTIONS_16,
+  SOCIAL_SERVICES_META_SECTION_ID,
   STAFF_ROLE_LABELS,
   SUPER_ADMIN_DISPLAY_NAME,
 } from './utils/sriLankaUtils';
@@ -467,6 +469,12 @@ function WorkspaceApp() {
     return Array.from(set);
   }, [primarySheetSetting, beneficiaries]);
 
+  // Dynamic Social Services Sections (01–18 + custom added cards)
+  const allCombinedSubjectSections = useMemo(
+    () => getCombinedSubjectSections(sectionSchemas),
+    [sectionSchemas]
+  );
+
   const handleSignIn = async () => {
     setIsSigningIn(true);
     setAuthNotice(null);
@@ -650,10 +658,10 @@ function WorkspaceApp() {
     ? DS_BRANCHES_8
     : DS_BRANCHES_8.filter((b) => assignedBranches.includes(b.id as BranchId));
 
-  // Dynamic Social Services Sections (01–16) scoped strictly to this officer
+  // Dynamic Social Services Sections (01–18 + custom added cards) scoped strictly to this officer
   const sidebarSections = isExecutiveOversight
-    ? SERVICE_SECTIONS_16
-    : SERVICE_SECTIONS_16.filter(
+    ? allCombinedSubjectSections
+    : allCombinedSubjectSections.filter(
         (s) =>
           assignedSections.includes(s.id as SectionId) ||
           s.subSections.some((sub) => assignedSubSections.includes(sub.id))
@@ -1567,6 +1575,41 @@ function WorkspaceApp() {
                   onOpenSection={(secId, subId) => navigateToSection(secId, subId)}
                   onUpdateStaff={handleUpdateStaff}
                   onProvisionOfficer={handleProvisionOfficer}
+                  onCreateCustomSection={async ({ titleSi, titleEn, titleTa, columns }) => {
+                    const nextId = getNextCustomSectionId(sectionSchemas);
+                    await saveSectionSchema({
+                      sectionId: SOCIAL_SERVICES_META_SECTION_ID as WorkspaceSectionId,
+                      subSectionId: nextId,
+                      subSectionTitle: titleSi,
+                      sourceFileName: JSON.stringify({ en: titleEn, ta: titleTa }),
+                      isCustomSubSection: true,
+                      createdByUid: user.uid,
+                      columns,
+                      user,
+                      actorName: currentOfficerName,
+                    });
+                    await logAuditAction({
+                      user,
+                      identity,
+                      action: 'CREATE_CUSTOM_SUBJECT_SECTION',
+                      targetType: 'section_schemas',
+                      targetId: `schema_${SOCIAL_SERVICES_META_SECTION_ID}_${nextId}`,
+                      details: `Added custom Social Services section ${nextId}: ${titleSi}`,
+                    });
+                    await loadWorkspaceData(identity);
+                  }}
+                  onDeleteCustomSection={async (schemaDocId: string) => {
+                    await deleteSectionSchema(schemaDocId);
+                    await logAuditAction({
+                      user,
+                      identity,
+                      action: 'DELETE_CUSTOM_SUBJECT_SECTION',
+                      targetType: 'section_schemas',
+                      targetId: schemaDocId,
+                      details: `Deleted custom Social Services section schema ${schemaDocId}`,
+                    });
+                    await loadWorkspaceData(identity);
+                  }}
                 />
               )}
 

@@ -17,7 +17,10 @@ export type SectionId =
   | '13'
   | '14'
   | '15'
-  | '16';
+  | '16'
+  | '17'
+  | '18'
+  | (string & {});
 
 export type BranchId =
   | 'B01'

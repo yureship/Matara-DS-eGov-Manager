@@ -794,7 +794,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                 {scopedProgressLogs.slice(0, 40).map((item) => {
                   const isMine = item.officerUid === currentUserUid;
                   const canEditItem = isMine || isExecutiveOversight;
-                  const secObj = getSectionById(item.sectionId);
+                  const secObj = getSectionById(item.sectionId, schemas);
                   const stInfo = PROGRESS_STATUS_LABELS[item.status] || PROGRESS_STATUS_LABELS.in_progress;
 
                   return (

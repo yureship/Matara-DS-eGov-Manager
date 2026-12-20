@@ -18,6 +18,7 @@ import {
   AppLanguage,
   BranchId,
   SectionId,
+  SectionSchema,
   StaffMember,
   StaffRole,
   SubSectionId,
@@ -26,11 +27,11 @@ import {
   ALL_BRANCH_IDS,
   ALL_SECTION_IDS,
   ALL_SUBSECTION_IDS,
+  getCombinedSubjectSections,
   getSectionLabel,
   getSubSectionLabel,
   isExecutiveRole,
   normalizeNic,
-  SERVICE_SECTIONS_16,
   STAFF_ROLE_LABELS,
 } from '../utils/sriLankaUtils';
 import { mapDivisionStringToBranchesAndSections } from '../utils/dsStaffDirectoryData';
@@ -93,6 +94,7 @@ interface BranchAccessManagerProps {
   branchId?: BranchId;
   branchLabel: string;
   staffMembers: StaffMember[];
+  schemas?: Record<string, SectionSchema>;
   lang: AppLanguage;
   onUpdateStaff: (uid: string, updates: StaffUpdatePayload) => Promise<void>;
   onProvisionOfficer: (params: ProvisionOfficerPayload) => Promise<void>;
@@ -141,11 +143,13 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
   branchId,
   branchLabel,
   staffMembers,
+  schemas,
   lang,
   onUpdateStaff,
   onProvisionOfficer,
 }) => {
   const isSocial = mode === 'social_services';
+  const allSocialSections = useMemo(() => getCombinedSubjectSections(schemas), [schemas]);
   const [search, setSearch] = useState('');
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -469,7 +473,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
   const handleToggleSsSection = async (staff: StaffMember, sectionId: SectionId) => {
     setBusyUid(staff.uid);
     try {
-      const secDef = SERVICE_SECTIONS_16.find((s) => s.id === sectionId);
+      const secDef = allSocialSections.find((s) => s.id === sectionId);
       const currentSecs = Array.isArray(staff.assignedSections) ? staff.assignedSections : [];
       const currentSubs = Array.isArray(staff.assignedSubSections) ? staff.assignedSubSections : [];
       const exists = currentSecs.includes(sectionId);
@@ -961,10 +965,15 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                   {isSocial && !isExec ? (
                     <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
                       <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-                        {t(lang, 'සමාජ සේවා විෂය කොටස් ප්‍රවේශය (01–16)', 'Social Services Section Access (01–16)', 'சமூக சேவைப் பிரிவுகள்')}
+                        {t(
+                          lang,
+                          `සමාජ සේවා විෂය කොටස් ප්‍රවේශය (${allSocialSections.length})`,
+                          `Social Services Section Access (${allSocialSections.length})`,
+                          `சமூக சேவைப் பிரிவுகள் (${allSocialSections.length})`
+                        )}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {SERVICE_SECTIONS_16.map((sec) => {
+                        {allSocialSections.map((sec) => {
                           const secId = sec.id as SectionId;
                           const on = assignedSecs.includes(secId);
                           const isExp = expSec === secId;
@@ -1002,7 +1011,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                       </div>
 
                       {expSec && (() => {
-                        const secObj = SERVICE_SECTIONS_16.find((s) => s.id === expSec);
+                        const secObj = allSocialSections.find((s) => s.id === expSec);
                         if (!secObj || secObj.subSections.length === 0) return null;
                         return (
                           <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-wrap gap-1.5">

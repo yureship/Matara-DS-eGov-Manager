@@ -56,7 +56,7 @@ export interface ServiceSectionDefinition {
   pastelBorder: string;
 }
 
-const STANDARD_SUBJECT_COLUMNS: SectionFieldDefinition[] = [
+export const STANDARD_SUBJECT_COLUMNS: SectionFieldDefinition[] = [
   { key: 'referenceNo', label: 'යොමු / අනු අංකය (Ref No)', fieldType: 'text' },
   { key: 'titleOrName', label: 'නම / ආයතනය / විෂය (Name/Entity)', fieldType: 'text' },
   { key: 'nicOrRegNo', label: 'ජා.හැ.අංකය / ලි.අංකය (NIC/Reg)', fieldType: 'text' },
@@ -466,6 +466,40 @@ export const SERVICE_SECTIONS_16: ServiceSectionDefinition[] = [
       { id: '16b', code: 'b', labelSi: 'b. ප්‍රජා විශෝධක ආඥාලාභීන්ගේ පසු විපරම් නාම ලේඛනය', labelEn: 'b. Follow-up Directory of Order Recipients', labelTa: 'b. பின்தொடர்தல் பெயர்ப்பட்டியல்' },
     ],
   },
+  {
+    id: '17',
+    labelSi: '17. නිවාස සංවර්ධන නිලධාරී',
+    labelEn: '17. Housing Development Officer',
+    labelTa: '17. வீட்டுவசதி அபிவிருத்தி உத்தியோகத்தர்',
+    shortSi: 'නිවාස සංවර්ධන',
+    shortEn: 'Housing Dev.',
+    shortTa: 'வீட்டுவசதி',
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-emerald-100/90 dark:bg-emerald-950/70',
+    pastelBorder: 'border-emerald-300 dark:border-emerald-700',
+    subSections: [
+      { id: '17a', code: 'a', labelSi: 'a. නිවාස ආධාර හා ඉදිකිරීම් ව්‍යාපෘති', labelEn: 'a. Housing Aid & Construction Projects', labelTa: 'a. வீட்டு உதவி மற்றும் கட்டுமான திட்டங்கள்' },
+      { id: '17b', code: 'b', labelSi: 'b. නිවාස ණය හා ප්‍රදාන ලේඛනය', labelEn: 'b. Housing Loans & Grants Register', labelTa: 'b. வீட்டுக் கடன் மற்றும் மானிய பதிவேடு' },
+      { id: '17c', code: 'c', labelSi: 'c. ක්ෂේත්‍ර පරීක්ෂණ හා ප්‍රතිලාභී ප්‍රගතිය', labelEn: 'c. Field Inspections & Beneficiary Progress', labelTa: 'c. கள ஆய்வு மற்றும் பயனாளிகள் முன்னேற்றம்' },
+    ],
+  },
+  {
+    id: '18',
+    labelSi: '18. කුඩා ව්‍යාපාර අංශය',
+    labelEn: '18. Small Business Division',
+    labelTa: '18. சிறு தொழில் பிரிவு',
+    shortSi: 'කුඩා ව්‍යාපාර',
+    shortEn: 'Small Business',
+    shortTa: 'சிறு தொழில்',
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-amber-100/90 dark:bg-amber-950/70',
+    pastelBorder: 'border-amber-300 dark:border-amber-700',
+    subSections: [
+      { id: '18a', code: 'a', labelSi: 'a. කුඩා ව්‍යාපාර ලියාපදිංචිය', labelEn: 'a. Small Business Registration', labelTa: 'a. சிறு தொழில் பதிவு' },
+      { id: '18b', code: 'b', labelSi: 'b. ස්වයං රැකියා හා ක්ෂුද්‍ර ණය ආධාර', labelEn: 'b. Self-Employment & Micro Credit Support', labelTa: 'b. சுயதொழில் மற்றும் நுண்கடன் உதவி' },
+      { id: '18c', code: 'c', labelSi: 'c. ව්‍යවසායක පුහුණු හා ප්‍රගතිය', labelEn: 'c. Entrepreneur Training & Progress', labelTa: 'c. தொழில்முனைவோர் பயிற்சி மற்றும் முன்னேற்றம்' },
+    ],
+  },
 ];
 
 export const ALL_SECTION_IDS: SectionId[] = SERVICE_SECTIONS_16.map((s) => s.id as SectionId);
@@ -483,18 +517,139 @@ export const ALL_SUBSECTION_IDS: SubSectionId[] = SERVICE_SECTIONS_16.flatMap((s
   s.subSections.map((sub) => sub.id)
 );
 
-export function getSectionById(sectionId: WorkspaceSectionId): ServiceSectionDefinition {
-  return (
-    ALL_WORKSPACES_COMBINED.find((s) => s.id === sectionId) ||
-    DS_BRANCHES_8[0]
-  );
+export const SOCIAL_SERVICES_META_SECTION_ID = 'SS_META';
+
+export interface DynamicServiceSectionDefinition extends ServiceSectionDefinition {
+  isCustomSection?: boolean;
+  schemaDocId?: string;
+  createdByUid?: string;
+}
+
+const CUSTOM_SECTION_PASTELS: { bg: string; border: string }[] = [
+  { bg: 'bg-cyan-100/90 dark:bg-cyan-950/70', border: 'border-cyan-300 dark:border-cyan-700' },
+  { bg: 'bg-indigo-100/90 dark:bg-indigo-950/70', border: 'border-indigo-300 dark:border-indigo-700' },
+  { bg: 'bg-rose-100/90 dark:bg-rose-950/70', border: 'border-rose-300 dark:border-rose-700' },
+  { bg: 'bg-lime-100/90 dark:bg-lime-950/70', border: 'border-lime-300 dark:border-lime-700' },
+  { bg: 'bg-orange-100/90 dark:bg-orange-950/70', border: 'border-orange-300 dark:border-orange-700' },
+  { bg: 'bg-fuchsia-100/90 dark:bg-fuchsia-950/70', border: 'border-fuchsia-300 dark:border-fuchsia-700' },
+];
+
+type MinimalSectionSchemaMap = Record<
+  string,
+  {
+    id: string;
+    sectionId: WorkspaceSectionId;
+    subSectionId: SubSectionId;
+    subSectionTitle?: string;
+    sourceFileName?: string;
+    isCustomSubSection?: boolean;
+    createdByUid?: string;
+    columns?: ServiceSectionDefinition['defaultColumns'];
+  }
+>;
+
+function parseCustomSectionLabels(
+  id: string,
+  titleSiRaw?: string,
+  encodedMeta?: string
+): { labelSi: string; labelEn: string; labelTa: string; shortSi: string; shortEn: string; shortTa: string } {
+  const cleanSi = (titleSiRaw || id).trim();
+  let en = cleanSi;
+  let ta = cleanSi;
+  if (encodedMeta) {
+    try {
+      const parsed = JSON.parse(encodedMeta) as { en?: string; ta?: string };
+      if (parsed && typeof parsed === 'object') {
+        if (parsed.en && parsed.en.trim()) en = parsed.en.trim();
+        if (parsed.ta && parsed.ta.trim()) ta = parsed.ta.trim();
+      }
+    } catch {
+      if (encodedMeta.trim()) en = encodedMeta.trim();
+    }
+  }
+  const hasPrefix = /^\d+\.\s*/.test(cleanSi);
+  const fullSi = hasPrefix ? cleanSi : `${id}. ${cleanSi}`;
+  const fullEn = /^\d+\.\s*/.test(en) ? en : `${id}. ${en}`;
+  const fullTa = /^\d+\.\s*/.test(ta) ? ta : `${id}. ${ta}`;
+  return {
+    labelSi: fullSi,
+    labelEn: fullEn,
+    labelTa: fullTa,
+    shortSi: cleanSi.replace(/^\d+\.\s*/, ''),
+    shortEn: en.replace(/^\d+\.\s*/, ''),
+    shortTa: ta.replace(/^\d+\.\s*/, ''),
+  };
+}
+
+export function getCustomSubjectSections(
+  schemas?: MinimalSectionSchemaMap
+): DynamicServiceSectionDefinition[] {
+  if (!schemas) return [];
+  const metaDocs = Object.values(schemas)
+    .filter(
+      (sc) =>
+        sc.sectionId === SOCIAL_SERVICES_META_SECTION_ID &&
+        sc.subSectionId &&
+        sc.subSectionId !== 'main'
+    )
+    .sort((a, b) => a.subSectionId.localeCompare(b.subSectionId, undefined, { numeric: true }));
+
+  return metaDocs.map((sc, idx) => {
+    const palette = CUSTOM_SECTION_PASTELS[idx % CUSTOM_SECTION_PASTELS.length];
+    const labels = parseCustomSectionLabels(sc.subSectionId, sc.subSectionTitle, sc.sourceFileName);
+    return {
+      id: sc.subSectionId as SectionId,
+      labelSi: labels.labelSi,
+      labelEn: labels.labelEn,
+      labelTa: labels.labelTa,
+      shortSi: labels.shortSi,
+      shortEn: labels.shortEn,
+      shortTa: labels.shortTa,
+      defaultColumns:
+        Array.isArray(sc.columns) && sc.columns.length > 0
+          ? sc.columns
+          : STANDARD_SUBJECT_COLUMNS,
+      pastelBg: palette.bg,
+      pastelBorder: palette.border,
+      subSections: [],
+      isCustomSection: true,
+      schemaDocId: sc.id,
+      createdByUid: sc.createdByUid,
+    };
+  });
+}
+
+export function getCombinedSubjectSections(
+  schemas?: MinimalSectionSchemaMap
+): DynamicServiceSectionDefinition[] {
+  return [...SERVICE_SECTIONS_16, ...getCustomSubjectSections(schemas)];
+}
+
+export function getNextCustomSectionId(schemas?: MinimalSectionSchemaMap): string {
+  const existingNums = getCombinedSubjectSections(schemas)
+    .map((s) => Number(s.id))
+    .filter((n) => Number.isFinite(n) && n >= 1);
+  const maxNum = existingNums.length > 0 ? Math.max(...existingNums, 18) : 18;
+  return String(maxNum + 1).padStart(2, '0');
+}
+
+export function getSectionById(
+  sectionId: WorkspaceSectionId,
+  schemas?: MinimalSectionSchemaMap
+): DynamicServiceSectionDefinition {
+  const direct = ALL_WORKSPACES_COMBINED.find((s) => s.id === sectionId);
+  if (direct) return direct;
+  const custom = getCustomSubjectSections(schemas).find((s) => s.id === sectionId);
+  if (custom) return custom;
+  return DS_BRANCHES_8[0];
 }
 
 export function getSubSectionById(
   sectionId: WorkspaceSectionId,
-  subSectionId: SubSectionId
+  subSectionId: SubSectionId,
+  schemas?: MinimalSectionSchemaMap
 ): SubSectionDefinition | null {
-  const sec = getSectionById(sectionId);
+  const sec = getSectionById(sectionId, schemas);
   return sec.subSections.find((sub) => sub.id === subSectionId) || null;
 }
 
@@ -577,7 +732,7 @@ export function getCombinedSubSections(
   schemas: Record<string, { id: string; sectionId: WorkspaceSectionId; subSectionId: SubSectionId; subSectionTitle?: string; sourceFileName?: string; isCustomSubSection?: boolean; createdByUid?: string }>,
   lang: AppLanguage
 ): CombinedSubSectionItem[] {
-  const sec = getSectionById(sectionId);
+  const sec = getSectionById(sectionId, schemas);
   const builtInIds = new Set(sec.subSections.map((s) => s.id));
   const result: CombinedSubSectionItem[] = sec.subSections.map((sub) => ({
     id: sub.id,
