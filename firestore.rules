@@ -161,7 +161,7 @@ service cloud.firestore {
         )) &&
         (!('assignedSections' in data) || (
           data.assignedSections is list &&
-          data.assignedSections.size() <= 16 &&
+          data.assignedSections.size() <= 40 &&
           (data.assignedSections.size() == 0 || (data.assignedSections[0] is string && data.assignedSections[0].size() <= 10))
         )) &&
         (!('assignedSubSections' in data) || (
@@ -878,7 +878,7 @@ service cloud.firestore {
 
       allow create, update: if isValidId(settingId) && (
         (
-          settingId.matches('^(sheet_config|section_(0[1-9]|1[0-6]|B0[1-8]))$') &&
+          settingId.matches('^(sheet_config|section_(0[1-9]|[1-3][0-9]|B0[1-8]))$') &&
           isValidSystemSetting(incoming()) &&
           canSyncSheets() &&
           incoming().updatedByUid == request.auth.uid &&
