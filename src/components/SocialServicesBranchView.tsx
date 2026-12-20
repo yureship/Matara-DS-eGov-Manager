@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Crown,
   FolderPlus,
   LayoutGrid,
   Plus,
@@ -154,6 +155,23 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
     }
   };
 
+  const socialLeadership = useMemo(() => {
+    const isSocialMember = (st: StaffMember) => {
+      if (st.status !== 'active') return false;
+      const hasCoreBranch = Array.isArray(st.assignedBranches) && st.assignedBranches.length > 0;
+      if (hasCoreBranch) return false;
+      return (
+        (Array.isArray(st.assignedSections) && st.assignedSections.length > 0) ||
+        (st.staffDivision || '').toLowerCase().includes('social') ||
+        (st.staffDivision || '').includes('සමාජ')
+      );
+    };
+    return {
+      sectionHeads: staffMembers.filter((st) => isSocialMember(st) && st.role === 'section_head'),
+      staffOfficers: staffMembers.filter((st) => isSocialMember(st) && st.role === 'branch_staff_officer'),
+    };
+  }, [staffMembers]);
+
   const cards = useMemo(() => {
     return visibleSections.map((sec) => {
       const secRecs = records.filter((r) => r.sectionId === sec.id);
@@ -292,6 +310,75 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
           )}
         </div>
       </section>
+
+      {(socialLeadership.sectionHeads.length > 0 || socialLeadership.staffOfficers.length > 0) && (
+        <section className="rounded-2xl bg-white/85 dark:bg-slate-900/75 border border-teal-200 dark:border-teal-800 p-4 space-y-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-teal-900/75 dark:text-teal-200">
+            {t(
+              lang,
+              'සමාජ සේවා අංශ ප්‍රධානීන් සහ මාණ්ඩලික නිලධාරීන්',
+              'Social Services Section Heads & Staff Officers',
+              'சமூக சேவைப் பிரிவுத் தலைவர்கள் & பதவிநிலை உத்தியோகத்தர்கள்'
+            )}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {socialLeadership.sectionHeads.map((off) => (
+              <div
+                key={off.uid}
+                className="rounded-xl p-3 bg-gradient-to-br from-amber-50 to-orange-50/90 dark:from-amber-950/65 dark:to-orange-950/50 border-2 border-amber-400 dark:border-amber-500 flex items-center gap-3"
+              >
+                {off.photoURL ? (
+                  <img
+                    src={off.photoURL}
+                    alt={off.displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-xl object-cover border-2 border-amber-400 shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-xl bg-amber-200/80 dark:bg-amber-800/70 flex items-center justify-center text-amber-900 dark:text-amber-100 shrink-0">
+                    <Crown className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-extrabold mb-0.5">
+                    <Crown className="w-2.5 h-2.5" />
+                    {t(lang, 'අංශ ප්‍රධානී', 'Section Head', 'பிரிவுத் தலைவர்')}
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-950 dark:text-white truncate">{off.displayName}</p>
+                  <p className="text-[11px] text-amber-950/80 dark:text-amber-200/85 truncate">{off.designation}</p>
+                </div>
+              </div>
+            ))}
+            {socialLeadership.staffOfficers.map((off) => (
+              <div
+                key={off.uid}
+                className="rounded-xl p-3 bg-gradient-to-br from-indigo-50 to-sky-50/90 dark:from-indigo-950/65 dark:to-sky-950/50 border-2 border-indigo-400 dark:border-indigo-500 flex items-center gap-3"
+              >
+                {off.photoURL ? (
+                  <img
+                    src={off.photoURL}
+                    alt={off.displayName}
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-xl object-cover border-2 border-indigo-400 shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-xl bg-indigo-200/80 dark:bg-indigo-800/70 flex items-center justify-center text-indigo-900 dark:text-indigo-100 shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-extrabold mb-0.5">
+                    <ShieldCheck className="w-2.5 h-2.5" />
+                    {t(lang, 'මාණ්ඩලික නිලධාරී', 'Staff Officer', 'பதவிநிலை உத்தியோகத்தர்')}
+                  </span>
+                  <p className="text-xs font-extrabold text-slate-950 dark:text-white truncate">{off.displayName}</p>
+                  <p className="text-[11px] text-indigo-950/80 dark:text-indigo-200/85 truncate">{off.designation}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {newSecSuccess && (
         <div className="rounded-xl px-4 py-2.5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">

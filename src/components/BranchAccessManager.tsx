@@ -164,6 +164,7 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
   const [bulkFileName, setBulkFileName] = useState('');
   const [bulkImporting, setBulkImporting] = useState(false);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
+  const [bulkSkipDetails, setBulkSkipDetails] = useState<string[]>([]);
 
   const existingNicSet = useMemo(
     () => new Set(staffMembers.map((m) => normalizeNic(m.nic || '')).filter(Boolean)),
@@ -269,12 +270,12 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
 
       const mapped: ParsedBranchOfficerRow[] = parsed.rows
         .map((r) => {
-          const nic = getCell(r, ['nic', 'ජා.හැ', 'identity', 'id no']);
+          const nic = getCell(r, ['nic', 'ජා.හැ', 'හැඳුනුම්පත්', 'ජාතික', 'identity', 'id no', 'id_no']);
           const email = getCell(r, ['email', 'mail', 'ඊමේල්']);
-          const displayName = getCell(r, ['name', 'නම', 'officer', 'fullname']);
-          const designation = getCell(r, ['designation', 'තනතුර', 'post', 'title']) || 'සංවර්ධන නිලධාරි';
+          const displayName = getCell(r, ['name', 'නම', 'officer', 'fullname', 'නිලධාරි', 'නිලධාරී']);
+          const designation = getCell(r, ['designation', 'තනතුර', 'post', 'title', 'පදවිය']) || 'සංවර්ධන නිලධාරි';
           const tempPassword = getCell(r, ['password', 'pass', 'මුරපද']) || defaultTempPassword || 'Matara@2026';
-          const roleRaw = getCell(r, ['role', 'කාර්යභාර']);
+          const roleRaw = getCell(r, ['role', 'කාර්යභාර', 'තත්ත්වය']);
           const subjectsRaw = getCell(r, ['subject', 'විෂය']);
 
           const detected = mapDivisionStringToBranchesAndSections(divisionForDetection, designation);
@@ -330,9 +331,11 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
     setBulkImporting(true);
     setBulkProgress({ done: 0, total: toImport.length });
     setToast(null);
+    setBulkSkipDetails([]);
 
     let created = 0;
     const skipped: string[] = [];
+    let rateLimited = false;
 
     for (let i = 0; i < toImport.length; i++) {
       const row = toImport[i];
@@ -340,6 +343,9 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
         skipped.push(`${row.displayName}: Password < 6 chars`);
         setBulkProgress({ done: i + 1, total: toImport.length });
         continue;
+      }
+      if (i > 0) {
+        await new Promise((res) => setTimeout(res, 220));
       }
       try {
         const execFlag = isExecutiveRole(row.role);
@@ -362,21 +368,124 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
         });
         created++;
       } catch (err) {
-        skipped.push(`${row.displayName}: ${err instanceof Error ? err.message : 'Failed'}`);
+        const msg = err instanceof Error ? err.message : 'Failed';
+        skipped.push(`${row.displayName} (${row.nic || row.email}): ${msg}`);
+        if (
+          msg.includes('too-many-requests') ||
+          msg.includes('තාවකාලිකව අවහිර') ||
+          msg.includes('operation-not-allowed')
+        ) {
+          rateLimited = true;
+          const remaining = toImport.length - (i + 1);
+          if (remaining > 0) {
+            skipped.push(
+              t(
+                lang,
+                `තවත් පේළි ${remaining}ක් Firebase සීමාව නිසා නතර කරන ලදී — විනාඩි 5–10කින් නැවත උත්සාහ කරන්න.`,
+                `Stopped ${remaining} remaining row(s) due to Firebase Auth limit — please wait 5–10 minutes and retry.`,
+                `மீதமுள்ள ${remaining} வரிசைகள் நிறுத்தப்பட்டன.`
+              )
+            );
+          }
+          setBulkProgress({ done: toImport.length, total: toImport.length });
+          break;
+        }
       }
       setBulkProgress({ done: i + 1, total: toImport.length });
     }
 
     setBulkImporting(false);
-    setBulkRows([]);
-    setBulkFileName('');
+    if (!rateLimited && skipped.length === 0) {
+      setBulkRows([]);
+      setBulkFileName('');
+    }
+    setBulkSkipDetails(skipped);
     setToast({
       type: created > 0 ? 'ok' : 'err',
+      text: rateLimited
+        ? t(
+            lang,
+            `නිලධාරීන් ${created}ක් එක් කළා — Firebase Auth තාවකාලික සීමාව (too-many-requests) නිසා ඉතිරිය නතර විය. විනාඩි 5–10කින් නැවත උත්සාහ කරන්න.`,
+            `Added ${created} officer(s) — paused remaining rows due to Firebase Auth rate limit (too-many-requests). Wait 5–10 minutes and retry.`,
+            `${created} சேர்க்கப்பட்டது — Firebase வரம்பு காரணமாக நிறுத்தப்பட்டது.`
+          )
+        : t(
+            lang,
+            `නිලධාරීන් ${created}ක් සාර්ථකව අංශයට එක් කළා.${skipped.length > 0 ? ` (${skipped.length} මඟහරින ලදී)` : ''}`,
+            `Added ${created} officers to this branch.${skipped.length > 0 ? ` (${skipped.length} skipped)` : ''}`,
+            `${created} உத்தியோகத்தர்கள் சேர்க்கப்பட்டனர்.`
+          ),
+    });
+  };
+
+  const handleAssignExistingFromBulk = async () => {
+    const existingRows = bulkRows.filter((r) => r.alreadyExists);
+    if (existingRows.length === 0) return;
+
+    setBulkImporting(true);
+    setBulkProgress({ done: 0, total: existingRows.length });
+    setToast(null);
+    setBulkSkipDetails([]);
+
+    let assigned = 0;
+    const failed: string[] = [];
+
+    for (let i = 0; i < existingRows.length; i++) {
+      const row = existingRows[i];
+      const match = staffMembers.find(
+        (m) =>
+          (row.nic && normalizeNic(m.nic || '') === normalizeNic(row.nic)) ||
+          (row.email && (m.email || '').toLowerCase() === row.email.trim().toLowerCase())
+      );
+      if (!match) {
+        failed.push(`${row.displayName}: Not found in staff roster`);
+        setBulkProgress({ done: i + 1, total: existingRows.length });
+        continue;
+      }
+      try {
+        const execFlag = isExecutiveRole(match.role);
+        if (!execFlag) {
+          const nextRole =
+            row.role === 'section_head' || row.role === 'branch_staff_officer' ? row.role : match.role;
+          if (isSocial) {
+            const nextSecs = Array.from(new Set([...(match.assignedSections || []), ...row.sections]));
+            const nextSubs = Array.from(new Set([...(match.assignedSubSections || []), ...row.subSections]));
+            await onUpdateStaff(match.uid, {
+              role: nextRole,
+              assignedSections: nextSecs,
+              assignedSubSections: nextSubs,
+              customOfficerSubjects: Array.from(
+                new Set([...(match.customOfficerSubjects || []), ...row.customSubjects])
+              ).slice(0, 25),
+              staffDivision: 'සමාජ සේවා අංශය (Social Services Division)',
+            });
+          } else if (branchId) {
+            await onUpdateStaff(match.uid, {
+              role: nextRole,
+              assignedBranches: [branchId],
+              customOfficerSubjects: Array.from(
+                new Set([...(match.customOfficerSubjects || []), ...row.customSubjects])
+              ).slice(0, 25),
+              staffDivision: branchLabel,
+            });
+          }
+          assigned++;
+        }
+      } catch (err) {
+        failed.push(`${row.displayName}: ${err instanceof Error ? err.message : 'Failed'}`);
+      }
+      setBulkProgress({ done: i + 1, total: existingRows.length });
+    }
+
+    setBulkImporting(false);
+    setBulkSkipDetails(failed);
+    setToast({
+      type: assigned > 0 ? 'ok' : 'err',
       text: t(
         lang,
-        `නිලධාරීන් ${created}ක් සාර්ථකව අංශයට එක් කළා.${skipped.length > 0 ? ` (${skipped.length} මඟහරින ලදී)` : ''}`,
-        `Added ${created} officers to this branch.${skipped.length > 0 ? ` (${skipped.length} skipped)` : ''}`,
-        `${created} உத்தியோகத்தர்கள் சேர்க்கப்பட்டனர்.`
+        `දැනටමත් සිටි නිලධාරීන් ${assigned}ක් මෙම අංශයට පවරන ලදී.${failed.length > 0 ? ` (${failed.length} අසාර්ථකයි)` : ''}`,
+        `Assigned ${assigned} existing officer(s) to this branch.${failed.length > 0 ? ` (${failed.length} failed)` : ''}`,
+        `${assigned} உத்தியோகத்தர்கள் இப்பிரிவில் சேர்க்கப்பட்டனர்.`
       ),
     });
   };
@@ -544,19 +653,37 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
     <div className="space-y-4">
       {toast && (
         <div
-          className={`rounded-xl px-4 py-3 text-xs font-semibold border flex items-center justify-between gap-2 ${
+          className={`rounded-xl px-4 py-3 text-xs font-semibold border space-y-2 ${
             toast.type === 'ok'
               ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100'
               : 'bg-rose-50 dark:bg-rose-950/70 border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100'
           }`}
         >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            {toast.text}
-          </span>
-          <button type="button" onClick={() => setToast(null)}>
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {toast.text}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setToast(null);
+                setBulkSkipDetails([]);
+              }}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {bulkSkipDetails.length > 0 && (
+            <ul className="pl-6 list-disc space-y-0.5 text-[11px] font-normal max-h-32 overflow-y-auto opacity-90">
+              {bulkSkipDetails.slice(0, 8).map((detail, idx) => (
+                <li key={idx}>{detail}</li>
+              ))}
+              {bulkSkipDetails.length > 8 && (
+                <li>... +{bulkSkipDetails.length - 8} more</li>
+              )}
+            </ul>
+          )}
         </div>
       )}
 
@@ -741,17 +868,36 @@ export const BranchAccessManager: React.FC<BranchAccessManagerProps> = ({
                 {bulkFileName} — {bulkRows.filter((r) => !r.alreadyExists).length}{' '}
                 {t(lang, 'නව නිලධාරීන් ගිණුම්ගත කිරීමට සූදානම්', 'new officer(s) ready', 'புதிய கணக்குகள்')}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setBulkRows([]);
                     setBulkFileName('');
+                    setBulkSkipDetails([]);
                   }}
                   className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   {t(lang, 'අවලංගු කරන්න', 'Clear', 'அழி')}
                 </button>
+                {bulkRows.some((r) => r.alreadyExists) && (
+                  <button
+                    type="button"
+                    disabled={bulkImporting}
+                    onClick={handleAssignExistingFromBulk}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>
+                      {t(
+                        lang,
+                        `පවතින (${bulkRows.filter((r) => r.alreadyExists).length}) අංශයට පවරන්න`,
+                        `Assign Existing (${bulkRows.filter((r) => r.alreadyExists).length})`,
+                        `உள்ளவர்களைச் சேர்`
+                      )}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={bulkImporting || bulkRows.every((r) => r.alreadyExists)}

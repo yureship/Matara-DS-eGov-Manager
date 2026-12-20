@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Crown,
   Edit3,
   ExternalLink,
   FileSpreadsheet,
@@ -1585,47 +1586,149 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
         )}
       </section>
 
-      {/* Assigned Officers Roster — Photo ABOVE Name & Designation */}
-      {sectionOfficers.length > 0 && (
-        <section className="glass-surface rounded-2xl p-4 no-print">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/65 dark:text-emerald-300/80 mb-3">
-            {t(
-              lang,
-              'මෙම අංශයට / කොටසට පත් කළ නිලධාරීන්',
-              'Assigned Section & Sub-Section Officers',
-              'இப்பிரிவிற்கு நியமிக்கப்பட்ட உத்தியோகத்தர்கள்'
-            )}{' '}
-            ({sectionOfficers.length})
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-3">
-            {sectionOfficers.map((off) => (
-              <div
-                key={off.uid}
-                className="rounded-xl p-3 bg-white/80 dark:bg-emerald-950/55 border border-emerald-900/10 dark:border-emerald-400/15 flex flex-col items-center text-center"
-              >
-                {off.photoURL ? (
-                  <img
-                    src={off.photoURL}
-                    alt={off.displayName}
-                    referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-xl object-cover border border-emerald-900/15 dark:border-emerald-400/25 mb-2"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-xl bg-emerald-900/10 dark:bg-emerald-800/50 flex items-center justify-center text-emerald-800 dark:text-emerald-200 mb-2">
-                    <UserCircle2 className="w-7 h-7" />
-                  </div>
+      {/* Assigned Officers Roster — Highlight Section Heads & Staff Officers separately */}
+      {sectionOfficers.length > 0 && (() => {
+        const sectionHeads = sectionOfficers.filter((o) => o.role === 'section_head');
+        const staffOfficers = sectionOfficers.filter((o) => o.role === 'branch_staff_officer');
+        const regularOfficers = sectionOfficers.filter(
+          (o) => o.role !== 'section_head' && o.role !== 'branch_staff_officer'
+        );
+
+        return (
+          <section className="glass-surface rounded-2xl p-4 space-y-4 no-print">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/65 dark:text-emerald-300/80">
+                {t(
+                  lang,
+                  'මෙම අංශයට / කොටසට පත් කළ නිලධාරීන්',
+                  'Assigned Section & Sub-Section Officers',
+                  'இப்பிரிவிற்கு நியமிக்கப்பட்ட உத்தியோகத்தர்கள்'
+                )}{' '}
+                ({sectionOfficers.length})
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                {sectionHeads.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-100 border border-amber-300 dark:border-amber-600">
+                    <Crown className="w-3 h-3" />
+                    {t(lang, `අංශ ප්‍රධානීන් (${sectionHeads.length})`, `Section Heads (${sectionHeads.length})`, `பிரிவுத் தலைவர் (${sectionHeads.length})`)}
+                  </span>
                 )}
-                <p className="text-xs font-bold text-emerald-950 dark:text-emerald-50 leading-tight line-clamp-1">
-                  {off.displayName}
-                </p>
-                <p className="text-[10px] text-emerald-900/75 dark:text-emerald-200/80 leading-tight mt-0.5 line-clamp-1">
-                  {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
-                </p>
+                {staffOfficers.length > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-900 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-600">
+                    <ShieldCheck className="w-3 h-3" />
+                    {t(lang, `මාණ්ඩලික නිලධාරීන් (${staffOfficers.length})`, `Staff Officers (${staffOfficers.length})`, `பதவிநிலை உத்தியோகத்தர் (${staffOfficers.length})`)}
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+            </div>
+
+            {(sectionHeads.length > 0 || staffOfficers.length > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {sectionHeads.map((off) => (
+                  <div
+                    key={off.uid}
+                    className="rounded-xl p-3.5 bg-gradient-to-br from-amber-50 to-orange-50/90 dark:from-amber-950/65 dark:to-orange-950/50 border-2 border-amber-400 dark:border-amber-500 shadow-sm flex items-center gap-3"
+                  >
+                    {off.photoURL ? (
+                      <img
+                        src={off.photoURL}
+                        alt={off.displayName}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-xl object-cover border-2 border-amber-400 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-amber-200/80 dark:bg-amber-800/70 flex items-center justify-center text-amber-900 dark:text-amber-100 shrink-0">
+                        <Crown className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-extrabold mb-1">
+                        <Crown className="w-2.5 h-2.5" />
+                        {t(lang, 'අංශ ප්‍රධානී', 'Section Head', 'பிரிவுத் தலைவர்')}
+                      </span>
+                      <p className="text-xs font-extrabold text-slate-950 dark:text-white leading-tight truncate">
+                        {off.displayName}
+                      </p>
+                      <p className="text-[11px] font-medium text-amber-950/80 dark:text-amber-200/85 leading-tight mt-0.5 truncate">
+                        {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+
+                {staffOfficers.map((off) => (
+                  <div
+                    key={off.uid}
+                    className="rounded-xl p-3.5 bg-gradient-to-br from-indigo-50 to-sky-50/90 dark:from-indigo-950/65 dark:to-sky-950/50 border-2 border-indigo-400 dark:border-indigo-500 shadow-sm flex items-center gap-3"
+                  >
+                    {off.photoURL ? (
+                      <img
+                        src={off.photoURL}
+                        alt={off.displayName}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-xl object-cover border-2 border-indigo-400 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-indigo-200/80 dark:bg-indigo-800/70 flex items-center justify-center text-indigo-900 dark:text-indigo-100 shrink-0">
+                        <ShieldCheck className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-extrabold mb-1">
+                        <ShieldCheck className="w-2.5 h-2.5" />
+                        {t(lang, 'මාණ්ඩලික නිලධාරී', 'Staff Officer', 'பதவிநிலை உத்தியோகத்தர்')}
+                      </span>
+                      <p className="text-xs font-extrabold text-slate-950 dark:text-white leading-tight truncate">
+                        {off.displayName}
+                      </p>
+                      <p className="text-[11px] font-medium text-indigo-950/80 dark:text-indigo-200/85 leading-tight mt-0.5 truncate">
+                        {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {regularOfficers.length > 0 && (
+              <div className="space-y-2">
+                {(sectionHeads.length > 0 || staffOfficers.length > 0) && (
+                  <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, `අංශ නිලධාරීන් (${regularOfficers.length})`, `Branch / Subject Officers (${regularOfficers.length})`, `உத்தியோகத்தர்கள் (${regularOfficers.length})`)}
+                  </p>
+                )}
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-3">
+                  {regularOfficers.map((off) => (
+                    <div
+                      key={off.uid}
+                      className="rounded-xl p-3 bg-white/80 dark:bg-emerald-950/55 border border-emerald-900/10 dark:border-emerald-400/15 flex flex-col items-center text-center"
+                    >
+                      {off.photoURL ? (
+                        <img
+                          src={off.photoURL}
+                          alt={off.displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-xl object-cover border border-emerald-900/15 dark:border-emerald-400/25 mb-2"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl bg-emerald-900/10 dark:bg-emerald-800/50 flex items-center justify-center text-emerald-800 dark:text-emerald-200 mb-2">
+                          <UserCircle2 className="w-7 h-7" />
+                        </div>
+                      )}
+                      <p className="text-xs font-bold text-emerald-950 dark:text-emerald-50 leading-tight line-clamp-1">
+                        {off.displayName}
+                      </p>
+                      <p className="text-[10px] text-emerald-900/75 dark:text-emerald-200/80 leading-tight mt-0.5 line-clamp-1">
+                        {off.designation || STAFF_ROLE_LABELS[off.role]?.[lang]}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {feedback && (
         <div
