@@ -197,7 +197,10 @@ async function callAppsScriptServerless<T>(
         'Your Google Apps Script Web App appears to be running an older Code.gs version. Paste the latest Code.gs and Deploy -> Manage deployments -> Edit -> New version.'
       );
     }
-    const isAuthMutation = path === '/api/auth/login' || path === '/api/auth/change-password';
+    const isAuthMutation =
+      path === '/api/auth/login' ||
+      path === '/api/auth/sso-firebase' ||
+      path === '/api/auth/change-password';
     if (parsed.status === 401 && !isAuthMutation && inMemoryToken && unauthorizedHandler) {
       inMemoryToken = null;
       unauthorizedHandler(errMsg);
@@ -334,7 +337,10 @@ export async function apiRequest<T>(
       (typeof data.error === 'string' && data.error) ||
       (typeof data.message === 'string' && data.message) ||
       `Request failed (${res.status})`;
-    const isAuthMutation = path === '/api/auth/login' || path === '/api/auth/change-password';
+    const isAuthMutation =
+      path === '/api/auth/login' ||
+      path === '/api/auth/sso-firebase' ||
+      path === '/api/auth/change-password';
     if (res.status === 401 && !isAuthMutation && inMemoryToken && unauthorizedHandler) {
       inMemoryToken = null;
       unauthorizedHandler(message);
@@ -409,5 +415,15 @@ export async function loadAllFromGoogleSheet(): Promise<{
     counts?: { users: number; requests: number; holidays: number; auditLogs: number };
   }>('/api/integrations/apps-script/load', {
     method: 'POST',
+  });
+}
+
+export async function ssoLoginWithFirebaseToken<TUser = unknown>(idToken: string): Promise<{
+  token: string;
+  user: TUser;
+}> {
+  return apiRequest<{ token: string; user: TUser }>('/api/auth/sso-firebase', {
+    method: 'POST',
+    body: { idToken },
   });
 }

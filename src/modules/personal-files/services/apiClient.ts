@@ -138,6 +138,29 @@ export const pfmsApi = {
     return { ok: true, session: { token: res.token, user: res.user, mode: 'sandbox' } };
   },
 
+  async ssoLoginFirebase(
+    idToken: string
+  ): Promise<{ ok: boolean; session?: AuthSession; error?: string; message?: string }> {
+    const gasUrl = getConfiguredGasUrl();
+    if (!gasUrl || !isValidGasUrl(gasUrl)) {
+      return { ok: false, error: 'NO_GAS_URL', message: 'Google Apps Script URL is not configured.' };
+    }
+    const res = await callGas<{
+      ok: boolean;
+      token?: string;
+      user?: UserAccount;
+      error?: string;
+      message?: string;
+    }>(gasUrl, {
+      action: 'ssoFirebase',
+      idToken,
+    });
+    if (!res.ok || !res.token || !res.user) {
+      return { ok: false, error: res.error, message: res.message || 'SSO login failed.' };
+    }
+    return { ok: true, session: { token: res.token, user: res.user, mode: 'gas' } };
+  },
+
   async getStaff(session: AuthSession): Promise<{ ok: boolean; records?: StaffRecord[]; message?: string }> {
     if (session.mode === 'gas') {
       return callGas(getConfiguredGasUrl(), { action: 'getStaff', token: session.token });

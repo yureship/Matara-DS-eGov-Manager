@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Compass,
+  ExternalLink,
   FileSpreadsheet,
   FolderKanban,
   FolderOpen,
@@ -230,8 +231,22 @@ function WorkspaceApp() {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  // Navigation state (Dynamic Sidebar)
-  const [activeView, setActiveView] = useState<ActiveView>('dashboard');
+  // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS)
+  const initialRoute = useMemo(() => {
+    if (typeof window === 'undefined') return { view: 'dashboard' as ActiveView, standalone: false };
+    try {
+      const v = new URLSearchParams(window.location.search).get('view');
+      if (v === 'leave_management' || v === 'personal_files') {
+        return { view: v as ActiveView, standalone: true };
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+    return { view: 'dashboard' as ActiveView, standalone: false };
+  }, []);
+  const isStandaloneTab = initialRoute.standalone;
+  const [activeView, setActiveView] = useState<ActiveView>(initialRoute.view);
+  const [externalAppsLoaded, setExternalAppsLoaded] = useState(false);
   const [hrPlanModule, setHrPlanModule] = useState<'hr_plan_cadre' | 'hr_plan_3d_gap' | 'hr_plan_priority'>('hr_plan_cadre');
   const [selectedSectionId, setSelectedSectionId] = useState<WorkspaceSectionId>('14');
   const [selectedSubSectionId, setSelectedSubSectionId] = useState<SubSectionId>('main');
@@ -332,6 +347,8 @@ function WorkspaceApp() {
         setOfficeConfig(offCfg);
       } catch {
         // Keep safe defaults until system_settings docs exist
+      } finally {
+        setExternalAppsLoaded(true);
       }
 
       if (resolved.isSystemAdmin || resolved.isSuperAdmin) {
@@ -513,6 +530,12 @@ function WorkspaceApp() {
   };
 
   const handleSignOut = async () => {
+    try {
+      window.sessionStorage.removeItem('mds_leave_session_token');
+      window.sessionStorage.removeItem('matara_pfms_session_v1');
+    } catch {
+      // Ignore storage access restrictions
+    }
     await signOutUser();
     setActiveView('dashboard');
     setShowProfileModal(false);
@@ -1145,6 +1168,33 @@ function WorkspaceApp() {
         ).map((item) => {
           const IconComp = item.Icon;
           const isAct = activeView === item.id;
+          const opensInNewTab = item.id === 'leave_management' || item.id === 'personal_files';
+          if (opensInNewTab) {
+            return (
+              <a
+                key={item.id}
+                href={`?view=${item.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                title={t(
+                  lang,
+                  'නව ටැබ් එකකින් විවෘත කරන්න',
+                  'Open in a new tab',
+                  'புதிய தாவலில் திறக்கவும்'
+                )}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
+                  isAct
+                    ? 'bg-white text-purple-900 font-bold dark:bg-purple-600 dark:text-white'
+                    : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
+                }`}
+              >
+                <IconComp className="w-4 h-4 shrink-0" />
+                <span className="truncate flex-1">{item.label}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
+              </a>
+            );
+          }
           return (
             <button
               key={item.id}
@@ -1212,6 +1262,119 @@ function WorkspaceApp() {
       </nav>
     </div>
   );
+
+  if (isStandaloneTab && (activeView === 'leave_management' || activeView === 'personal_files')) {
+    return (
+      <div className="relative min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950">
+        <div className="no-print h-10 px-4 bg-purple-950 dark:bg-slate-900 border-b border-white/10 flex items-center justify-between text-xs text-white shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <a
+              href={typeof window !== 'undefined' ? window.location.pathname : '/'}
+              className="inline-flex items-center gap-1.5 font-semibold text-purple-100 hover:text-white whitespace-nowrap"
+            >
+              ← {t(lang, 'ප්‍රධාන පද්ධතිය', 'Main Portal', 'பிரதான தளம்')}
+            </a>
+            <span className="text-white/30">|</span>
+            <span className="truncate font-medium text-purple-200">
+              {activeView === 'leave_management'
+                ? APP_STRINGS.nav.leaveManagement[lang]
+                : APP_STRINGS.nav.personalFiles[lang]}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden sm:inline text-[11px] text-purple-200/80 truncate max-w-[200px]">
+              {currentOfficerName}
+            </span>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold"
+            >
+              <LogOut className="w-3 h-3" />
+              <span className="hidden sm:inline">{APP_STRINGS.actions.signOut[lang]}</span>
+            </button>
+          </div>
+        </div>
+        <div className="flex-1 p-2 sm:p-4 max-w-[1600px] w-full mx-auto">
+          {!externalAppsLoaded ? (
+            <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">
+              {activeView === 'leave_management'
+                ? t(
+                    lang,
+                    'නිවාඩු කළමනාකරණ පද්ධතිය විවෘත වෙමින් පවතී...',
+                    'Opening Leave Management System...',
+                    'விடுமுறை முகாமைத்துவ அமைப்பு திறக்கிறது...'
+                  )
+                : t(
+                    lang,
+                    'පුද්ගලික ලිපිගොනු පද්ධතිය විවෘත වෙමින් පවතී...',
+                    'Opening Personal Files System...',
+                    'தனிப்பட்ட கோப்புகள் அமைப்பு திறக்கிறது...'
+                  )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {activeView === 'leave_management' ? (
+                <LeaveModuleWorkspace
+                  externalScriptUrl={externalAppsConfig.leaveAppUrl}
+                  mainLang={lang}
+                  mainTheme={theme}
+                  prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
+                  canConfigureUrls={showAdminTab}
+                  getFirebaseIdToken={() => user.getIdToken()}
+                />
+              ) : (
+                <PersonalFilesModuleWorkspace
+                  externalGasUrl={externalAppsConfig.personalFilesAppUrl}
+                  mainLang={lang}
+                  mainTheme={theme}
+                  prefillNic={identity.staffProfile?.nic || ''}
+                  getFirebaseIdToken={() => user.getIdToken()}
+                />
+              )}
+              {showAdminTab && (
+                <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
+                  <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
+                    {t(
+                      lang,
+                      'පරිපාලක: Google Apps Script සබැඳිය (GAS URL) සහ නිලධාරී ප්‍රවේශ සැකසුම්',
+                      'Admin: Google Apps Script URL & Officer Access Settings',
+                      'நிர்வாகி: GAS URL மற்றும் அதிகாரி அணுகல் அமைப்புகள்'
+                    )}
+                  </summary>
+                  <div className="mt-4">
+                    <ConnectedAppsWorkspace
+                      mode={activeView}
+                      config={externalAppsConfig}
+                      canConfigure={showAdminTab}
+                      staffMembers={staffMembers}
+                      lang={lang}
+                      onUpdateStaff={handleUpdateStaff}
+                      onSaveConfig={async (next) => {
+                        await saveExternalAppsConfig(next, user);
+                        setExternalAppsConfig({
+                          ...next,
+                          updatedByUid: user.uid,
+                        });
+                        await logAuditAction({
+                          user,
+                          identity,
+                          action: 'UPDATE_CONNECTED_APPS_CONFIG',
+                          targetType: 'system_settings',
+                          targetId: 'external_apps',
+                          details: `Updated Leave/Personal Files connected app URLs`,
+                        });
+                      }}
+                    />
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-screen flex">
@@ -1583,6 +1746,7 @@ function WorkspaceApp() {
                     mainTheme={theme}
                     prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
                     canConfigureUrls={showAdminTab}
+                    getFirebaseIdToken={() => user.getIdToken()}
                   />
                   {showAdminTab && (
                     <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
@@ -1631,6 +1795,7 @@ function WorkspaceApp() {
                     mainLang={lang}
                     mainTheme={theme}
                     prefillNic={identity.staffProfile?.nic || ''}
+                    getFirebaseIdToken={() => user.getIdToken()}
                   />
                   {showAdminTab && (
                     <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">

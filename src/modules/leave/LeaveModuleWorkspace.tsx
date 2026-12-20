@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -64,6 +64,7 @@ import {
   setAuthToken,
   setConfiguredAppsScriptUrl,
   setUnauthorizedHandler,
+  ssoLoginWithFirebaseToken,
 } from './lib/api.ts';
 import type { Lang } from './lib/i18n.ts';
 import {
@@ -157,6 +158,7 @@ export interface LeaveModuleWorkspaceProps {
   prefillIdentifier?: string;
   canConfigureUrls?: boolean;
   onOpenSettings?: () => void;
+  getFirebaseIdToken?: () => Promise<string | null>;
 }
 
 export function LeaveModuleWorkspace({
@@ -165,6 +167,7 @@ export function LeaveModuleWorkspace({
   mainTheme,
   prefillIdentifier = '',
   onOpenSettings: _onOpenSettings,
+  getFirebaseIdToken,
 }: LeaveModuleWorkspaceProps) {
   const [lang, setLang] = useState<Lang>(mainLang);
   const [theme, setTheme] = useState<'light' | 'dark'>(mainTheme);
@@ -333,6 +336,9 @@ export function LeaveModuleWorkspace({
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [pwFeedback, setPwFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [sessionNotice, setSessionNotice] = useState('');
+  const [ssoBusy, setSsoBusy] = useState(false);
+  const ssoAttemptedRef = useRef(false);
+  const manualLogoutRef = useRef(false);
 
   const checkBootstrapStatus = useCallback(async () => {
     try {
@@ -667,7 +673,8 @@ export function LeaveModuleWorkspace({
     };
   }, [authStatus.checked, authStatus.needsServerlessConnect, currentUser, loadWorkspaceData]);
 
-  const handleAuthenticated = async (user: StaffUser) => {
+  const handleAuthenticated = useCallback(async (user: StaffUser) => {
+    manualLogoutRef.current = false;
     setSessionNotice('');
     setAuthStatus((prev) => ({ ...prev, initialized: true }));
     try {
@@ -679,9 +686,68 @@ export function LeaveModuleWorkspace({
       setRules(null);
       throw err;
     }
-  };
+  }, [loadWorkspaceData]);
+
+  useEffect(() => {
+    if (!authStatus.checked || authStatus.needsServerlessConnect || !authStatus.initialized) return;
+    if (currentUser || getAuthToken() || !getFirebaseIdToken) return;
+    if (ssoAttemptedRef.current || manualLogoutRef.current) return;
+
+    ssoAttemptedRef.current = true;
+    let cancelled = false;
+    setSsoBusy(true);
+
+    (async () => {
+      try {
+        const idToken = await getFirebaseIdToken();
+        if (!idToken || cancelled) return;
+        const res = await ssoLoginWithFirebaseToken<StaffUser>(idToken);
+        if (cancelled) return;
+        if (res && res.token && res.user) {
+          setAuthToken(res.token);
+          await handleAuthenticated(res.user);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('SSO_NOT_CONFIGURED')) {
+          setSessionNotice(
+            lang === 'si'
+              ? 'SSO ස්වයංක්‍රීය පිවිසුම සක්‍රීය කිරීමට Apps Script Script Properties හි FIREBASE_WEB_API_KEY එක් කරන්න. දැනට ඔබේ මුරපදයෙන් පිවිසිය හැක.'
+              : lang === 'ta'
+                ? 'தானியங்கி SSO உள்நுழைவுக்கு Apps Script Script Properties இல் FIREBASE_WEB_API_KEY சேர்க்கவும். இப்போது கடவுச்சொல் மூலம் உள்நுழையலாம்.'
+                : 'Auto-SSO is ready once FIREBASE_WEB_API_KEY is added in Apps Script Script Properties. You can sign in normally below.'
+          );
+        } else if (msg.includes('SSO_USER_NOT_FOUND') || msg.includes('SSO_USER_NOT_READY')) {
+          setSessionNotice(
+            lang === 'si'
+              ? 'ඔබගේ ප්‍රධාන පද්ධති ගිණුමට ගැළපෙන Leave ගිණුමක් සොයාගත නොහැකි විය. කරුණාකර පහතින් NIC / Username සහ මුරපදයෙන් පිවිසෙන්න.'
+              : lang === 'ta'
+                ? 'உங்கள் பிரதான கணக்கோடு பொருந்தும் Leave கணக்கு இல்லை. கீழே கைமுறையாக உள்நுழையவும்.'
+                : 'No matching Leave account was found for your signed-in identity. Please sign in manually below.'
+          );
+        }
+        // Any older Code.gs without /api/auth/sso-firebase silently falls back to manual login
+      } finally {
+        if (!cancelled) setSsoBusy(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authStatus.checked,
+    authStatus.needsServerlessConnect,
+    authStatus.initialized,
+    currentUser,
+    getFirebaseIdToken,
+    handleAuthenticated,
+    lang,
+  ]);
 
   const handleLogout = () => {
+    manualLogoutRef.current = true;
     setAuthToken(null);
     setCurrentUser(null);
     setActiveView('dashboard');
@@ -1879,10 +1945,17 @@ export function LeaveModuleWorkspace({
     URL.revokeObjectURL(url);
   };
 
-  if (!authStatus.checked) {
+  if (!authStatus.checked || ssoBusy) {
     return (
       <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 glass-canvas flex items-center justify-center text-sm text-slate-700 dark:text-slate-200">
-        Loading Matara Divisional Secretariat Leave Portal...
+        {ssoBusy
+          ? pickLang(
+              lang,
+              'Signing into Leave Management Portal automatically...',
+              'නිවාඩු කළමනාකරණ පද්ධතියට ස්වයංක්‍රීයව පිවිසෙමින් පවතී...',
+              'விடுமுறை முகாமைத்துவ அமைப்பில் தானாக உள்நுழைகிறது...'
+            )
+          : 'Loading Matara Divisional Secretariat Leave Portal...'}
       </div>
     );
   }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Building2,
@@ -63,6 +63,7 @@ export interface PersonalFilesModuleWorkspaceProps {
   mainLang: TrilingualLang;
   mainTheme: 'light' | 'dark';
   prefillNic?: string;
+  getFirebaseIdToken?: () => Promise<string | null>;
 }
 
 export function PersonalFilesModuleWorkspace({
@@ -70,6 +71,7 @@ export function PersonalFilesModuleWorkspace({
   mainLang,
   mainTheme,
   prefillNic = '',
+  getFirebaseIdToken,
 }: PersonalFilesModuleWorkspaceProps) {
   const [status, setStatus] = useState<SystemStatusInfo>({
     initialized: false,
@@ -97,6 +99,9 @@ export function PersonalFilesModuleWorkspace({
   const [theme, setTheme] = useState<ThemeMode>(mainTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [globalNotice, setGlobalNotice] = useState('');
+  const [ssoBusy, setSsoBusy] = useState(false);
+  const ssoAttemptedRef = useRef(false);
+  const manualLogoutRef = useRef(false);
   const [vaultDesigFilter, setVaultDesigFilter] = useState('ALL');
   const [vaultDivisionFilter, setVaultDivisionFilter] = useState('ALL');
 
@@ -150,6 +155,13 @@ export function PersonalFilesModuleWorkspace({
       if (res.ok && res.records) {
         setStaffList(res.records);
       } else {
+        const maybeErr = (res as { error?: string }).error;
+        if (maybeErr === 'SESSION_EXPIRED' || maybeErr === 'ACCOUNT_DISABLED') {
+          setSession(null);
+          setStaffList([]);
+          ssoAttemptedRef.current = false;
+          return;
+        }
         setStaffLoadError(res.message || 'Unable to load staff records.');
       }
     } catch (err) {
@@ -165,7 +177,8 @@ export function PersonalFilesModuleWorkspace({
     }
   }, [session, staffList.length, loadingStaff, loadStaffRecords]);
 
-  const handleLoginSuccess = async (newSession: AuthSession) => {
+  const handleLoginSuccess = useCallback(async (newSession: AuthSession) => {
+    manualLogoutRef.current = false;
     setGlobalNotice('');
     setSession(newSession);
     setSelectedStaff(null);
@@ -175,9 +188,58 @@ export function PersonalFilesModuleWorkspace({
       setActiveTab('my_profile');
     }
     await loadStaffRecords(newSession);
-  };
+  }, [loadStaffRecords]);
+
+  useEffect(() => {
+    if (!statusLoaded || status.mode !== 'gas' || !status.initialized) return;
+    if (session || !getFirebaseIdToken) return;
+    if (ssoAttemptedRef.current || manualLogoutRef.current) return;
+
+    ssoAttemptedRef.current = true;
+    let cancelled = false;
+    setSsoBusy(true);
+
+    (async () => {
+      try {
+        const idToken = await getFirebaseIdToken();
+        if (!idToken || cancelled) return;
+        const res = await pfmsApi.ssoLoginFirebase(idToken);
+        if (cancelled) return;
+        if (res.ok && res.session) {
+          await handleLoginSuccess(res.session);
+          return;
+        }
+        if (res.error === 'SSO_NOT_CONFIGURED') {
+          setGlobalNotice(
+            lang === 'si'
+              ? 'SSO ස්වයංක්‍රීය පිවිසුම සක්‍රීය කිරීමට PFMS Apps Script Script Properties හි FIREBASE_WEB_API_KEY එක් කරන්න. දැනට මුරපදයෙන් පිවිසිය හැක.'
+              : lang === 'ta'
+                ? 'தானியங்கி SSO உள்நுழைவுக்கு PFMS Apps Script Script Properties இல் FIREBASE_WEB_API_KEY சேர்க்கவும்.'
+                : 'Auto-SSO is ready once FIREBASE_WEB_API_KEY is added in PFMS Apps Script Script Properties. You can sign in normally below.'
+          );
+        } else if (res.error === 'SSO_USER_NOT_FOUND') {
+          setGlobalNotice(
+            lang === 'si'
+              ? 'ඔබගේ ප්‍රධාන පද්ධති ගිණුමට ගැළපෙන Personal Files ගිණුමක් සොයාගත නොහැකි විය. කරුණාකර පහතින් NIC / Username සහ මුරපදයෙන් පිවිසෙන්න.'
+              : lang === 'ta'
+                ? 'உங்கள் பிரதான கணக்கோடு பொருந்தும் Personal Files கணக்கு இல்லை. கீழே கைமுறையாக உள்நுழையவும்.'
+                : 'No matching Personal Files account was found for your signed-in identity. Please sign in manually below.'
+          );
+        }
+      } catch {
+        // Silently fall back to normal login form if older Code.gs is deployed
+      } finally {
+        if (!cancelled) setSsoBusy(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [statusLoaded, status.mode, status.initialized, session, getFirebaseIdToken, handleLoginSuccess, lang]);
 
   const handleSignOut = () => {
+    manualLogoutRef.current = true;
     setSession(null);
     setStaffList([]);
     setSelectedStaff(null);
@@ -223,10 +285,16 @@ export function PersonalFilesModuleWorkspace({
     }
   };
 
-  if (!statusLoaded) {
+  if (!statusLoaded || ssoBusy) {
     return (
       <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 flex items-center justify-center text-xs text-slate-600 dark:text-slate-400">
-        මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය · පුද්ගලික ලිපිගොනු පද්ධතිය පූරණය වෙමින් පවතී...
+        {ssoBusy
+          ? lang === 'si'
+            ? 'පුද්ගලික ලිපිගොනු පද්ධතියට ස්වයංක්‍රීයව පිවිසෙමින් පවතී...'
+            : lang === 'ta'
+              ? 'தனிப்பட்ட கோப்பு அமைப்பில் தானாக உள்நுழைகிறது...'
+              : 'Signing into Personal Files automatically...'
+          : 'මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය · පුද්ගලික ලිපිගොනු පද්ධතිය පූරණය වෙමින් පවතී...'}
       </div>
     );
   }
