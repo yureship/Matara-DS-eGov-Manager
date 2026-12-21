@@ -8,6 +8,7 @@ import {
   FileText,
   Plus,
   Printer,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -223,6 +224,22 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   });
   const [pickOfficerUid, setPickOfficerUid] = useState('');
   const [pickSubPart, setPickSubPart] = useState('');
+  const [officerSearchQuery, setOfficerSearchQuery] = useState('');
+
+  const eligibleOfficersForChapter = useMemo(() => {
+    return staffMembers.filter((s) => {
+      if (s.status !== 'active') return false;
+      if (officerSearchQuery.trim()) {
+        const q = officerSearchQuery.trim().toLowerCase();
+        const nicMatch = (s.nic || '').toLowerCase().includes(q);
+        const nameMatch = (s.displayName || '').toLowerCase().includes(q);
+        const desigMatch = (s.designation || '').toLowerCase().includes(q);
+        const divMatch = (s.staffDivision || '').toLowerCase().includes(q);
+        return nicMatch || nameMatch || desigMatch || divMatch;
+      }
+      return true;
+    });
+  }, [staffMembers, officerSearchQuery]);
 
   React.useEffect(() => {
     setDraftTitle(currentResolved.doc.chapterTitle);
@@ -862,44 +879,59 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
               )}
 
               {canCompileFull && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <select
-                    value={pickOfficerUid}
-                    onChange={(e) => setPickOfficerUid(e.target.value)}
-                    className="flex-1 min-w-[170px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
-                  >
-                    <option value="">
-                      {t(lang, 'නිලධාරියෙකු තෝරන්න...', 'Select Officer...', 'அதிகாரியைத் தேர்ந்தெடு...')}
-                    </option>
-                    {staffMembers
-                      .filter((s) => s.status === 'active')
-                      .map((s) => (
+                <div className="space-y-2 pt-1">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-purple-600 dark:text-purple-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={officerSearchQuery}
+                      onChange={(e) => setOfficerSearchQuery(e.target.value)}
+                      placeholder={t(
+                        lang,
+                        'නිලධාරීන් සෙවීම (නම, තනතුර හෝ NIC)...',
+                        'Search officers by name, designation or NIC...',
+                        'பெயர், பதவி அல்லது NIC மூலம் தேடுக...'
+                      )}
+                      className="w-full glass-input pl-8 pr-3 py-1.5 rounded-xl text-xs bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={pickOfficerUid}
+                      onChange={(e) => setPickOfficerUid(e.target.value)}
+                      className="flex-1 min-w-[170px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
+                    >
+                      <option value="">
+                        {t(lang, 'නිලධාරියෙකු තෝරන්න...', 'Select Officer...', 'அதிகாரியைத் தேர்ந்தெடு...')}
+                      </option>
+                      {eligibleOfficersForChapter.map((s) => (
                         <option key={s.uid} value={s.uid}>
-                          {s.displayName} ({s.designation})
+                          {s.displayName} ({s.designation} {s.nic ? `· NIC: ${s.nic}` : ''})
                         </option>
                       ))}
-                  </select>
-                  <input
-                    type="text"
-                    value={pickSubPart}
-                    onChange={(e) => setPickSubPart(e.target.value)}
-                    placeholder={t(
-                      lang,
-                      'උප කොටස / විෂය (උදා: කොටස A, ව්‍යාපෘති)',
-                      'Sub-part / Section (optional)',
-                      'துணைப்பகுதி (விருப்பம்)'
-                    )}
-                    className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
-                  />
-                  <button
-                    type="button"
-                    disabled={!pickOfficerUid}
-                    onClick={handleAddAssignedOfficer}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>{t(lang, 'නිලධාරියා එක් කරන්න', 'Assign Officer', 'நியமி')}</span>
-                  </button>
+                    </select>
+                    <input
+                      type="text"
+                      value={pickSubPart}
+                      onChange={(e) => setPickSubPart(e.target.value)}
+                      placeholder={t(
+                        lang,
+                        'උප කොටස / විෂය (උදා: කොටස A, ව්‍යාපෘති)',
+                        'Sub-part / Section (optional)',
+                        'துணைப்பகுதி (விருப்பம்)'
+                      )}
+                      className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={!pickOfficerUid}
+                      onClick={handleAddAssignedOfficer}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'නිලධාරියා එක් කරන්න', 'Assign Officer', 'நியமி')}</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

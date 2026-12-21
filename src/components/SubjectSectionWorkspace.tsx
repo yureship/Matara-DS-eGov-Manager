@@ -253,9 +253,11 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
   const [showBranchAccess, setShowBranchAccess] = useState(false);
   const [empowermentSearch, setEmpowermentSearch] = useState('');
   const [autoFillQuery, setAutoFillQuery] = useState('');
+  const [selectedDetailOfficer, setSelectedDetailOfficer] = useState<StaffMember | null>(null);
   useEffect(() => {
     setShowBranchAccess(false);
     setEmpowermentSearch('');
+    setSelectedDetailOfficer(null);
   }, [sectionId]);
   const showBranchAccessButton = Boolean(
     isBranchId(sectionId) && canManageBranchAccess && onUpdateStaff
