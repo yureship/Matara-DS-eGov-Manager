@@ -1633,6 +1633,9 @@ function WorkspaceApp() {
                     !isExecutiveOversight &&
                     identity.effectiveRole !== 'section_head'
                   }
+                  isSuperAdmin={identity.isSuperAdmin}
+                  isSystemAdmin={identity.isSystemAdmin}
+                  onUpdateStaff={handleUpdateStaff}
                   lang={lang}
                   governanceCounts={governanceCounts}
                   adminReportCompletedCount={adminReportCompletedCount}
