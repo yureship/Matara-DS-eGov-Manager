@@ -183,6 +183,7 @@ import { PostMailDashboard } from './components/PostMailDashboard';
 import { InstitutionalProgressWorkspace } from './components/InstitutionalProgressWorkspace';
 import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
 import { PersonalFilesModuleWorkspace } from './modules/personal-files/PersonalFilesModuleWorkspace';
+import { OfficialFilesModuleWorkspace } from './modules/official-files/OfficialFilesModuleWorkspace';
 import {
   ProvisionOfficerPayload,
   StaffUpdatePayload,
@@ -200,7 +201,8 @@ type ActiveView =
   | 'welfare'
   | 'orgs'
   | 'sheets'
-  | 'access';
+  | 'access'
+  | 'official_files';
 
 const LANG_STORAGE_KEY = 'matara_ss_lang';
 const THEME_STORAGE_KEY = 'matara_ss_theme';
@@ -1276,6 +1278,7 @@ function WorkspaceApp() {
             { id: 'post_mail', Icon: Inbox, label: APP_STRINGS.nav.postMail[lang] },
             { id: 'inventory', Icon: Package, label: APP_STRINGS.nav.inventory[lang] },
             { id: 'maintenance', Icon: Wrench, label: APP_STRINGS.nav.maintenance[lang] },
+            { id: 'official_files', Icon: FolderKanban, label: t(lang, 'ලිපිගොනු කළමනාකරණය (OFMS)', 'Official File Management (OFMS)', 'அதிகாரப்பூர்வ கோப்பு முகாமைத்துவம்') },
             { id: 'leave_management', Icon: CalendarCheck, label: APP_STRINGS.nav.leaveManagement[lang] },
             { id: 'personal_files', Icon: FolderOpen, label: APP_STRINGS.nav.personalFiles[lang] },
           ] as const
@@ -1791,6 +1794,24 @@ function WorkspaceApp() {
                   officeConfig={officeConfig}
                   lang={lang}
                   onRefresh={() => loadWorkspaceData(identity)}
+                />
+              )}
+
+              {activeView === 'official_files' && (
+                <OfficialFilesModuleWorkspace
+                  mainLang={lang}
+                  mainTheme={theme}
+                  currentUser={
+                    user
+                      ? {
+                          fullName: user.displayName || 'Officer',
+                          designation: currentRoleLabel,
+                          division: identity?.staffProfile?.staffDivision || 'Divisional Secretariat - Matara',
+                          nic: identity?.staffProfile?.nic,
+                        }
+                      : undefined
+                  }
+                  staffList={staffMembers}
                 />
               )}
 
