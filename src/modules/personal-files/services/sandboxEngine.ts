@@ -7,7 +7,7 @@ import {
   SubjectOfficerContact,
   UserAccount,
 } from '../types/staff';
-import { normalizeNic } from '../utils/staffHelpers';
+import { createEmptyStaffRecord, normalizeNic } from '../utils/staffHelpers';
 
 const STORAGE_STAFF_KEY = 'matara_pfms_sandbox_staff_v1';
 const STORAGE_AUTH_KEY = 'matara_pfms_sandbox_auth_v1';
@@ -417,13 +417,29 @@ export const sandboxApi = {
 
     const token = randomToken();
     memorySessions.set(token, { nicNo: authRec.nicNo, expiresAt: Date.now() + 1000 * 60 * 60 * 12 });
-    const staffProfile = staff.find((s) => normalizeNic(s.NIC_NO) === authRec.nicNo);
-    const userObj = buildUserAccount(authRec, staffProfile);
-    if (!staffProfile) {
-      userObj.fullName = portalUser.displayName || userObj.fullName;
-      userObj.designation = portalUser.designation || userObj.designation;
-      userObj.division = portalUser.division || userObj.division;
+
+    let staffProfile = staff.find((s) => normalizeNic(s.NIC_NO) === authRec.nicNo || (cleanNic && normalizeNic(s.NIC_NO) === cleanNic));
+    if (!staffProfile && portalUser.email) {
+      staffProfile = staff.find((s) => (s.EMAIL || '').toLowerCase() === portalUser.email?.toLowerCase());
     }
+    if (!staffProfile) {
+      const newStaffRec = createEmptyStaffRecord();
+      newStaffRec.STAFF_ID = `STF-${Date.now().toString().slice(-4)}`;
+      newStaffRec.FULL_NAME = portalUser.displayName || 'Officer';
+      newStaffRec.FULL_NAME_ENGLISH = portalUser.displayName || 'Officer';
+      newStaffRec.NIC_NO = portalUser.nic || cleanNic || `NIC-${Date.now().toString().slice(-6)}`;
+      newStaffRec.DESIGNATION = portalUser.designation || 'Development Officer';
+      newStaffRec.DIVISION = portalUser.division || 'Divisional Secretariat - Matara';
+      newStaffRec.EMAIL = portalUser.email || '';
+      newStaffRec.APPOINTMENT_DATE = '2020-01-01';
+      newStaffRec.BASIC_SALARY = '45000';
+      newStaffRec.ALLOWANCES = '5000';
+      newStaffRec.STATUS = 'Active';
+      staff.push(newStaffRec);
+      writeStaffStore(staff);
+      staffProfile = newStaffRec;
+    }
+    const userObj = buildUserAccount(authRec, staffProfile);
 
     return {
       ok: true,
