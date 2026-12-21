@@ -59,6 +59,9 @@ import {
 } from '../utils/autoFillAndAiHelpers';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DivisionMetricItem, DivisionProgressPieChart } from './DivisionProgressPieChart';
+import { OfficerAccessEditModal } from './OfficerAccessEditModal';
+import { StaffUpdatePayload } from './BranchAccessManager';
 
 export type DashboardGovernanceView =
   | 'resource_profile'
@@ -91,6 +94,8 @@ interface DashboardAnalyticsProps {
   customOfficerSubjects?: string[];
   isExecutiveOversight: boolean;
   isNormalOfficer?: boolean;
+  isSuperAdmin?: boolean;
+  isSystemAdmin?: boolean;
   lang: AppLanguage;
   governanceCounts?: Partial<Record<GovernanceModuleId, number>>;
   adminReportCompletedCount?: number;
@@ -99,6 +104,10 @@ interface DashboardAnalyticsProps {
   onCreateProgress: (input: OfficerProgressInput) => Promise<void>;
   onUpdateProgressStatus: (id: string, status: ProgressStatus, completedCount: number, targetCount: number) => Promise<void>;
   onDeleteProgress: (item: OfficerProgress) => Promise<void>;
+  onUpdateStaff?: (
+    uid: string,
+    updates: StaffUpdatePayload & { adminReportChapters?: string[] }
+  ) => Promise<void>;
 }
 
 const PROGRESS_STATUS_LABELS: Record<ProgressStatus, { si: string; en: string; ta: string; cls: string }> = {
@@ -127,6 +136,8 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   customOfficerSubjects = [],
   isExecutiveOversight,
   isNormalOfficer = false,
+  isSuperAdmin = false,
+  isSystemAdmin = false,
   lang,
   governanceCounts = {},
   adminReportCompletedCount = 0,
@@ -135,6 +146,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   onCreateProgress,
   onUpdateProgressStatus,
   onDeleteProgress,
+  onUpdateStaff,
 }) => {
   const visibleBranches = useMemo(() => {
     if (isExecutiveOversight) return DS_BRANCHES_8;
@@ -158,6 +170,12 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   const [drilldownBranchId, setDrilldownBranchId] = useState<BranchId | null>(null);
   const [drilldownSearch, setDrilldownSearch] = useState('');
   const [showProgressModal, setShowProgressModal] = useState(false);
+  const [officerSearchQuery, setOfficerSearchQuery] = useState('');
+  const [editingOfficer, setEditingOfficer] = useState<StaffMember | null>(null);
+
+  const canManageStaff = Boolean(
+    isSuperAdmin || isSystemAdmin || currentOfficerRole === 'super_admin'
+  );
 
   // Progress entry form state
   const defaultSec: WorkspaceSectionId = visibleWorkspaces[0]?.id || 'B01';
@@ -196,6 +214,160 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
     return Math.round(sum / myProgressLogs.length);
   }, [myProgressLogs]);
 
+  // Division Analytics Breakdown (9 Divisions: B01-B08 Core Branches + 09 Social Services)
+  const divisionAnalytics: DivisionMetricItem[] = useMemo(() => {
+    const divisionDefs: Array<{
+      id: WorkspaceSectionId;
+      code: string;
+      label: string;
+      labelEn: string;
+      short: string;
+      color: string;
+      matchRecord: (r: SubjectRecord) => boolean;
+      matchOfficer: (m: StaffMember) => boolean;
+    }> = [
+      {
+        id: 'B01',
+        code: 'B01',
+        label: '01. ආයතන අංශය',
+        labelEn: 'Administration Branch',
+        short: 'ආයතන',
+        color: '#3b82f6',
+        matchRecord: (r) => r.sectionId === 'B01',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B01') || (m.staffDivision || '').includes('ආයතන'),
+      },
+      {
+        id: 'B02',
+        code: 'B02',
+        label: '02. ගිණුම් අංශය',
+        labelEn: 'Accounts Branch',
+        short: 'ගිණුම්',
+        color: '#10b981',
+        matchRecord: (r) => r.sectionId === 'B02',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B02') || (m.staffDivision || '').includes('ගිණුම්'),
+      },
+      {
+        id: 'B03',
+        code: 'B03',
+        label: '03. සැලසුම් අංශය',
+        labelEn: 'Planning Branch',
+        short: 'සැලසුම්',
+        color: '#8b5cf6',
+        matchRecord: (r) => r.sectionId === 'B03',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B03') || (m.staffDivision || '').includes('සැලසුම්'),
+      },
+      {
+        id: 'B04',
+        code: 'B04',
+        label: '04. සමෘද්ධි අංශය',
+        labelEn: 'Samurdhi Branch',
+        short: 'සමෘද්ධි',
+        color: '#f59e0b',
+        matchRecord: (r) => r.sectionId === 'B04',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B04') || (m.staffDivision || '').includes('සමෘද්ධි'),
+      },
+      {
+        id: 'B05',
+        code: 'B05',
+        label: '05. සංඛ්‍යාලේඛන අංශය',
+        labelEn: 'Statistics Branch',
+        short: 'සංඛ්‍යාලේඛන',
+        color: '#06b6d4',
+        matchRecord: (r) => r.sectionId === 'B05',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B05') || (m.staffDivision || '').includes('සංඛ්‍යා'),
+      },
+      {
+        id: 'B06',
+        code: 'B06',
+        label: '06. ඉඩම් අංශය',
+        labelEn: 'Land Branch',
+        short: 'ඉඩම්',
+        color: '#84cc16',
+        matchRecord: (r) => r.sectionId === 'B06',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B06') || (m.staffDivision || '').includes('ඉඩම්'),
+      },
+      {
+        id: 'B07',
+        code: 'B07',
+        label: '07. සංවර්ධන අංශය',
+        labelEn: 'Development Branch',
+        short: 'සංවර්ධන',
+        color: '#ec4899',
+        matchRecord: (r) => r.sectionId === 'B07',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B07') || (m.staffDivision || '').includes('සංවර්ධන'),
+      },
+      {
+        id: 'B08',
+        code: 'B08',
+        label: '08. පරිපාලන අංශය',
+        labelEn: 'General Admin & Subjects',
+        short: 'පරිපාලන',
+        color: '#6366f1',
+        matchRecord: (r) => r.sectionId === 'B08',
+        matchOfficer: (m) => (m.assignedBranches || []).includes('B08') || (m.staffDivision || '').includes('පරිපාලන'),
+      },
+      {
+        id: '09',
+        code: '09',
+        label: '09. සමාජ සේවා අංශය',
+        labelEn: 'Social Services Division',
+        short: 'සමාජ සේවා',
+        color: '#14b8a6',
+        matchRecord: (r) => r.sectionId === '09' || SERVICE_SECTIONS_16.some((s) => s.id === r.sectionId),
+        matchOfficer: (m) =>
+          (m.assignedSections && m.assignedSections.length > 0) ||
+          (m.staffDivision || '').includes('සමාජ') ||
+          m.role === 'subject_officer',
+      },
+    ];
+
+    const activeStaff = staffMembers.filter((m) => m.status === 'active');
+
+    return divisionDefs.map((d) => {
+      const recs = subjectRecords.filter(d.matchRecord);
+      const officers = activeStaff.filter(d.matchOfficer);
+      const officerUids = new Set(officers.map((o) => o.uid));
+      const divLogs = officerProgress.filter(
+        (p) =>
+          officerUids.has(p.officerUid) ||
+          (p.sectionId && d.matchRecord({ sectionId: p.sectionId } as SubjectRecord))
+      );
+
+      let progressPct = 0;
+      if (divLogs.length > 0) {
+        progressPct = Math.round(
+          divLogs.reduce((acc, p) => acc + (p.progressPercent || 0), 0) / divLogs.length
+        );
+      } else if (recs.length > 0) {
+        progressPct = Math.min(100, recs.length * 5);
+      }
+
+      return {
+        id: d.id,
+        code: d.code,
+        label: d.label,
+        labelEn: d.labelEn,
+        short: d.short,
+        recordsCount: recs.length,
+        officersCount: officers.length,
+        progress: progressPct,
+        color: d.color,
+      };
+    });
+  }, [subjectRecords, staffMembers, officerProgress]);
+
+  // Overall Progress Status Distribution
+  const progressStatusCounts = useMemo(() => {
+    const counts = { completed: 0, in_progress: 0, delayed: 0, not_started: 0 };
+    officerProgress.forEach((p) => {
+      if (p.status === 'completed') counts.completed += 1;
+      else if (p.status === 'in_progress') counts.in_progress += 1;
+      else if (p.status === 'delayed') counts.delayed += 1;
+      else counts.not_started += 1;
+    });
+    return counts;
+  }, [officerProgress]);
+
   // Comparative Performance Matrix across Officers (Subject Officers vs Records Officers)
   const visibleOfficers = useMemo(() => {
     const active = staffMembers.filter((m) => m.status === 'active');
@@ -209,6 +381,17 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         );
 
     return scoped
+      .filter((m) => {
+        if (!officerSearchQuery.trim()) return true;
+        const q = officerSearchQuery.trim().toLowerCase();
+        const nicMatch = (m.nic || '').toLowerCase().includes(q);
+        const nameMatch = (m.displayName || '').toLowerCase().includes(q);
+        const desigMatch = (m.designation || '').toLowerCase().includes(q);
+        const divMatch = (m.staffDivision || '').toLowerCase().includes(q);
+        const emailMatch = (m.email || '').toLowerCase().includes(q);
+        const subjMatch = (m.customOfficerSubjects || []).some((s) => s.toLowerCase().includes(q));
+        return nicMatch || nameMatch || desigMatch || divMatch || emailMatch || subjMatch;
+      })
       .filter((m) => {
         if (officerRoleFilter === 'subject') {
           return m.role === 'subject_officer' || m.role === 'section_head' || m.role === 'officer';
@@ -254,6 +437,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
     currentUserUid,
     assignedBranches,
     assignedSections,
+    officerSearchQuery,
     officerRoleFilter,
     sectionFilter,
     officerProgress,
@@ -572,6 +756,15 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         </div>
       )}
 
+      {/* Division Analytics Interactive Pie Chart & Compact Division Navigation Cards */}
+      <DivisionProgressPieChart
+        divisionAnalytics={divisionAnalytics}
+        progressStatusCounts={progressStatusCounts}
+        totalRecords={subjectRecords.length}
+        lang={lang}
+        onOpenSection={onOpenSection}
+      />
+
       {/* Officer Performance & Progress Comparison (Subject Officer vs Clerical/Records Officer) */}
       <div className="glass-surface rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -657,6 +850,32 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
           </div>
         </div>
 
+        {/* Officer Search Input (NIC, Name, Designation, Subjects) */}
+        <div className="relative">
+          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-emerald-800/60 dark:text-emerald-300/60 pointer-events-none" />
+          <input
+            type="text"
+            value={officerSearchQuery}
+            onChange={(e) => setOfficerSearchQuery(e.target.value)}
+            placeholder={t(
+              lang,
+              'නිලධාරී NIC අංකය, නමේ කොටසක්, තනතුර හෝ විෂය අනුව සොයන්න (Search by NIC, Name, Designation or Subject)...',
+              'Search officers by NIC, name, designation or subject...',
+              'NIC, பெயர், பதவி அல்லது விடயம் மூலம் உத்தியோகத்தர்களைத் தேடுக...'
+            )}
+            className="w-full glass-input pl-10 pr-9 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
+          />
+          {officerSearchQuery && (
+            <button
+              type="button"
+              onClick={() => setOfficerSearchQuery('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         {empowermentStats.count > 0 && (
           <div className="rounded-2xl p-3.5 bg-gradient-to-r from-teal-50 via-emerald-50 to-cyan-50 dark:from-teal-950/60 dark:via-emerald-950/50 dark:to-cyan-950/60 border border-teal-300 dark:border-teal-700 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -716,12 +935,15 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                   type="button"
                   key={officer.uid}
                   onClick={() => {
-                    if (!canInspectOfficer) return;
-                    setSelectedOfficerUid((prev) => (prev === officer.uid ? null : officer.uid));
+                    if (canManageStaff && onUpdateStaff) {
+                      setEditingOfficer(officer);
+                    } else if (canInspectOfficer) {
+                      setSelectedOfficerUid((prev) => (prev === officer.uid ? null : officer.uid));
+                    }
                   }}
                   className={`text-left rounded-2xl ${cardPalette.bg} border-2 ${
                     isSelectedOfficer ? 'border-purple-700 dark:border-cyan-400' : cardPalette.border
-                  } p-4 space-y-3 transition-colors ${canInspectOfficer ? 'cursor-pointer hover:border-purple-500' : 'cursor-default'}`}
+                  } p-4 space-y-3 transition-colors ${canManageStaff || canInspectOfficer ? 'cursor-pointer hover:border-purple-500' : 'cursor-default'}`}
                 >
                   {/* Profile Picture ABOVE Name & Designation */}
                   <div className="flex flex-col items-start gap-2">
@@ -797,7 +1019,21 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                       {t(lang, 'මෑත කාර්යය:', 'Latest:', 'சமீபத்தியது:')} {latestLog.taskTitle} ({latestLog.progressPercent}%)
                     </p>
                   )}
-                  {canInspectOfficer && (
+
+                  {canManageStaff && (
+                    <div className="flex items-center justify-between pt-1 border-t border-emerald-900/10 dark:border-emerald-400/15">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-[10px] font-bold shadow-xs transition-colors">
+                        ⚙️ {t(lang, 'ප්‍රවේශ හා විෂය සංස්කරණය', 'Edit Access & Subjects', 'அணுகல்/விடய திருத்தம்')}
+                      </span>
+                      {officer.nic && (
+                        <span className="text-[10px] font-mono font-medium text-emerald-900/70 dark:text-emerald-300">
+                          NIC: {officer.nic}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {!canManageStaff && canInspectOfficer && (
                     <p className="text-[10px] font-bold text-purple-700 dark:text-cyan-300">
                       {isSelectedOfficer
                         ? t(lang, 'විස්තර පෙන්වමින් පවතී ▲', 'Showing details ▲', 'விவரம் காட்டப்படுகிறது')
@@ -1840,6 +2076,18 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
           </div>
         );
       })()}
+
+      {editingOfficer && canManageStaff && onUpdateStaff && (
+        <OfficerAccessEditModal
+          officer={editingOfficer}
+          lang={lang}
+          onClose={() => setEditingOfficer(null)}
+          onSave={async (uid, updates) => {
+            await onUpdateStaff(uid, updates);
+            setEditingOfficer(null);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmDelete)}

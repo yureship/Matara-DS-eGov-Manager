@@ -45,6 +45,9 @@ import { t } from '../utils/i18n';
 export type StaffUpdatePayload = Partial<
   Pick<
     StaffMember,
+    | 'displayName'
+    | 'designation'
+    | 'nic'
     | 'role'
     | 'staffDivision'
     | 'assignedBranches'
