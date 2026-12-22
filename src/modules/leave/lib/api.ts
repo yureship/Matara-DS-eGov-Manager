@@ -485,3 +485,170 @@ export async function ssoLoginWithFirebaseToken<TUser = unknown>(idToken: string
     body: { idToken },
   });
 }
+
+export interface LiveSheetLeaveAlertRow {
+  id: string;
+  officeId: string;
+  userId: string;
+  refNumber: string;
+  employeeName: string;
+  designation: string;
+  division: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  workingDays: number;
+  status: string;
+  coveringOfficerId?: string;
+  coveringDone?: boolean;
+  recommendOfficerId?: string;
+  approveOfficerId?: string;
+}
+
+export async function fetchLiveGoogleSheetLeaveAlerts(params: {
+  officeId: string;
+  scriptUrl?: string | null;
+  portalUid: string;
+  portalNic?: string;
+  portalEmail?: string;
+  isPortalSuperAdmin?: boolean;
+  getFirebaseIdToken: () => Promise<string | null>;
+}): Promise<{ source: 'google_sheet' | 'none' | 'error'; items: LiveSheetLeaveAlertRow[] }> {
+  const explicitUrl = params.scriptUrl ? validateAppsScriptWebAppUrl(params.scriptUrl) : null;
+  const effectiveUrl =
+    explicitUrl || (params.officeId === 'MATARA_KS' ? getConfiguredAppsScriptUrl() : null);
+  if (!effectiveUrl) {
+    return { source: 'none', items: [] };
+  }
+
+  const ownerKey = `${params.portalUid || ''}::${(params.portalNic || '').trim().toUpperCase()}::${(params.portalEmail || '').trim().toLowerCase()}`;
+
+  const rawPost = async <T>(route: string, method: 'GET' | 'POST', token?: string | null, body?: unknown): Promise<T> => {
+    const res = await fetch(effectiveUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        action: 'API',
+        route,
+        method,
+        token: token || undefined,
+        body,
+      }),
+    });
+    const text = (await res.text()).trim();
+    if (!text || text.startsWith('<')) {
+      throw new Error('Invalid Apps Script response');
+    }
+    const parsed = JSON.parse(text) as { ok?: boolean; status?: number; data?: T; error?: string };
+    if (!parsed.ok) {
+      const err = new Error(parsed.error || `GAS error (${parsed.status || res.status})`) as Error & {
+        status?: number;
+      };
+      err.status = parsed.status || res.status;
+      throw err;
+    }
+    return (parsed.data !== undefined ? parsed.data : (parsed as unknown)) as T;
+  };
+
+  try {
+    let token = inMemoryToken && inMemoryTokenOwner === ownerKey ? inMemoryToken : null;
+    if (!token) {
+      const idToken = await params.getFirebaseIdToken();
+      if (!idToken) return { source: 'error', items: [] };
+      const sso = await rawPost<{ token: string; user: { id?: string; nic?: string; role?: string } }>(
+        '/api/auth/sso-firebase',
+        'POST',
+        null,
+        { idToken }
+      );
+      if (!sso?.token) return { source: 'error', items: [] };
+      token = sso.token;
+      setAuthToken(token, ownerKey);
+    }
+
+    let bundle: {
+      user?: { id?: string; nic?: string; role?: string };
+      requests?: Array<{
+        id: string;
+        refNumber?: string;
+        userId?: string;
+        employeeName?: string;
+        designation?: string;
+        division?: string;
+        leaveType?: string;
+        startDate?: string;
+        endDate?: string;
+        workingDays?: number;
+        status?: string;
+        coveringOfficerId?: string;
+        coveringStatus?: string;
+        coveringAcceptedAt?: string;
+        recommendOfficerId?: string;
+        approveOfficerId?: string;
+      }>;
+    };
+
+    try {
+      bundle = await rawPost('/api/bootstrap-workspace', 'GET', token);
+    } catch (firstErr) {
+      const status = (firstErr as { status?: number })?.status;
+      if (status !== 401) throw firstErr;
+      setAuthToken(null);
+      const idToken = await params.getFirebaseIdToken();
+      if (!idToken) return { source: 'error', items: [] };
+      const sso = await rawPost<{ token: string; user: { id?: string; nic?: string; role?: string } }>(
+        '/api/auth/sso-firebase',
+        'POST',
+        null,
+        { idToken }
+      );
+      if (!sso?.token) return { source: 'error', items: [] };
+      token = sso.token;
+      setAuthToken(token, ownerKey);
+      bundle = await rawPost('/api/bootstrap-workspace', 'GET', token);
+    }
+
+    const portalNicNorm = (params.portalNic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const bundleNicNorm = (bundle.user?.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!params.isPortalSuperAdmin && bundle.user?.role === 'SUPER_ADMIN') {
+      setAuthToken(null);
+      return { source: 'error', items: [] };
+    }
+    if (portalNicNorm && bundleNicNorm && portalNicNorm !== bundleNicNorm) {
+      setAuthToken(null);
+      return { source: 'error', items: [] };
+    }
+
+    const mySheetUserId = bundle.user?.id || '';
+    const mapOfficerId = (rawId?: string) => {
+      if (!rawId) return undefined;
+      return mySheetUserId && rawId === mySheetUserId ? params.portalUid : rawId;
+    };
+
+    const items: LiveSheetLeaveAlertRow[] = (bundle.requests || [])
+      .filter((r) => r.status === 'PENDING' || r.status === 'RECOMMENDED')
+      .map((r) => ({
+        id: r.id,
+        officeId: params.officeId,
+        userId: mapOfficerId(r.userId) || '',
+        refNumber: r.refNumber || r.id,
+        employeeName: r.employeeName || 'Officer',
+        designation: r.designation || '',
+        division: r.division || '',
+        leaveType: r.leaveType || 'LEAVE',
+        startDate: r.startDate || '',
+        endDate: r.endDate || '',
+        workingDays: Number(r.workingDays || 0),
+        status: r.status || 'PENDING',
+        coveringOfficerId: mapOfficerId(r.coveringOfficerId),
+        coveringDone: r.coveringStatus === 'ACCEPTED' || Boolean(r.coveringAcceptedAt),
+        recommendOfficerId: mapOfficerId(r.recommendOfficerId),
+        approveOfficerId: mapOfficerId(r.approveOfficerId),
+      }));
+
+    return { source: 'google_sheet', items };
+  } catch {
+    return { source: 'error', items: [] };
+  }
+}

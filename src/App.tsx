@@ -71,6 +71,7 @@ import {
   WorkspaceSectionId,
 } from './types';
 import {
+  auth,
   changeCurrentUserPassword,
   createStaffEmailAccount,
   reloadCurrentUser,
@@ -202,7 +203,10 @@ import { InventoryDashboard } from './components/InventoryDashboard';
 import { PostMailDashboard } from './components/PostMailDashboard';
 import { InstitutionalProgressWorkspace } from './components/InstitutionalProgressWorkspace';
 import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
-import { setAuthToken as clearLeaveAuthToken } from './modules/leave/lib/api';
+import {
+  fetchLiveGoogleSheetLeaveAlerts,
+  setAuthToken as clearLeaveAuthToken,
+} from './modules/leave/lib/api';
 import { PersonalFilesModuleWorkspace } from './modules/personal-files/PersonalFilesModuleWorkspace';
 import { OfficialFilesModuleWorkspace } from './modules/official-files/OfficialFilesModuleWorkspace';
 import {
@@ -339,6 +343,7 @@ function WorkspaceApp() {
   const [interOfficeTransfers, setInterOfficeTransfers] = useState<InterOfficeTransferRecord[]>([]);
   const [appNotifications, setAppNotifications] = useState<AppNotificationRecord[]>([]);
   const [leaveAlertItems, setLeaveAlertItems] = useState<DashboardLeaveAlertItem[]>([]);
+  const lastLeaveAlertsSyncRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
   const [showNotificationsDrawer, setShowNotificationsDrawer] = useState(false);
   const [qrVerifyOpen, setQrVerifyOpen] = useState(Boolean(initialRoute.verifyCode));
   const [qrVerifyInitialCode, setQrVerifyInitialCode] = useState(initialRoute.verifyCode);
@@ -539,6 +544,7 @@ function WorkspaceApp() {
       setAllSheetSettings(settingsMap);
       setStaffMembers(staff);
 
+      let resolvedLeaveUrl = '';
       try {
         const [extCfg, offCfg] = await Promise.all([
           getExternalAppsConfig(resolved.officeId),
@@ -546,26 +552,59 @@ function WorkspaceApp() {
         ]);
         setExternalAppsConfig(extCfg);
         setOfficeConfig(offCfg);
+        resolvedLeaveUrl = validGasUrlOnly(extCfg.leaveAppUrl);
       } catch {
         // Keep safe defaults until system_settings docs exist
       } finally {
         setExternalAppsLoaded(true);
       }
 
-      const [offDir, distSubs, leaveEscs, interTrfs, notifs, leaveAlerts] = await Promise.all([
+      const [offDir, distSubs, leaveEscs, interTrfs, notifs] = await Promise.all([
         listOfficeDirectory().catch(() => []),
         listDistrictSubmissions(resolved).catch(() => []),
         listLeaveEscalations(resolved).catch(() => []),
         listInterOfficeTransfers(resolved).catch(() => []),
         listAppNotifications(resolved).catch(() => []),
-        listOfficeLeaveRequestsForAlerts(resolved).catch(() => []),
       ]);
       setOfficeDirectory(offDir);
       setDistrictSubmissions(distSubs);
       setLeaveEscalations(leaveEscs);
       setInterOfficeTransfers(interTrfs);
       setAppNotifications(notifs);
-      setLeaveAlertItems(leaveAlerts);
+
+      // Load pending leave alerts from Live Google Sheet when configured; fall back to Firestore only for non-GAS offices
+      const activeUid = auth.currentUser?.uid || resolved.staffProfile?.uid || '';
+      const activeEmail = auth.currentUser?.email || resolved.staffProfile?.email || '';
+      const alertScopeKey = `${activeUid}::${resolved.officeId}::${resolvedLeaveUrl}`;
+      lastLeaveAlertsSyncRef.current = { key: alertScopeKey, ts: Date.now() };
+      fetchLiveGoogleSheetLeaveAlerts({
+        officeId: resolved.officeId,
+        scriptUrl: resolvedLeaveUrl || undefined,
+        portalUid: activeUid,
+        portalNic: resolved.staffProfile?.nic || '',
+        portalEmail: activeEmail,
+        isPortalSuperAdmin: resolved.isSuperAdmin || resolved.effectiveRole === 'super_admin',
+        getFirebaseIdToken: () =>
+          auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
+      })
+        .then(async (sheetAlerts) => {
+          if (activeUid && auth.currentUser?.uid !== activeUid) return;
+          if (sheetAlerts.source === 'google_sheet') {
+            setLeaveAlertItems(sheetAlerts.items);
+          } else if (sheetAlerts.source === 'none') {
+            const fsAlerts = await listOfficeLeaveRequestsForAlerts(resolved).catch(() => []);
+            if (!activeUid || auth.currentUser?.uid === activeUid) {
+              setLeaveAlertItems(fsAlerts);
+            }
+          } else {
+            setLeaveAlertItems([]);
+          }
+        })
+        .catch(() => {
+          if (!activeUid || auth.currentUser?.uid === activeUid) {
+            setLeaveAlertItems([]);
+          }
+        });
 
       if (resolved.isSystemAdmin || resolved.isSuperAdmin || resolved.isDistrictOversight) {
         const logs = await listAuditLogs(resolved.isSuperAdmin);
@@ -599,6 +638,39 @@ function WorkspaceApp() {
     },
     [loadWorkspaceData]
   );
+
+  useEffect(() => {
+    if (activeView !== 'dashboard' || !identity || !user || !externalAppsLoaded) return;
+    const resolvedLeaveUrl = validGasUrlOnly(externalAppsConfig.leaveAppUrl);
+    if (!resolvedLeaveUrl && identity.officeId !== 'MATARA_KS') return;
+    const key = `${user.uid}::${identity.officeId}::${resolvedLeaveUrl}`;
+    const now = Date.now();
+    if (lastLeaveAlertsSyncRef.current.key === key && now - lastLeaveAlertsSyncRef.current.ts < 15000) {
+      return;
+    }
+    lastLeaveAlertsSyncRef.current = { key, ts: now };
+    let cancelled = false;
+    fetchLiveGoogleSheetLeaveAlerts({
+      officeId: identity.officeId,
+      scriptUrl: resolvedLeaveUrl || undefined,
+      portalUid: user.uid,
+      portalNic: identity.staffProfile?.nic || '',
+      portalEmail: user.email || identity.staffProfile?.email || '',
+      isPortalSuperAdmin: identity.isSuperAdmin || identity.effectiveRole === 'super_admin',
+      getFirebaseIdToken: () =>
+        auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
+    })
+      .then((res) => {
+        if (cancelled || auth.currentUser?.uid !== user.uid) return;
+        if (res.source === 'google_sheet') {
+          setLeaveAlertItems(res.items);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, identity, user, externalAppsLoaded, externalAppsConfig.leaveAppUrl]);
 
   useEffect(() => {
     const unsubscribe = subscribeToAuth(async (firebaseUser, isSigningInNow) => {
@@ -795,6 +867,8 @@ function WorkspaceApp() {
 
   const handleSignOut = async () => {
     clearLeaveAuthToken(null);
+    lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
+    setLeaveAlertItems([]);
     try {
       window.sessionStorage.removeItem('mds_leave_session_token');
       window.sessionStorage.removeItem('mds_leave_session_owner');
