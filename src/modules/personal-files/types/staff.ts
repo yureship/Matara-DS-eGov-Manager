@@ -118,7 +118,7 @@ export interface UserAccount {
 export interface AuthSession {
   token: string;
   user: UserAccount;
-  mode: 'gas' | 'sandbox';
+  mode: 'gas' | 'firestore' | 'sandbox';
 }
 
 export interface AuditLogEntry {
@@ -156,7 +156,7 @@ export interface HrAlertItem {
 
 export interface SystemStatusInfo {
   initialized: boolean;
-  mode: 'gas' | 'sandbox';
+  mode: 'gas' | 'firestore' | 'sandbox';
   gasUrl: string;
   totalStaffCount: number;
   gasVersion?: string;

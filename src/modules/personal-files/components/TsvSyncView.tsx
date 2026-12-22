@@ -109,7 +109,11 @@ export const TsvSyncView: React.FC<TsvSyncViewProps> = ({
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{t.title}</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {t.subtitle(
-              session.mode === 'gas' ? ui.liveGoogleSheets : ui.sandboxPreview,
+              session.mode === 'gas'
+                ? ui.liveGoogleSheets
+                : session.mode === 'firestore'
+                  ? 'Unified Cloud (Firestore)'
+                  : ui.sandboxPreview,
               staffList.length
             )}
           </p>

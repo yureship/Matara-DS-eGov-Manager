@@ -13,7 +13,6 @@ import {
   ClipboardCheck,
   ClipboardList,
   Compass,
-  ExternalLink,
   FileSpreadsheet,
   FolderKanban,
   FolderOpen,
@@ -391,7 +390,7 @@ function WorkspaceApp() {
 
       try {
         const [extCfg, offCfg] = await Promise.all([
-          getExternalAppsConfig(),
+          getExternalAppsConfig(resolved.officeId),
           getOfficeConfig(),
         ]);
         setExternalAppsConfig(extCfg);
@@ -1456,33 +1455,6 @@ function WorkspaceApp() {
         ).map((item) => {
           const IconComp = item.Icon;
           const isAct = activeView === item.id;
-          const opensInNewTab = item.id === 'leave_management' || item.id === 'personal_files';
-          if (opensInNewTab) {
-            return (
-              <a
-                key={item.id}
-                href={`?view=${item.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMobileMenuOpen(false)}
-                title={t(
-                  lang,
-                  'නව ටැබ් එකකින් විවෘත කරන්න',
-                  'Open in a new tab',
-                  'புதிய தாவலில் திறக்கவும்'
-                )}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
-                  isAct
-                    ? 'bg-white text-purple-900 font-bold dark:bg-purple-600 dark:text-white'
-                    : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
-                }`}
-              >
-                <IconComp className="w-4 h-4 shrink-0" />
-                <span className="truncate flex-1">{item.label}</span>
-                <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
-              </a>
-            );
-          }
           return (
             <button
               key={item.id}
@@ -1604,7 +1576,11 @@ function WorkspaceApp() {
             <div className="space-y-4">
               {activeView === 'leave_management' ? (
                 <LeaveModuleWorkspace
-                  externalScriptUrl={externalAppsConfig.leaveAppUrl}
+                  externalScriptUrl={externalAppsConfig.leaveAppUrl || ''}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  officeName={activeOfficeDisplayName}
+                  embedded={false}
                   mainLang={lang}
                   mainTheme={theme}
                   prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
@@ -1615,7 +1591,11 @@ function WorkspaceApp() {
                 />
               ) : (
                 <PersonalFilesModuleWorkspace
-                  externalGasUrl={externalAppsConfig.personalFilesAppUrl}
+                  externalGasUrl={externalAppsConfig.personalFilesAppUrl || ''}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  officeName={activeOfficeDisplayName}
+                  embedded={false}
                   mainLang={lang}
                   mainTheme={theme}
                   prefillNic={identity.staffProfile?.nic || ''}
@@ -1629,9 +1609,9 @@ function WorkspaceApp() {
                   <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
                     {t(
                       lang,
-                      'පරිපාලක: Google Apps Script සබැඳිය (GAS URL) සහ නිලධාරී ප්‍රවේශ සැකසුම්',
-                      'Admin: Google Apps Script URL & Officer Access Settings',
-                      'நிர்வாகி: GAS URL மற்றும் அதிகாரி அணுகல் அமைப்புகள்'
+                      'පරිපාලක: ඒකාබද්ධ Cloud දත්ත සමුදාය / විකල්ප Google Apps Script (GAS URL) සැකසුම්',
+                      'Admin: Cloud Sync / Optional Google Apps Script URL Settings',
+                      'நிர்வாகி: Cloud ஒத்திசைவு / விருப்ப GAS URL அமைப்புகள்'
                     )}
                   </summary>
                   <div className="mt-4">
@@ -1643,7 +1623,7 @@ function WorkspaceApp() {
                       lang={lang}
                       onUpdateStaff={handleUpdateStaff}
                       onSaveConfig={async (next) => {
-                        await saveExternalAppsConfig(next, user);
+                        await saveExternalAppsConfig(next, user, identity.officeId);
                         setExternalAppsConfig({
                           ...next,
                           updatedByUid: user.uid,
@@ -1653,8 +1633,11 @@ function WorkspaceApp() {
                           identity,
                           action: 'UPDATE_CONNECTED_APPS_CONFIG',
                           targetType: 'system_settings',
-                          targetId: 'external_apps',
-                          details: `Updated Leave/Personal Files connected app URLs`,
+                          targetId:
+                            identity.officeId === 'MATARA_KS'
+                              ? 'external_apps'
+                              : `external_apps_${identity.officeId}`,
+                          details: `Updated Leave/Personal Files connected app URLs (${identity.officeId})`,
                         });
                       }}
                     />
@@ -2317,103 +2300,143 @@ function WorkspaceApp() {
 
               {activeView === 'leave_management' && (
                 <div className="space-y-4">
-                  <LeaveModuleWorkspace
-                    externalScriptUrl={externalAppsConfig.leaveAppUrl}
-                    mainLang={lang}
-                    mainTheme={theme}
-                    prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
-                    canConfigureUrls={showAdminTab}
-                    getFirebaseIdToken={getPortalFirebaseIdToken}
-                    portalUser={pfmsPortalUser}
-                    portalStaffMembers={staffMembers}
-                  />
-                  {showAdminTab && (
-                    <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
-                      <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
-                        {t(
-                          lang,
-                          'පරිපාලක: Google Apps Script සබැඳිය (GAS URL) සහ නිලධාරී ප්‍රවේශ සැකසුම්',
-                          'Admin: Google Apps Script URL & Officer Access Settings',
-                          'நிர்வாகி: GAS URL மற்றும் அதிகாரி அணுகல் அமைப்புகள்'
-                        )}
-                      </summary>
-                      <div className="mt-4">
-                        <ConnectedAppsWorkspace
-                          mode="leave_management"
-                          config={externalAppsConfig}
-                          canConfigure={showAdminTab}
-                          staffMembers={staffMembers}
-                          lang={lang}
-                          onUpdateStaff={handleUpdateStaff}
-                          onSaveConfig={async (next) => {
-                            await saveExternalAppsConfig(next, user);
-                            setExternalAppsConfig({
-                              ...next,
-                              updatedByUid: user.uid,
-                            });
-                            await logAuditAction({
-                              user,
-                              identity,
-                              action: 'UPDATE_CONNECTED_APPS_CONFIG',
-                              targetType: 'system_settings',
-                              targetId: 'external_apps',
-                              details: `Updated Leave/Personal Files connected app URLs`,
-                            });
-                          }}
-                        />
-                      </div>
-                    </details>
+                  {!externalAppsLoaded ? (
+                    <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">
+                      {t(
+                        lang,
+                        'නිවාඩු කළමනාකරණ පද්ධතිය විවෘත වෙමින් පවතී...',
+                        'Opening Leave Management System...',
+                        'விடுமுறை முகாமைத்துவ அமைப்பு திறக்கிறது...'
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <LeaveModuleWorkspace
+                        externalScriptUrl={externalAppsConfig.leaveAppUrl || ''}
+                        officeId={identity.officeId}
+                        districtId={identity.districtId}
+                        officeName={activeOfficeDisplayName}
+                        embedded={true}
+                        mainLang={lang}
+                        mainTheme={theme}
+                        prefillIdentifier={identity.staffProfile?.nic || (isSyntheticNicEmail(user.email) ? '' : user.email || '')}
+                        canConfigureUrls={showAdminTab}
+                        getFirebaseIdToken={getPortalFirebaseIdToken}
+                        portalUser={pfmsPortalUser}
+                        portalStaffMembers={staffMembers}
+                      />
+                      {showAdminTab && (
+                        <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
+                          <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
+                            {t(
+                              lang,
+                              'පරිපාලක: ඒකාබද්ධ Cloud දත්ත සමුදාය / විකල්ප Google Apps Script (GAS URL) සැකසුම්',
+                              'Admin: Cloud Sync / Optional Google Apps Script URL Settings',
+                              'நிர்வாகி: Cloud ஒத்திசைவு / விருப்ப GAS URL அமைப்புகள்'
+                            )}
+                          </summary>
+                          <div className="mt-4">
+                            <ConnectedAppsWorkspace
+                              mode="leave_management"
+                              config={externalAppsConfig}
+                              canConfigure={showAdminTab}
+                              staffMembers={staffMembers}
+                              lang={lang}
+                              onUpdateStaff={handleUpdateStaff}
+                              onSaveConfig={async (next) => {
+                                await saveExternalAppsConfig(next, user, identity.officeId);
+                                setExternalAppsConfig({
+                                  ...next,
+                                  updatedByUid: user.uid,
+                                });
+                                await logAuditAction({
+                                  user,
+                                  identity,
+                                  action: 'UPDATE_CONNECTED_APPS_CONFIG',
+                                  targetType: 'system_settings',
+                                  targetId:
+                                    identity.officeId === 'MATARA_KS'
+                                      ? 'external_apps'
+                                      : `external_apps_${identity.officeId}`,
+                                  details: `Updated Leave/Personal Files connected app URLs (${identity.officeId})`,
+                                });
+                              }}
+                            />
+                          </div>
+                        </details>
+                      )}
+                    </>
                   )}
                 </div>
               )}
 
               {activeView === 'personal_files' && (
                 <div className="space-y-4">
-                  <PersonalFilesModuleWorkspace
-                    externalGasUrl={externalAppsConfig.personalFilesAppUrl}
-                    mainLang={lang}
-                    mainTheme={theme}
-                    prefillNic={identity.staffProfile?.nic || ''}
-                    portalUser={pfmsPortalUser}
-                    portalStaffMembers={staffMembers}
-                    getFirebaseIdToken={getPortalFirebaseIdToken}
-                  />
-                  {showAdminTab && (
-                    <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
-                      <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
-                        {t(
-                          lang,
-                          'පරිපාලක: Google Apps Script සබැඳිය (GAS URL) සහ නිලධාරී ප්‍රවේශ සැකසුම්',
-                          'Admin: Google Apps Script URL & Officer Access Settings',
-                          'நிர்வாகி: GAS URL மற்றும் அதிகாரி அணுகல் அமைப்புகள்'
-                        )}
-                      </summary>
-                      <div className="mt-4">
-                        <ConnectedAppsWorkspace
-                          mode="personal_files"
-                          config={externalAppsConfig}
-                          canConfigure={showAdminTab}
-                          staffMembers={staffMembers}
-                          lang={lang}
-                          onUpdateStaff={handleUpdateStaff}
-                          onSaveConfig={async (next) => {
-                            await saveExternalAppsConfig(next, user);
-                            setExternalAppsConfig({
-                              ...next,
-                              updatedByUid: user.uid,
-                            });
-                            await logAuditAction({
-                              user,
-                              identity,
-                              action: 'UPDATE_CONNECTED_APPS_CONFIG',
-                              targetType: 'system_settings',
-                              targetId: 'external_apps',
-                              details: `Updated Leave/Personal Files connected app URLs`,
-                            });
-                          }}
-                        />
-                      </div>
-                    </details>
+                  {!externalAppsLoaded ? (
+                    <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center text-sm text-slate-600 dark:text-slate-300">
+                      {t(
+                        lang,
+                        'පුද්ගලික ලිපිගොනු පද්ධතිය විවෘත වෙමින් පවතී...',
+                        'Opening Personal Files System...',
+                        'தனிப்பட்ட கோப்புகள் அமைப்பு திறக்கிறது...'
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <PersonalFilesModuleWorkspace
+                        externalGasUrl={externalAppsConfig.personalFilesAppUrl || ''}
+                        officeId={identity.officeId}
+                        districtId={identity.districtId}
+                        officeName={activeOfficeDisplayName}
+                        embedded={true}
+                        mainLang={lang}
+                        mainTheme={theme}
+                        prefillNic={identity.staffProfile?.nic || ''}
+                        portalUser={pfmsPortalUser}
+                        portalStaffMembers={staffMembers}
+                        getFirebaseIdToken={getPortalFirebaseIdToken}
+                      />
+                      {showAdminTab && (
+                        <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
+                          <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
+                            {t(
+                              lang,
+                              'පරිපාලක: ඒකාබද්ධ Cloud දත්ත සමුදාය / විකල්ප Google Apps Script (GAS URL) සැකසුම්',
+                              'Admin: Cloud Sync / Optional Google Apps Script URL Settings',
+                              'நிர்வாகி: Cloud ஒத்திசைவு / விருப்ப GAS URL அமைப்புகள்'
+                            )}
+                          </summary>
+                          <div className="mt-4">
+                            <ConnectedAppsWorkspace
+                              mode="personal_files"
+                              config={externalAppsConfig}
+                              canConfigure={showAdminTab}
+                              staffMembers={staffMembers}
+                              lang={lang}
+                              onUpdateStaff={handleUpdateStaff}
+                              onSaveConfig={async (next) => {
+                                await saveExternalAppsConfig(next, user, identity.officeId);
+                                setExternalAppsConfig({
+                                  ...next,
+                                  updatedByUid: user.uid,
+                                });
+                                await logAuditAction({
+                                  user,
+                                  identity,
+                                  action: 'UPDATE_CONNECTED_APPS_CONFIG',
+                                  targetType: 'system_settings',
+                                  targetId:
+                                    identity.officeId === 'MATARA_KS'
+                                      ? 'external_apps'
+                                      : `external_apps_${identity.officeId}`,
+                                  details: `Updated Leave/Personal Files connected app URLs (${identity.officeId})`,
+                                });
+                              }}
+                            />
+                          </div>
+                        </details>
+                      )}
+                    </>
                   )}
                 </div>
               )}

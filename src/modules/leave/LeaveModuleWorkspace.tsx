@@ -63,6 +63,7 @@ import {
   ServerlessSetupRequiredError,
   setAuthToken,
   setConfiguredAppsScriptUrl,
+  setFirestoreLeaveContext,
   setUnauthorizedHandler,
   ssoLoginWithFirebaseToken,
 } from './lib/api.ts';
@@ -179,6 +180,10 @@ export interface LeavePortalStaffMember {
 
 export interface LeaveModuleWorkspaceProps {
   externalScriptUrl?: string;
+  officeId?: string;
+  districtId?: string;
+  officeName?: string;
+  embedded?: boolean;
   mainLang: Lang;
   mainTheme: 'light' | 'dark';
   prefillIdentifier?: string;
@@ -254,6 +259,10 @@ function buildPortalLeaveUser(p: LeavePortalUser): StaffUser {
 
 export function LeaveModuleWorkspace({
   externalScriptUrl,
+  officeId = 'MATARA_KS',
+  districtId = 'MATARA',
+  officeName,
+  embedded: _embedded = false,
   mainLang,
   mainTheme,
   prefillIdentifier = '',
@@ -275,8 +284,18 @@ export function LeaveModuleWorkspace({
   }, [mainTheme]);
 
   useEffect(() => {
-    setInjectedAppsScriptUrl(externalScriptUrl || null);
-  }, [externalScriptUrl]);
+    setFirestoreLeaveContext(
+      portalUser
+        ? {
+            officeId,
+            districtId,
+            officeName,
+            portalUser,
+            portalStaffMembers,
+          }
+        : null
+    );
+  }, [officeId, districtId, officeName, portalUser, portalStaffMembers]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
 
@@ -493,17 +512,45 @@ export function LeaveModuleWorkspace({
     });
   };
 
-  useEffect(() => {
-    checkBootstrapStatus();
-  }, [checkBootstrapStatus]);
+  const prevContextKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (externalScriptUrl) {
+    setFirestoreLeaveContext(
+      portalUser
+        ? {
+            officeId,
+            districtId,
+            officeName,
+            portalUser,
+            portalStaffMembers,
+          }
+        : null
+    );
+    setInjectedAppsScriptUrl(
+      externalScriptUrl ? externalScriptUrl : null,
+      externalScriptUrl !== undefined
+    );
+    const nextContextKey = `${officeId || 'MATARA_KS'}::${externalScriptUrl || 'CLOUD'}`;
+    if (prevContextKeyRef.current !== null && prevContextKeyRef.current !== nextContextKey) {
       ssoAttemptedRef.current = false;
-      setInjectedAppsScriptUrl(externalScriptUrl);
-      checkBootstrapStatus();
+      manualLogoutRef.current = false;
+      setAuthToken(null);
+      setCurrentUser(null);
+      setRules(null);
+      setIsPortalLocalMode(false);
+      setSessionNotice('');
     }
-  }, [externalScriptUrl, checkBootstrapStatus]);
+    prevContextKeyRef.current = nextContextKey;
+    checkBootstrapStatus();
+  }, [
+    officeId,
+    districtId,
+    officeName,
+    portalUser,
+    portalStaffMembers,
+    externalScriptUrl,
+    checkBootstrapStatus,
+  ]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -629,7 +676,8 @@ export function LeaveModuleWorkspace({
       setFieldDuties(loadPortalFieldDuties());
       return;
     }
-    if (getBackendMode() === 'serverless') {
+    const backendMode = getBackendMode();
+    if (backendMode === 'serverless' || backendMode === 'firestore') {
       try {
         const bundle = await apiRequest<{
           user: StaffUser;
@@ -897,8 +945,9 @@ export function LeaveModuleWorkspace({
     if (currentUser || getAuthToken()) return;
     if (ssoAttemptedRef.current || manualLogoutRef.current) return;
 
-    // Bypass standalone login immediately if GAS is not yet connected
-    if (authStatus.needsServerlessConnect || !getFirebaseIdToken) {
+    // Bypass standalone login immediately if GAS is not yet connected (except Unified Cloud Firestore mode)
+    const isFirestoreMode = getBackendMode() === 'firestore';
+    if (!isFirestoreMode && (authStatus.needsServerlessConnect || !getFirebaseIdToken)) {
       if (portalUser) {
         ssoAttemptedRef.current = true;
         activatePortalLeaveFallback();
@@ -912,10 +961,11 @@ export function LeaveModuleWorkspace({
 
     (async () => {
       try {
-        const idToken = await getFirebaseIdToken();
+        const idToken = getFirebaseIdToken ? await getFirebaseIdToken() : null;
         if (cancelled) return;
-        if (idToken) {
-          const res = await ssoLoginWithFirebaseToken<StaffUser>(idToken);
+        const effectiveToken = idToken || (isFirestoreMode && portalUser ? 'unified-cloud' : null);
+        if (effectiveToken) {
+          const res = await ssoLoginWithFirebaseToken<StaffUser>(effectiveToken);
           if (cancelled) return;
           if (res && res.token && res.user) {
             setAuthToken(res.token);
@@ -2380,7 +2430,7 @@ export function LeaveModuleWorkspace({
             <Building2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <p className="font-display text-sm font-bold text-white truncate">Matara DS</p>
+            <p className="font-display text-sm font-bold text-white truncate">{officeName || 'Matara DS'}</p>
             <p className="text-xs text-slate-300 truncate">Leave Portal</p>
           </div>
         </div>
@@ -2455,7 +2505,9 @@ export function LeaveModuleWorkspace({
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setMobileNavOpen(false)} />
           <aside className="relative w-72 glass-dark-sidebar text-slate-100 h-full flex flex-col z-10">
             <div className="px-5 py-4 border-b border-white/12 flex items-center justify-between">
-              <span className="font-display text-sm font-bold text-white">Matara DS Leave Portal</span>
+              <span className="font-display text-sm font-bold text-white truncate pr-2">
+                {officeName ? `${officeName} — Leave Portal` : 'Matara DS Leave Portal'}
+              </span>
               <button type="button" onClick={() => setMobileNavOpen(false)} className="p-1.5 text-slate-300 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
@@ -2515,7 +2567,7 @@ export function LeaveModuleWorkspace({
               <Menu className="w-5 h-5" />
             </button>
             <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
-              <span>{t(lang, 'officeTitle')}</span>
+              <span>{officeName || t(lang, 'officeTitle')}</span>
               <span className="mx-1.5">/</span>
               <span className="font-semibold text-slate-900 dark:text-white">
                 {navItems.find((n) => n.id === activeView)?.label}

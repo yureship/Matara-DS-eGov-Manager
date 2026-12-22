@@ -87,7 +87,12 @@ export const DeploymentAndIdeasView: React.FC<DeploymentAndIdeasViewProps> = ({
             <span>{t.connectionTitle}</span>
           </div>
           <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-            {t.activeMode} {session.mode === 'gas' ? ui.liveGoogleSheets : ui.sandboxPreview}
+            {t.activeMode}{' '}
+            {session.mode === 'gas'
+              ? ui.liveGoogleSheets
+              : session.mode === 'firestore'
+                ? 'Unified Cloud (Firestore)'
+                : ui.sandboxPreview}
           </span>
         </div>
 

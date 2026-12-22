@@ -8,6 +8,7 @@ import {
   Globe,
   MapPin,
   Plus,
+  Search,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ export const OfficeOnboardingPanel: React.FC<OfficeOnboardingPanelProps> = ({
   onExportFullExcelBackup,
 }) => {
   const [districtFilter, setDistrictFilter] = useState<string>('ALL');
+  const [searchFilter, setSearchFilter] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -57,10 +59,18 @@ export const OfficeOnboardingPanel: React.FC<OfficeOnboardingPanelProps> = ({
   const [defaultPw, setDefaultPw] = useState('DsUser@2026');
 
   const filteredDirectory = useMemo(() => {
-    return districtFilter === 'ALL'
-      ? officeDirectory
-      : officeDirectory.filter((o) => o.districtId === districtFilter);
-  }, [officeDirectory, districtFilter]);
+    const q = searchFilter.trim().toLowerCase();
+    return officeDirectory.filter((o) => {
+      if (districtFilter !== 'ALL' && o.districtId !== districtFilter) return false;
+      if (!q) return true;
+      return (
+        o.id.toLowerCase().includes(q) ||
+        (o.nameSi || '').toLowerCase().includes(q) ||
+        (o.nameEn || '').toLowerCase().includes(q) ||
+        (o.officeCode || '').toLowerCase().includes(q)
+      );
+    });
+  }, [officeDirectory, districtFilter, searchFilter]);
 
   const handleSeedAll25Districts = async () => {
     const user: User | null = auth.currentUser;
@@ -75,11 +85,11 @@ export const OfficeOnboardingPanel: React.FC<OfficeOnboardingPanelProps> = ({
         text: t(
           lang,
           added > 0
-            ? `දිවයිනේ දිස්ත්‍රික් ලේකම් කාර්යාල 25 සහ මාතර ප්‍රාදේශීය ලේකම් කාර්යාල (${added} ක්) සාර්ථකව ස්ථාපනය කරන ලදී.`
-            : 'දිස්ත්‍රික් කාර්යාල නාමාවලිය දැනටමත් යාවත්කාලීනව පවතී.',
+            ? `දිවයිනේ දිස්ත්‍රික් ලේකම් කාර්යාල 25 සහ ඒ යටතේ ඇති ප්‍රාදේශීය ලේකම් කාර්යාල (${added} ක්) සාර්ථකව එක් කරන ලදී.`
+            : 'දිස්ත්‍රික් 25 සහ ප්‍රාදේශීය ලේකම් කාර්යාල නාමාවලිය දැනටමත් සම්පූර්ණව පවතී.',
           added > 0
-            ? `Seeded ${added} baseline District & Divisional Secretariat offices across Sri Lanka.`
-            : 'All baseline District & Matara DS offices are already registered.',
+            ? `Seeded ${added} District & Divisional Secretariat offices across all 25 Sri Lankan districts.`
+            : 'All 25 District & Divisional Secretariat offices are already registered.',
           added > 0 ? `${added} அலுவலகங்கள் சேர்க்கப்பட்டன.` : 'ஏற்கனவே உள்ளது.'
         ),
       });
@@ -210,9 +220,9 @@ export const OfficeOnboardingPanel: React.FC<OfficeOnboardingPanelProps> = ({
               <span>
                 {t(
                   lang,
-                  'දිස්ත්‍රික් 25 + මාතර ප්‍රා.ලේ 16 එක් කරන්න',
-                  'Seed 25 Districts + 16 Matara DS',
-                  '25 மாவட்டங்களைச் சேர்'
+                  'දිස්ත්‍රික් 25 + සියලු ප්‍රා.ලේ (361) එක් කරන්න',
+                  'Seed All 25 Districts & 336 DS Offices',
+                  '25 மாவட்டங்கள் & பிரதேச செயலகங்களைச் சேர்'
                 )}
               </span>
             </button>
@@ -374,22 +384,34 @@ export const OfficeOnboardingPanel: React.FC<OfficeOnboardingPanelProps> = ({
 
           {/* Directory List */}
           <div className="space-y-3 border border-slate-200 dark:border-slate-800 rounded-xl p-4 bg-white/60 dark:bg-slate-900/50">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                 {t(lang, `ලියාපදිංචි කාර්යාල (${filteredDirectory.length})`, `Registered Offices (${filteredDirectory.length})`, `அலுவலகங்கள் (${filteredDirectory.length})`)}
               </h4>
-              <select
-                value={districtFilter}
-                onChange={(e) => setDistrictFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-              >
-                <option value="ALL">All 25 Districts</option>
-                {SRI_LANKA_DISTRICTS_25.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nameSi} ({d.nameEn})
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchFilter}
+                    onChange={(e) => setSearchFilter(e.target.value)}
+                    placeholder={t(lang, 'සොයන්න...', 'Search...', 'தேடு...')}
+                    className="pl-7 pr-2.5 py-1.5 w-36 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  />
+                </div>
+                <select
+                  value={districtFilter}
+                  onChange={(e) => setDistrictFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                >
+                  <option value="ALL">All 25 Districts</option>
+                  {SRI_LANKA_DISTRICTS_25.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.nameSi} ({d.nameEn})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-950/60">

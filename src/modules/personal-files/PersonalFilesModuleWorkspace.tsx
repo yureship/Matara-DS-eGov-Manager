@@ -30,7 +30,11 @@ import { StaffDossierView } from './components/StaffDossierView';
 import { StaffEditorModal } from './components/StaffEditorModal';
 import { StaffRegistryView } from './components/StaffRegistryView';
 import { TsvSyncView } from './components/TsvSyncView';
-import { pfmsApi, setInjectedGasUrl } from './services/apiClient';
+import {
+  pfmsApi,
+  setInjectedGasUrl,
+  setPfmsFirestoreContext,
+} from './services/apiClient';
 import type { PortalStaffSyncInput } from './services/sandboxEngine';
 import {
   AuthSession,
@@ -74,6 +78,10 @@ export interface PersonalFilesPortalUser {
 
 export interface PersonalFilesModuleWorkspaceProps {
   externalGasUrl?: string;
+  officeId?: string;
+  districtId?: string;
+  officeName?: string;
+  embedded?: boolean;
   mainLang: TrilingualLang;
   mainTheme: 'light' | 'dark';
   prefillNic?: string;
@@ -84,6 +92,10 @@ export interface PersonalFilesModuleWorkspaceProps {
 
 export function PersonalFilesModuleWorkspace({
   externalGasUrl,
+  officeId = 'MATARA_KS',
+  districtId = 'MATARA',
+  officeName,
+  embedded = false,
   mainLang,
   mainTheme,
   prefillNic = '',
@@ -91,6 +103,7 @@ export function PersonalFilesModuleWorkspace({
   portalStaffMembers = [],
   getFirebaseIdToken,
 }: PersonalFilesModuleWorkspaceProps) {
+  const sessionStorageKey = `${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}`;
   const [status, setStatus] = useState<SystemStatusInfo>({
     initialized: false,
     mode: 'sandbox',
@@ -100,11 +113,10 @@ export function PersonalFilesModuleWorkspace({
   const [statusLoaded, setStatusLoaded] = useState(false);
   const [session, setSession] = useState<AuthSession | null>(() => {
     try {
-      const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+      const raw = window.sessionStorage.getItem(`${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}`);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as AuthSession;
-      // Never reuse in-memory sandbox tokens across full page reloads
-      if (parsed && parsed.mode === 'gas' && parsed.token) {
+      if (parsed && (parsed.mode === 'gas' || parsed.mode === 'firestore') && parsed.token) {
         return parsed;
       }
       return null;
@@ -141,20 +153,30 @@ export function PersonalFilesModuleWorkspace({
   }, [mainTheme]);
 
   useEffect(() => {
-    setInjectedGasUrl(externalGasUrl || null);
-  }, [externalGasUrl]);
+    setPfmsFirestoreContext(
+      portalUser
+        ? {
+            officeId: officeId || 'MATARA_KS',
+            districtId: districtId || 'MATARA',
+            officeName,
+            portalUser,
+            portalStaffMembers,
+          }
+        : null
+    );
+  }, [officeId, districtId, officeName, portalUser, portalStaffMembers]);
 
   useEffect(() => {
     try {
-      if (session) {
-        window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      if (session && (session.mode === 'gas' || session.mode === 'firestore')) {
+        window.sessionStorage.setItem(sessionStorageKey, JSON.stringify(session));
       } else {
-        window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        window.sessionStorage.removeItem(sessionStorageKey);
       }
     } catch {
       // Ignore storage restrictions
     }
-  }, [session]);
+  }, [session, sessionStorageKey]);
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
@@ -170,13 +192,17 @@ export function PersonalFilesModuleWorkspace({
   }, []);
 
   useEffect(() => {
-    if (externalGasUrl) {
-      ssoAttemptedRef.current = false;
-      setInjectedGasUrl(externalGasUrl);
-      setSession((prev) => (prev?.mode === 'sandbox' ? null : prev));
-    }
-    refreshStatus();
-  }, [externalGasUrl, refreshStatus]);
+    ssoAttemptedRef.current = false;
+    setInjectedGasUrl(externalGasUrl ?? null, externalGasUrl !== undefined);
+    setSelectedStaff(null);
+    setSession((prev) => {
+      if (!prev) return null;
+      if (externalGasUrl && prev.mode !== 'gas') return null;
+      if (!externalGasUrl && prev.mode === 'gas') return null;
+      return prev;
+    });
+    void refreshStatus();
+  }, [externalGasUrl, officeId, refreshStatus]);
 
   const loadStaffRecords = useCallback(async (activeSession: AuthSession) => {
     setLoadingStaff(true);
@@ -281,6 +307,15 @@ export function PersonalFilesModuleWorkspace({
 
     (async () => {
       try {
+        if (status.mode === 'firestore') {
+          const fsRes = await pfmsApi.launchPortalFirestore();
+          if (cancelled) return;
+          if (fsRes.ok && fsRes.session) {
+            await handleLoginSuccess(fsRes.session);
+          }
+          return;
+        }
+
         if (status.mode === 'sandbox') {
           if (!portalUser) return;
           const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
@@ -307,13 +342,15 @@ export function PersonalFilesModuleWorkspace({
           const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
           if (!cancelled && sbRes.ok && sbRes.session) {
             await handleLoginSuccess(sbRes.session);
-            setGlobalNotice(
-              lang === 'si'
-                ? 'ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම පුද්ගලික ලිපිගොනු පුවරුවට පිවිස ඇත. සජීවී Google Sheet දත්ත සඳහා Admin සැකසුම් යටතේ නව Code.gs Deploy කරන්න.'
-                : lang === 'ta'
-                  ? 'பிரதான கணக்கின் மூலம் நேரடியாக உள்நுழைந்துள்ளீர்கள். நேரடி Google Sheet ஒத்திசைவுக்கு புதிய Code.gs ஐ Deploy செய்யவும்.'
-                  : 'Opened Personal Files dashboard directly from your portal account. Deploy the latest PFMS Code.gs in Admin settings for live Google Sheet sync.'
-            );
+            if (sbRes.session.mode !== 'firestore') {
+              setGlobalNotice(
+                lang === 'si'
+                  ? 'ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම පුද්ගලික ලිපිගොනු පුවරුවට පිවිස ඇත.'
+                  : lang === 'ta'
+                    ? 'பிரதான கணக்கின் மூலம் நேரடியாக உள்நுழைந்துள்ளீர்கள்.'
+                    : 'Opened Personal Files dashboard directly from your portal account.'
+              );
+            }
           }
         }
       } catch {
@@ -323,11 +360,6 @@ export function PersonalFilesModuleWorkspace({
             const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
             if (!cancelled && sbRes.ok && sbRes.session) {
               await handleLoginSuccess(sbRes.session);
-              setGlobalNotice(
-                lang === 'si'
-                  ? 'ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම පුද්ගලික ලිපිගොනු පුවරුවට පිවිස ඇත.'
-                  : 'Opened Personal Files dashboard directly from your portal account.'
-              );
             }
           } catch {
             // Leave fallback notice blank
@@ -425,6 +457,16 @@ export function PersonalFilesModuleWorkspace({
   }
 
   const ui = getUi(lang);
+  const modeLabel =
+    session.mode === 'gas'
+      ? ui.liveGoogleSheets
+      : session.mode === 'firestore'
+        ? lang === 'si'
+          ? 'ඒකාබද්ධ Cloud දත්ත සමුදාය'
+          : lang === 'ta'
+            ? 'ஒருங்கிணைந்த Cloud தரவுத்தளம்'
+            : 'Unified Cloud Database'
+        : ui.sandboxPreview;
   const user = session.user;
   const isSuperAdmin = hasRole(user, 'SUPER_ADMIN');
   const isSysAdmin = hasRole(user, 'SYSTEM_ADMIN');
@@ -502,7 +544,7 @@ export function PersonalFilesModuleWorkspace({
           <div className="min-w-0">
             <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{ui.appTitle}</p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {session.mode === 'gas' ? ui.liveGoogleSheets : ui.sandboxPreview}
+              {modeLabel}
             </p>
           </div>
         </div>
@@ -659,6 +701,7 @@ export function PersonalFilesModuleWorkspace({
       {/* Main Content Shell */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: 3 Clean Zones */}
+        {!embedded && (
         <header className="no-print h-16 bg-white/70 dark:bg-slate-900/65 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-8 flex items-center justify-between gap-6 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -719,6 +762,24 @@ export function PersonalFilesModuleWorkspace({
             </button>
           </div>
         </header>
+        )}
+
+        {embedded && (
+          <div className="no-print lg:hidden px-4 py-2.5 bg-white/75 dark:bg-slate-900/75 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={ui.common.openMenu}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+            >
+              <Menu className="w-4 h-4" />
+              <span>{currentTabTitle}</span>
+            </button>
+            <span className="text-[11px] font-medium text-teal-800 dark:text-teal-300 truncate">
+              {modeLabel}
+            </span>
+          </div>
+        )}
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           {activeTab === 'my_profile' && (
@@ -751,7 +812,7 @@ export function PersonalFilesModuleWorkspace({
                   <div className="p-4 glass-subtle rounded-xl">
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">{ui.common.workspace}</p>
                     <p className="text-sm font-semibold text-slate-900 dark:text-white mt-1">
-                      {session.mode === 'gas' ? ui.liveGoogleSheets : ui.sandboxPreview}
+                      {modeLabel}
                     </p>
                   </div>
                   <div className="p-4 glass-subtle rounded-xl">
@@ -881,7 +942,7 @@ export function PersonalFilesModuleWorkspace({
                   <div className="p-4 glass-subtle rounded-xl">
                     <p className="text-xs text-slate-500 dark:text-slate-400">{ui.superVault.backendMode}</p>
                     <p className="text-xl font-semibold text-teal-800 dark:text-teal-300 mt-1">
-                      {session.mode === 'gas' ? ui.liveGoogleSheets : ui.sandboxPreview}
+                      {modeLabel}
                     </p>
                   </div>
                   <div className="p-4 glass-subtle rounded-xl">

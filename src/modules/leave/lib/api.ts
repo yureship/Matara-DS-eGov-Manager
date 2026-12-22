@@ -1,4 +1,8 @@
 import type { AppsScriptConfig } from '../types/leave.ts';
+import {
+  handleFirestoreLeaveApi,
+  type LeaveFirestoreContext,
+} from './firestoreLeaveAdapter.ts';
 
 const STORAGE_KEY_TOKEN = 'mds_leave_session_token';
 let inMemoryToken: string | null = (() => {
@@ -9,13 +13,15 @@ let inMemoryToken: string | null = (() => {
   }
 })();
 let injectedAppsScriptUrl: string | null = null;
+let portalManagedScriptUrl = false;
+let firestoreLeaveContext: LeaveFirestoreContext | null = null;
 let unauthorizedHandler: ((message: string) => void) | null = null;
 let detectedNodeServer: boolean | null = null;
 
 const STORAGE_KEY_APPS_SCRIPT_URL = 'mds_apps_script_url';
 const ENV_APPS_SCRIPT_URL = (import.meta.env.VITE_APPS_SCRIPT_URL || '').trim();
 
-export type BackendMode = 'serverless' | 'node' | 'unconfigured';
+export type BackendMode = 'serverless' | 'firestore' | 'node' | 'unconfigured';
 
 export class ServerlessSetupRequiredError extends Error {
   constructor(message = 'Google Apps Script Web App URL is required in static serverless mode.') {
@@ -43,8 +49,13 @@ export function getAuthToken(): string | null {
   return inMemoryToken;
 }
 
-export function setInjectedAppsScriptUrl(rawUrl: string | null): void {
+export function setInjectedAppsScriptUrl(rawUrl: string | null, managed = false): void {
   injectedAppsScriptUrl = rawUrl ? validateAppsScriptWebAppUrl(rawUrl) : null;
+  portalManagedScriptUrl = managed;
+}
+
+export function setFirestoreLeaveContext(ctx: LeaveFirestoreContext | null): void {
+  firestoreLeaveContext = ctx;
 }
 
 export function setUnauthorizedHandler(handler: ((message: string) => void) | null): void {
@@ -80,6 +91,10 @@ export function isAppsScriptLockedByEnv(): boolean {
 }
 
 export function getConfiguredAppsScriptUrl(): string | null {
+  if (portalManagedScriptUrl) {
+    return injectedAppsScriptUrl;
+  }
+
   const fromEnv = validateAppsScriptWebAppUrl(ENV_APPS_SCRIPT_URL);
   if (fromEnv) return fromEnv;
 
@@ -124,6 +139,7 @@ export function setConfiguredAppsScriptUrl(url: string | null): void {
 
 export function getBackendMode(): BackendMode {
   if (getConfiguredAppsScriptUrl()) return 'serverless';
+  if (firestoreLeaveContext?.portalUser) return 'firestore';
   if (detectedNodeServer === true) return 'node';
   return 'unconfigured';
 }
@@ -233,6 +249,16 @@ export async function probeAuthStatus(): Promise<{
     };
   }
 
+  if (firestoreLeaveContext?.portalUser) {
+    return {
+      initialized: true,
+      hasEnvPasscode: false,
+      backendMode: 'firestore',
+      scriptUrl: null,
+      isEnvLocked: false,
+    };
+  }
+
   try {
     const res = await fetch('/api/auth/status', { method: 'GET' });
     const ct = res.headers.get('content-type') || '';
@@ -293,6 +319,9 @@ export async function apiRequest<T>(
   const scriptUrl = getConfiguredAppsScriptUrl();
   if (scriptUrl) {
     return callAppsScriptServerless<T>(scriptUrl, path, method, options.body);
+  }
+  if (firestoreLeaveContext?.portalUser) {
+    return handleFirestoreLeaveApi<T>(firestoreLeaveContext, path, method, options.body);
   }
 
   const headers: Record<string, string> = {

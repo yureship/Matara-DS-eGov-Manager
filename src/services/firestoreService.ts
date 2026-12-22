@@ -1281,10 +1281,19 @@ export async function handoverSystemAdminRole(
   }
 }
 
-export async function getExternalAppsConfig(): Promise<ExternalAppsConfig> {
-  const path = 'system_settings/external_apps';
+function getExternalAppsDocId(officeId?: string): string {
+  const clean = clip((officeId || '').trim(), 48).replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!clean || clean === DEFAULT_OFFICE_ID) {
+    return 'external_apps';
+  }
+  return `external_apps_${clean}`;
+}
+
+export async function getExternalAppsConfig(officeId?: string): Promise<ExternalAppsConfig> {
+  const docId = getExternalAppsDocId(officeId);
+  const path = `system_settings/${docId}`;
   try {
-    const snap = await getDoc(doc(db, 'system_settings', 'external_apps'));
+    const snap = await getDoc(doc(db, 'system_settings', docId));
     if (!snap.exists()) {
       return {
         leaveAppUrl: '',
@@ -1319,11 +1328,13 @@ export async function getExternalAppsConfig(): Promise<ExternalAppsConfig> {
 
 export async function saveExternalAppsConfig(
   config: Pick<ExternalAppsConfig, 'leaveAppUrl' | 'leaveAppLabel' | 'personalFilesAppUrl' | 'personalFilesAppLabel'>,
-  user: User
+  user: User,
+  officeId?: string
 ): Promise<void> {
-  const path = 'system_settings/external_apps';
+  const docId = getExternalAppsDocId(officeId);
+  const path = `system_settings/${docId}`;
   try {
-    await setDoc(doc(db, 'system_settings', 'external_apps'), {
+    await setDoc(doc(db, 'system_settings', docId), {
       leaveAppUrl: clip((config.leaveAppUrl || '').trim(), 500),
       leaveAppLabel: clip((config.leaveAppLabel || 'Leave Management App').trim(), 120),
       personalFilesAppUrl: clip((config.personalFilesAppUrl || '').trim(), 500),
@@ -1964,7 +1975,7 @@ export async function deleteAdminReportChapter(id: string): Promise<void> {
 export async function listOfficeDirectory(): Promise<OfficeDirectoryEntry[]> {
   const path = 'office_directory';
   try {
-    const q = query(collection(db, path), limit(500));
+    const q = query(collection(db, path), limit(600));
     const snap = await getDocs(q);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as OfficeDirectoryEntry));
     return items.sort((a, b) => {
@@ -2032,7 +2043,7 @@ export async function seedBaselineOfficesCatalog(
   const path = 'office_directory';
   try {
     const baseline = buildBaselineOfficesCatalog(mataraGnDivisions);
-    const existingSnap = await getDocs(query(collection(db, path), limit(500)));
+    const existingSnap = await getDocs(query(collection(db, path), limit(600)));
     const existingIds = new Set(existingSnap.docs.map((d) => d.id));
     const missing = baseline.filter((o) => !existingIds.has(o.id));
     let created = 0;
