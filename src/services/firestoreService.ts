@@ -231,6 +231,16 @@ export async function logAuditAction(params: {
   const { user, identity, action, targetType, targetId, details } = params;
   const logId = safeId('log');
   const path = `audit_logs/${logId}`;
+  const rawDiv = (identity.staffProfile?.staffDivision || '').trim();
+  const branchTag =
+    rawDiv ||
+    (identity.assignedBranches?.[0] ? `Branch ${identity.assignedBranches[0]}` : '') ||
+    (identity.assignedSections?.length ? 'Social Services' : '');
+  const cleanDetails = (details || '').trim();
+  const taggedDetails =
+    branchTag && !cleanDetails.startsWith('[')
+      ? `[${branchTag}] ${cleanDetails}`
+      : cleanDetails;
   try {
     await setDoc(doc(db, 'audit_logs', logId), {
       actorUid: user.uid,
@@ -246,7 +256,7 @@ export async function logAuditAction(params: {
       action: clip(action, 120),
       targetType: clip(targetType, 64),
       targetId: clip(targetId, 128),
-      details: clip(details, 500),
+      details: clip(taggedDetails, 500),
       createdAt: serverTimestamp(),
     });
   } catch (err) {

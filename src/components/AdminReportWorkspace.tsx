@@ -33,6 +33,7 @@ import {
 } from '../types';
 import { ResolvedIdentity } from '../services/firestoreService';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
+import { DS_DIVISIONS } from '../utils/sriLankaUtils';
 import {
   buildAdminReportAutoFill,
   computeProgressPeriodMetrics,
@@ -126,6 +127,75 @@ function slugColKey(label: string, idx: number): string {
     .replace(/[^a-z0-9_]+/g, '_')
     .replace(/^_+|_+$/g, '');
   return (ascii || `col_${idx + 1}`).slice(0, 64);
+}
+
+function staffMatchesDivisionLabel(staff: StaffMember, divisionLabel: string): boolean {
+  const target = (divisionLabel || '').trim().toLowerCase();
+  if (!target || target.includes('සියලුම') || target.includes('all branches')) {
+    return true;
+  }
+
+  const staffDiv = (staff.staffDivision || '').trim().toLowerCase();
+  const branches = Array.isArray(staff.assignedBranches) ? staff.assignedBranches : [];
+  const sections = Array.isArray(staff.assignedSections) ? staff.assignedSections : [];
+
+  if (staffDiv && (staffDiv === target || staffDiv.includes(target) || target.includes(staffDiv))) {
+    return true;
+  }
+
+  const baseSinhala = target.split('(')[0].replace(/අංශය/g, '').trim();
+  if (baseSinhala.length >= 3 && staffDiv.includes(baseSinhala)) {
+    return true;
+  }
+
+  if (target.includes('ආයතන') || target.includes('establish')) {
+    return branches.includes('B01') || staffDiv.includes('ආයතන') || staffDiv.includes('establish');
+  }
+  if (target.includes('පාලන') || target.includes('admin')) {
+    return branches.includes('B02') || staffDiv.includes('පාලන') || staffDiv.includes('admin');
+  }
+  if (target.includes('ගිණුම්') || target.includes('account') || target.includes('මුදල්') || target.includes('ප්‍රසම්පාදන')) {
+    return branches.includes('B03') || staffDiv.includes('ගිණුම්') || staffDiv.includes('account');
+  }
+  if (target.includes('රෙජිස්ට්‍රාර්') || target.includes('regist')) {
+    return branches.includes('B04') || staffDiv.includes('රෙජිස්ට්‍රාර්') || staffDiv.includes('regist');
+  }
+  if (target.includes('සමෘද්ධි') || target.includes('samurdhi')) {
+    return branches.includes('B05') || staffDiv.includes('සමෘද්ධි') || staffDiv.includes('samurdhi');
+  }
+  if (target.includes('ඉඩම්') || target.includes('land')) {
+    return branches.includes('B06') || staffDiv.includes('ඉඩම්') || staffDiv.includes('land');
+  }
+  if (target.includes('සංවර්ධන') || target.includes('සැලසුම්') || target.includes('develop') || target.includes('plan')) {
+    return (
+      branches.includes('B07') ||
+      staffDiv.includes('සංවර්ධන') ||
+      staffDiv.includes('සැලසුම්') ||
+      staffDiv.includes('develop') ||
+      staffDiv.includes('plan')
+    );
+  }
+  if (target.includes('ග්‍රාම') || target.includes('grama') || target.includes('gn')) {
+    return branches.includes('B08') || staffDiv.includes('ග්‍රාම') || staffDiv.includes('grama');
+  }
+  if (
+    target.includes('සමාජ') ||
+    target.includes('social') ||
+    target.includes('වැඩිහිටි') ||
+    target.includes('නිවාස') ||
+    target.includes('ළමා') ||
+    target.includes('කාන්තා') ||
+    target.includes('ව්‍යාපාර') ||
+    target.includes('සංස්කෘතික')
+  ) {
+    return (
+      staffDiv.includes('සමාජ') ||
+      staffDiv.includes('social') ||
+      (branches.length === 0 && sections.length > 0)
+    );
+  }
+
+  return false;
 }
 
 export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
@@ -225,10 +295,27 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   const [pickOfficerUid, setPickOfficerUid] = useState('');
   const [pickSubPart, setPickSubPart] = useState('');
   const [officerSearchQuery, setOfficerSearchQuery] = useState('');
+  const [showAllDivisionOfficers, setShowAllDivisionOfficers] = useState(false);
+
+  const divisionDropdownOptions = useMemo(() => {
+    const set = new Set<string>();
+    DS_DIVISIONS.forEach((d) => set.add(d));
+    ADMIN_REPORT_CHAPTERS_16.forEach((c) => {
+      if (c.divisionName?.trim()) set.add(c.divisionName.trim());
+    });
+    staffMembers.forEach((s) => {
+      if (s.staffDivision?.trim()) set.add(s.staffDivision.trim());
+    });
+    if (draftDivision?.trim()) set.add(draftDivision.trim());
+    return Array.from(set);
+  }, [staffMembers, draftDivision]);
 
   const eligibleOfficersForChapter = useMemo(() => {
     return staffMembers.filter((s) => {
       if (s.status !== 'active') return false;
+      if (!showAllDivisionOfficers && !staffMatchesDivisionLabel(s, draftDivision)) {
+        return false;
+      }
       if (officerSearchQuery.trim()) {
         const q = officerSearchQuery.trim().toLowerCase();
         const nicMatch = (s.nic || '').toLowerCase().includes(q);
@@ -239,7 +326,7 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
       }
       return true;
     });
-  }, [staffMembers, officerSearchQuery]);
+  }, [staffMembers, draftDivision, showAllDivisionOfficers, officerSearchQuery]);
 
   React.useEffect(() => {
     setDraftTitle(currentResolved.doc.chapterTitle);
@@ -789,16 +876,23 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
 
               <div>
                 <label className="block text-[11px] font-semibold mb-1 text-emerald-900/80 dark:text-emerald-200">
-                  {t(lang, 'අදාළ අංශය', 'Division', 'பிரிவு')}
+                  {t(lang, 'අදාළ අංශය (Division)', 'Division', 'பிரிவு')}
                 </label>
-                <input
-                  type="text"
-                  maxLength={120}
+                <select
                   disabled={!allowEditActive}
                   value={draftDivision}
-                  onChange={(e) => setDraftDivision(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85"
-                />
+                  onChange={(e) => {
+                    setDraftDivision(e.target.value);
+                    setPickOfficerUid('');
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 font-semibold"
+                >
+                  {divisionDropdownOptions.map((divOpt) => (
+                    <option key={divOpt} value={divOpt}>
+                      {divOpt}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -880,6 +974,22 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
 
               {canCompileFull && (
                 <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-purple-900 dark:text-purple-200">
+                      {showAllDivisionOfficers
+                        ? t(lang, `සියලුම අංශ නිලධාරීන් (${eligibleOfficersForChapter.length})`, `All Divisions (${eligibleOfficersForChapter.length})`, `அனைத்துப் பிரிவுகளும் (${eligibleOfficersForChapter.length})`)
+                        : t(lang, `අංශය අනුව පෙරූ නිලධාරීන්: ${draftDivision} (${eligibleOfficersForChapter.length})`, `Filtered by Division: ${draftDivision} (${eligibleOfficersForChapter.length})`, `பிரிவு: ${draftDivision} (${eligibleOfficersForChapter.length})`)}
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-purple-900 dark:text-purple-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showAllDivisionOfficers}
+                        onChange={(e) => setShowAllDivisionOfficers(e.target.checked)}
+                        className="rounded accent-purple-700"
+                      />
+                      <span>{t(lang, 'වෙනත් අංශද පෙන්වන්න', 'Include Other Divisions', 'பிற பிரிவுகளையும் காட்டு')}</span>
+                    </label>
+                  </div>
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-purple-600 dark:text-purple-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -902,7 +1012,9 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                       className="flex-1 min-w-[170px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
                     >
                       <option value="">
-                        {t(lang, 'නිලධාරියෙකු තෝරන්න...', 'Select Officer...', 'அதிகாரியைத் தேர்ந்தெடு...')}
+                        {eligibleOfficersForChapter.length === 0
+                          ? t(lang, 'මෙම අංශයේ නිලධාරීන් හමු නොවීය', 'No officers matched in this division', 'அதிகாரிகள் இல்லை')
+                          : t(lang, 'නිලධාරියෙකු තෝරන්න...', 'Select Officer...', 'அதிகாரியைத் தேர்ந்தெடு...')}
                       </option>
                       {eligibleOfficersForChapter.map((s) => (
                         <option key={s.uid} value={s.uid}>

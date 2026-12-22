@@ -5,9 +5,11 @@ import {
   FolderPlus,
   LayoutGrid,
   Plus,
+  Search,
   ShieldCheck,
   Trash2,
   UserCircle2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {
@@ -55,6 +57,7 @@ interface SocialServicesBranchViewProps {
     titleEn: string;
     titleTa: string;
     columns: SectionFieldDefinition[];
+    assignedOfficerUids?: string[];
   }) => Promise<void>;
   onDeleteCustomSection?: (schemaDocId: string) => Promise<void>;
 }
@@ -89,8 +92,24 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
   const [newSecBusy, setNewSecBusy] = useState(false);
   const [newSecError, setNewSecError] = useState('');
   const [newSecSuccess, setNewSecSuccess] = useState('');
+  const [newSecAssignedUids, setNewSecAssignedUids] = useState<string[]>([]);
+  const [newSecOfficerSearch, setNewSecOfficerSearch] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null);
+
+  const assignableOfficers = useMemo(
+    () =>
+      staffMembers
+        .filter(
+          (st) =>
+            st.status === 'active' &&
+            st.role !== 'divisional_secretary' &&
+            st.role !== 'assistant_ds' &&
+            st.role !== 'system_admin'
+        )
+        .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || '')),
+    [staffMembers]
+  );
 
   const allSubjectSections = useMemo(() => getCombinedSubjectSections(schemas), [schemas]);
 
@@ -140,12 +159,15 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
         titleEn: newSecTitleEn.trim() || titleSi,
         titleTa: newSecTitleTa.trim() || titleSi,
         columns: newSecCols.length > 0 ? newSecCols : STANDARD_SUBJECT_COLUMNS,
+        assignedOfficerUids: canManageFullAccess ? newSecAssignedUids : undefined,
       });
       setNewSecTitleSi('');
       setNewSecTitleEn('');
       setNewSecTitleTa('');
       setNewSecColInput('');
       setNewSecCols(STANDARD_SUBJECT_COLUMNS.map((c) => ({ ...c })));
+      setNewSecAssignedUids([]);
+      setNewSecOfficerSearch('');
       setShowNewSecForm(false);
       setNewSecSuccess(
         t(
@@ -524,6 +546,87 @@ export const SocialServicesBranchView: React.FC<SocialServicesBranchViewProps> =
               </button>
             </div>
           </div>
+
+          {canManageFullAccess && (
+            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                  <UserPlus className="w-3.5 h-3.5 text-teal-600" />
+                  {t(
+                    lang,
+                    `වගකිවයුතු නිලධාරීන් පවරන්න (1 හෝ කිහිපයක් · තෝරාගත්: ${newSecAssignedUids.length})`,
+                    `Assign 1 or Multiple Officers (Selected: ${newSecAssignedUids.length})`,
+                    `உத்தியோகத்தர்களை நியமிக்கவும் (${newSecAssignedUids.length})`
+                  )}
+                </span>
+                {newSecAssignedUids.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setNewSecAssignedUids([])}
+                    className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    {t(lang, 'සියල්ල ඉවත් කරන්න', 'Clear All', 'நீக்கு')}
+                  </button>
+                )}
+              </div>
+              <div className="relative max-w-md">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={newSecOfficerSearch}
+                  onChange={(e) => setNewSecOfficerSearch(e.target.value)}
+                  placeholder={t(lang, 'නම හෝ NIC කොටසක් මගින් සොයන්න...', 'Search by Name or NIC...', 'பெயர் அல்லது NIC...')}
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                {assignableOfficers
+                  .filter((st) => {
+                    const q = newSecOfficerSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      (st.displayName || '').toLowerCase().includes(q) ||
+                      (st.nic || '').toLowerCase().includes(q) ||
+                      (st.designation || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .slice(0, 40)
+                  .map((st) => {
+                    const checked = newSecAssignedUids.includes(st.uid);
+                    return (
+                      <label
+                        key={st.uid}
+                        className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] cursor-pointer ${
+                          checked
+                            ? 'bg-teal-700 text-white border-teal-800'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setNewSecAssignedUids((prev) =>
+                              prev.includes(st.uid)
+                                ? prev.filter((id) => id !== st.uid)
+                                : [...prev, st.uid]
+                            )
+                          }
+                          className="mt-0.5 rounded"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="font-bold block truncate">{st.displayName}</span>
+                          <span className={`block text-[10px] truncate ${checked ? 'text-teal-100' : 'text-slate-500'}`}>
+                            {st.designation}
+                            {st.nic ? ` · ${st.nic}` : ''}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
 
           {newSecError && (
             <p className="text-xs font-semibold text-red-600 dark:text-red-400">{newSecError}</p>

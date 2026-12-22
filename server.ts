@@ -105,7 +105,7 @@ async function startServer() {
         sanitizeText(body.officerDesignation, 120) || 'Development Officer';
       const promptDetails = sanitizeText(body.promptDetails, 2500);
       const upstreamSummary = sanitizeText(body.upstreamSummary, 6000);
-      const rowCount = Math.min(12, Math.max(2, Number(body.rowCount) || 5));
+      const rowCount = Math.min(20, Math.max(2, Number(body.rowCount) || 5));
 
       const columns: PlanColumnInput[] = Array.isArray(body.columns)
         ? body.columns

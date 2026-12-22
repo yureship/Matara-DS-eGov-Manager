@@ -1693,7 +1693,13 @@ function WorkspaceApp() {
                   onUpdateStaff={handleUpdateStaff}
                   onProvisionOfficer={showAdminTab ? handleProvisionOfficer : undefined}
                   onRefreshStaff={handleRefreshStaffOnly}
-                  onCreateCustomSection={async ({ titleSi, titleEn, titleTa, columns }) => {
+                  onCreateCustomSection={async ({
+                    titleSi,
+                    titleEn,
+                    titleTa,
+                    columns,
+                    assignedOfficerUids,
+                  }) => {
                     const nextId = getNextCustomSectionId(sectionSchemas);
                     await saveSectionSchema({
                       sectionId: SOCIAL_SERVICES_META_SECTION_ID as WorkspaceSectionId,
@@ -1706,6 +1712,16 @@ function WorkspaceApp() {
                       user,
                       actorName: currentOfficerName,
                     });
+                    if (assignedOfficerUids && assignedOfficerUids.length > 0 && showAdminTab) {
+                      for (const uid of assignedOfficerUids) {
+                        const target = staffMembers.find((m) => m.uid === uid);
+                        if (!target) continue;
+                        const nextSections = Array.from(
+                          new Set([...(target.assignedSections || []), nextId as SectionId])
+                        ).slice(0, 40);
+                        await updateStaffMember(uid, { assignedSections: nextSections });
+                      }
+                    }
                     await logAuditAction({
                       user,
                       identity,
@@ -1881,7 +1897,11 @@ function WorkspaceApp() {
                   identity={identity}
                   currentUserUid={user.uid}
                   lang={lang}
-                  onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
+                  onUpdateStaff={
+                    showAdminTab || identity.effectiveRole === 'section_head'
+                      ? handleUpdateStaff
+                      : undefined
+                  }
                   onSwitchModule={(nextMod) => {
                     if (
                       nextMod === 'hr_plan_cadre' ||

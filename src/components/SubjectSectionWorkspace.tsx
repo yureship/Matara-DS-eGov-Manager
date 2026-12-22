@@ -14,11 +14,11 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  Sparkles,
   Trash2,
   TrendingUp,
   Upload,
   UserCircle2,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -224,7 +224,7 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
   canManageFullAccess = true,
   schemas,
   records,
-  beneficiaries = [],
+  beneficiaries: _beneficiaries = [],
   officerProgress = [],
   staffMembers,
   availableGnDivisions,
@@ -249,7 +249,6 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
   const sectionDef = useMemo(() => getSectionById(sectionId, schemas), [sectionId, schemas]);
   const [showBranchAccess, setShowBranchAccess] = useState(false);
   const [empowermentSearch, setEmpowermentSearch] = useState('');
-  const [autoFillQuery, setAutoFillQuery] = useState('');
   const [selectedDetailOfficer, setSelectedDetailOfficer] = useState<StaffMember | null>(null);
   useEffect(() => {
     setShowBranchAccess(false);
@@ -371,23 +370,70 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
     return undefined;
   };
 
+  const SUBJECT_MARKER = '__SUBJECT__';
+  const SUB_PARENT_PREFIX = '__SUB__:';
+
+  const subjectsList = useMemo(
+    () =>
+      visibleSubSections.filter(
+        (s) => s.id.startsWith('subj_') || s.sourceFileName === SUBJECT_MARKER
+      ),
+    [visibleSubSections]
+  );
+
   // Workspace mode & feedback
   const [showExcelPanel, setShowExcelPanel] = useState(false);
   const [showEntryModal, setShowEntryModal] = useState(false);
   const [showAddFieldBox, setShowAddFieldBox] = useState(false);
   const [showNewSubModal, setShowNewSubModal] = useState(false);
+  const [newSubMode, setNewSubMode] = useState<'subject' | 'subsection'>('subsection');
+  const [newSubParentId, setNewSubParentId] = useState<string>('');
   const [newSubTitle, setNewSubTitle] = useState('');
   const [newSubColumnsDraft, setNewSubColumnsDraft] = useState<SectionFieldDefinition[]>(
     () => sectionDef.defaultColumns.map((c) => ({ ...c }))
   );
+  const [newSubAssignedUids, setNewSubAssignedUids] = useState<string[]>([]);
+  const [newSubOfficerSearch, setNewSubOfficerSearch] = useState('');
   const [draftFieldLabel, setDraftFieldLabel] = useState('');
   const [draftFieldType, setDraftFieldType] = useState<DynamicFieldType>('text');
   const [deleteSubTarget, setDeleteSubTarget] = useState<CombinedSubSectionItem | null>(null);
+
+  // Inline Multi-Officer Assigner for current active Subject / Sub-Section
+  const [showSubOfficerAssigner, setShowSubOfficerAssigner] = useState(false);
+  const [subOfficerSearch, setSubOfficerSearch] = useState('');
+  const [subAssignedUidsDraft, setSubAssignedUidsDraft] = useState<string[]>([]);
 
   const [editingRecord, setEditingRecord] = useState<SubjectRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SubjectRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const activeAssignableStaff = useMemo(() => {
+    return staffMembers
+      .filter(
+        (s) =>
+          s.status === 'active' &&
+          s.role !== 'divisional_secretary' &&
+          s.role !== 'assistant_ds' &&
+          s.role !== 'system_admin'
+      )
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  }, [staffMembers]);
+
+  useEffect(() => {
+    if (!showSubOfficerAssigner) return;
+    const currentlyAssigned = activeAssignableStaff
+      .filter((st) => {
+        if (activeSubSectionId !== 'main') {
+          return Array.isArray(st.assignedSubSections) && st.assignedSubSections.includes(activeSubSectionId);
+        }
+        return isBranchId(sectionId)
+          ? Array.isArray(st.assignedBranches) && st.assignedBranches.includes(sectionId)
+          : Array.isArray(st.assignedSections) && st.assignedSections.includes(sectionId);
+      })
+      .map((st) => st.uid);
+    setSubAssignedUidsDraft(currentlyAssigned);
+  }, [showSubOfficerAssigner, activeSubSectionId, sectionId, activeAssignableStaff]);
 
   // Add / Edit Column Builder state
   const [extraLabel, setExtraLabel] = useState('');
@@ -746,10 +792,14 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
     }
   };
 
-  // --- Manual Custom Sub-Section Creation (with Custom Fields Builder) & Deletion ---
-  const openNewSubSectionCreator = () => {
+  // --- Manual Custom Subject & Sub-Section Creation (with Custom Fields Builder + 1+ Officer Picker) ---
+  const openNewCreator = (mode: 'subject' | 'subsection', presetParentId = '') => {
+    setNewSubMode(mode);
+    setNewSubParentId(presetParentId);
     setNewSubTitle('');
     setNewSubColumnsDraft(sectionDef.defaultColumns.map((c) => ({ ...c })));
+    setNewSubAssignedUids([]);
+    setNewSubOfficerSearch('');
     setDraftFieldLabel('');
     setDraftFieldType('text');
     setShowNewSubModal(true);
@@ -795,27 +845,135 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
     setBusy(true);
     setFeedback(null);
     try {
-      const newSubId = `sub_${Date.now().toString(36)}`;
+      const ts = Date.now().toString(36);
+      const newSubId = newSubMode === 'subject' ? `subj_${ts}` : `sub_${ts}`;
+      const sourceMeta =
+        newSubMode === 'subject'
+          ? SUBJECT_MARKER
+          : newSubParentId
+          ? `${SUB_PARENT_PREFIX}${newSubParentId}`
+          : undefined;
       await onSaveSchema(sectionId, newSubId, finalCols.slice(0, 40), {
         subSectionTitle: cleanTitle,
+        sourceFileName: sourceMeta,
         isCustomSubSection: true,
       });
+
+      let assignedCount = 0;
+      if (newSubAssignedUids.length > 0 && canManageFullAccess && onUpdateStaff) {
+        for (const uid of newSubAssignedUids) {
+          const targetStaff = staffMembers.find((s) => s.uid === uid);
+          if (!targetStaff) continue;
+          const nextSubs = Array.from(
+            new Set([...(targetStaff.assignedSubSections || []), newSubId])
+          ).slice(0, 80);
+          const payload: StaffUpdatePayload = { assignedSubSections: nextSubs };
+          if (isBranchId(sectionId)) {
+            payload.assignedBranches = Array.from(
+              new Set([...(targetStaff.assignedBranches || []), sectionId])
+            ).slice(0, 1);
+          } else {
+            payload.assignedSections = Array.from(
+              new Set([...(targetStaff.assignedSections || []), sectionId])
+            ).slice(0, 40);
+          }
+          await onUpdateStaff(uid, payload);
+          assignedCount += 1;
+        }
+      }
+
       setActiveSubSectionId(newSubId);
       setNewSubTitle('');
+      setNewSubAssignedUids([]);
       setShowNewSubModal(false);
+      setFeedback({
+        type: 'ok',
+        text:
+          newSubMode === 'subject'
+            ? t(
+                lang,
+                `"${cleanTitle}" නව විෂය (ක්ෂේත්‍ර ${finalCols.length}ක්${assignedCount > 0 ? ` · නිලධාරීන් ${assignedCount}ක්` : ''}) සාර්ථකව සාදන ලදී.`,
+                `Created new Subject "${cleanTitle}" with ${finalCols.length} fields${assignedCount > 0 ? ` & ${assignedCount} officer(s)` : ''}.`,
+                `"${cleanTitle}" புதிய விடயம் உருவாக்கப்பட்டது.`
+              )
+            : t(
+                lang,
+                `"${cleanTitle}" නව උප කොටස (ක්ෂේත්‍ර ${finalCols.length}ක්${assignedCount > 0 ? ` · නිලධාරීන් ${assignedCount}ක්` : ''}) සාර්ථකව සාදන ලදී.`,
+                `Created new sub-section "${cleanTitle}" with ${finalCols.length} fields${assignedCount > 0 ? ` & ${assignedCount} officer(s)` : ''}.`,
+                `"${cleanTitle}" புதிய துணைப் பிரிவு உருவாக்கப்பட்டது.`
+              ),
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to create item.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveSubOfficerAssignments = async () => {
+    if (!canManageFullAccess || !onUpdateStaff) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const targetSet = new Set(subAssignedUidsDraft);
+      let changedCount = 0;
+
+      for (const st of activeAssignableStaff) {
+        if (activeSubSectionId !== 'main') {
+          const prevSubs = st.assignedSubSections || [];
+          const hasNow = prevSubs.includes(activeSubSectionId);
+          const shouldHave = targetSet.has(st.uid);
+          if (hasNow !== shouldHave) {
+            const nextSubs = shouldHave
+              ? Array.from(new Set([...prevSubs, activeSubSectionId])).slice(0, 80)
+              : prevSubs.filter((x) => x !== activeSubSectionId);
+            await onUpdateStaff(st.uid, { assignedSubSections: nextSubs });
+            changedCount += 1;
+          }
+        } else if (isBranchId(sectionId)) {
+          const prevBranches = st.assignedBranches || [];
+          const hasNow = prevBranches.includes(sectionId);
+          const shouldHave = targetSet.has(st.uid);
+          if (hasNow !== shouldHave) {
+            const nextBranches = shouldHave ? [sectionId] : prevBranches.filter((x) => x !== sectionId);
+            await onUpdateStaff(st.uid, { assignedBranches: nextBranches });
+            changedCount += 1;
+          }
+        } else {
+          const prevSecs = st.assignedSections || [];
+          const hasNow = prevSecs.includes(sectionId);
+          const shouldHave = targetSet.has(st.uid);
+          if (hasNow !== shouldHave) {
+            const nextSecs = shouldHave
+              ? Array.from(new Set([...prevSecs, sectionId])).slice(0, 40)
+              : prevSecs.filter((x) => x !== sectionId);
+            await onUpdateStaff(st.uid, { assignedSections: nextSecs });
+            changedCount += 1;
+          }
+        }
+      }
+
+      setShowSubOfficerAssigner(false);
       setFeedback({
         type: 'ok',
         text: t(
           lang,
-          `"${cleanTitle}" නව උප කොටස (ක්ෂේත්‍ර ${finalCols.length} ක් සමඟ) සාර්ථකව සාදන ලදී.`,
-          `Created new sub-section "${cleanTitle}" with ${finalCols.length} custom form fields.`,
-          `"${cleanTitle}" புதிய துணைப் பிரிவு ${finalCols.length} புலங்களுடன் உருவாக்கப்பட்டது.`
+          changedCount > 0
+            ? `නිලධාරී පැවරුම් (${targetSet.size} දෙනෙකු) සාර්ථකව යාවත්කාලීන කරන ලදී.`
+            : 'නිලධාරී පැවරුම් වල වෙනසක් සිදු නොවීය.',
+          changedCount > 0
+            ? `Updated officer assignments (${targetSet.size} assigned).`
+            : 'No changes to officer assignments.',
+          'உத்தியோகத்தர் ஒதுக்கீடுகள் புதுப்பிக்கப்பட்டன.'
         ),
       });
     } catch (err) {
       setFeedback({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Failed to create sub-section.',
+        text: err instanceof Error ? err.message : 'Failed to update officer assignments.',
       });
     } finally {
       setBusy(false);
@@ -965,67 +1123,9 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
     }
   };
 
-  // --- Cross-Module Smart Auto-Fill Candidates (Beneficiaries + Existing Records) ---
-  const autoFillMatches = useMemo(() => {
-    if (!showEntryModal || editingRecord) return [];
-    const q = (autoFillQuery.trim() || formNic.trim() || formTitle.trim()).toLowerCase();
-    const results: Array<{
-      id: string;
-      source: 'citizen' | 'record';
-      name: string;
-      nic: string;
-      gn: string;
-      remarks: string;
-      numericValue?: number;
-      subtitle: string;
-    }> = [];
-    const seen = new Set<string>();
-
-    for (const b of beneficiaries) {
-      const hay = `${b.name} ${b.nic} ${b.gnDivision} ${b.disabilityStatus || ''} ${b.fileNo || ''}`.toLowerCase();
-      if (q.length >= 2 && !hay.includes(q)) continue;
-      const dedupKey = `ben-${(b.nic || b.name).toLowerCase()}`;
-      if (seen.has(dedupKey)) continue;
-      seen.add(dedupKey);
-      results.push({
-        id: `ben-${b.id}`,
-        source: 'citizen',
-        name: b.name,
-        nic: b.nic || '',
-        gn: b.gnDivision || '',
-        remarks: [b.disabilityStatus, b.rehabPlan, b.address, b.phone].filter(Boolean).join(' · '),
-        subtitle: `${b.gnDivision || ''}${b.disabilityStatus ? ` · ${b.disabilityStatus}` : ''}`,
-      });
-      if (results.length >= 6) break;
-    }
-
-    if (results.length < 6) {
-      for (const rec of records) {
-        const hay = `${rec.titleOrName} ${rec.nicOrRegNo || ''} ${rec.gnDivision || ''} ${rec.remarks || ''}`.toLowerCase();
-        if (q.length >= 2 && !hay.includes(q)) continue;
-        const dedupKey = `rec-${(rec.nicOrRegNo || rec.titleOrName).toLowerCase()}`;
-        if (seen.has(dedupKey)) continue;
-        seen.add(dedupKey);
-        results.push({
-          id: `rec-${rec.id}`,
-          source: 'record',
-          name: rec.titleOrName,
-          nic: rec.nicOrRegNo || '',
-          gn: rec.gnDivision || '',
-          remarks: rec.remarks || '',
-          numericValue: rec.numericValue || undefined,
-          subtitle: `${rec.sectionId}${rec.gnDivision ? ` · ${rec.gnDivision}` : ''}`,
-        });
-        if (results.length >= 6) break;
-      }
-    }
-    return results;
-  }, [showEntryModal, editingRecord, autoFillQuery, formNic, formTitle, beneficiaries, records]);
-
   // --- Record CRUD Handlers ---
   const openNewEntryModal = (presetTitle = '') => {
     setEditingRecord(null);
-    setAutoFillQuery('');
     setFormRef(`${sectionId}-${String(scopedRecords.length + 1).padStart(3, '0')}`);
     setFormTitle(presetTitle);
     setFormNic('');
@@ -1044,7 +1144,6 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
 
   const openEditEntryModal = (rec: SubjectRecord) => {
     setEditingRecord(rec);
-    setAutoFillQuery('');
     setFormRef(rec.referenceNo || '');
     setFormTitle(rec.titleOrName || '');
     setFormNic(rec.nicOrRegNo || '');
@@ -1268,14 +1367,35 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
             )}
 
             {canCreate && (
-              <button
-                type="button"
-                onClick={() => (showNewSubModal ? setShowNewSubModal(false) : openNewSubSectionCreator())}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-semibold transition-colors shadow-sm"
-              >
-                <FolderPlus className="w-3.5 h-3.5" />
-                <span>{t(lang, '+ නව උප කොටසක්', '+ New Sub-Section', '+ புதிய துணைப்பிரிவு')}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    showNewSubModal && newSubMode === 'subject'
+                      ? setShowNewSubModal(false)
+                      : openNewCreator('subject')
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t(lang, '+ නව විෂයක් එක් කරන්න', '+ Add Subject', '+ புதிய விடயம்')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    showNewSubModal && newSubMode === 'subsection'
+                      ? setShowNewSubModal(false)
+                      : openNewCreator(
+                          'subsection',
+                          activeSubItem?.id.startsWith('subj_') ? activeSubItem.id : ''
+                        )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>{t(lang, '+ නව උප කොටසක්', '+ New Sub-Section', '+ புதிய துணைப்பிரிவு')}</span>
+                </button>
+              </div>
             )}
 
             {canCreate && (
@@ -1342,75 +1462,203 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
           </div>
         )}
 
-        {/* Manual New Sub-Section Creator with Custom Fields Builder */}
+        {/* Manual New Subject / Sub-Section Creator with Custom Fields + 1+ Officer Assignment */}
         {showNewSubModal && canCreate && (
           <form
             onSubmit={handleCreateCustomSubSection}
-            className="mt-4 p-4 sm:p-5 rounded-2xl bg-white/95 dark:bg-emerald-950/90 border-2 border-violet-400 dark:border-violet-600 shadow-lg space-y-4"
+            className={`mt-4 p-4 sm:p-5 rounded-2xl bg-white/95 dark:bg-emerald-950/90 border-2 shadow-lg space-y-4 ${
+              newSubMode === 'subject'
+                ? 'border-teal-500 dark:border-teal-600'
+                : 'border-violet-400 dark:border-violet-600'
+            }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-violet-200 dark:border-violet-800 pb-2.5">
               <div>
-                <h3 className="text-sm font-bold text-violet-950 dark:text-violet-100 flex items-center gap-2">
-                  <FolderPlus className="w-4 h-4 text-violet-700 dark:text-violet-300" />
+                <h3 className="text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                  <FolderPlus className={`w-4 h-4 ${newSubMode === 'subject' ? 'text-teal-600' : 'text-violet-700 dark:text-violet-300'}`} />
                   <span>
-                    {t(
-                      lang,
-                      'අවශ්‍ය ක්ෂේත්‍ර (Fields) සහිතව නව උප කොටසක් සාදන්න',
-                      'Create New Custom Sub-Section & Form Fields',
-                      'புதிய துணைப் பிரிவு & புலங்களை உருவாக்குக'
-                    )}
+                    {newSubMode === 'subject'
+                      ? t(
+                          lang,
+                          'මෙම අංශයට නව විෂයක් (Subject) එක් කරන්න',
+                          'Add New Subject to This Division',
+                          'இப்பிரிவில் புதிய விடயத்தைச் சேர்க்கவும்'
+                        )
+                      : t(
+                          lang,
+                          'අවශ්‍ය ක්ෂේත්‍ර සහ නිලධාරීන් සහිතව නව උප කොටසක් සාදන්න',
+                          'Create New Sub-Section with Custom Fields & Officers',
+                          'புதிய துணைப் பிரிவு & உத்தியோகத்தர்களை உருவாக்குக'
+                        )}
                   </span>
                 </h3>
-                <p className="text-[11px] text-violet-900/75 dark:text-violet-200/75 mt-0.5">
-                  {t(
-                    lang,
-                    'උප කොටසේ නම ලබා දී, ඔබට අවශ්‍ය පරිදි ක්ෂේත්‍ර (Fields) සංස්කරණය කර, අනවශ්‍ය ඒවා ඉවත් කර හෝ අලුතින් එක් කර සාදන්න.',
-                    'Enter a title and customize your desired form fields (edit, remove, or add new fields) before creating.',
-                    'பெயரை உள்ளிட்டு தேவையான புலங்களை அமைத்து உருவாக்கவும்.'
-                  )}
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                  {newSubMode === 'subject'
+                    ? t(
+                        lang,
+                        'විෂයේ නම ඇතුළත් කර, දත්ත ක්ෂේත්‍ර සකසා අදාළ නිලධාරීන් (1 හෝ කිහිපයක්) පවරන්න. පසුව මෙම විෂය යටතේ උප කොටස් එක් කළ හැක.',
+                        'Enter the Subject title, customize columns, and assign 1 or multiple officers. You can add Sub-Sections inside it anytime.',
+                        'விடயப் பெயரை உள்ளிட்டு உத்தியோகத்தர்களை நியமிக்கவும்.'
+                      )
+                    : t(
+                        lang,
+                        'උප කොටසේ නම සහ අදාළ විෂය තෝරා ක්ෂේත්‍ර හා නිලධාරීන් (1 හෝ කිහිපයක්) එක් කර සාදන්න.',
+                        'Enter a title, optionally link it under a Subject, and assign officers before creating.',
+                        'பெயரை உள்ளிட்டு புலங்கள் மற்றும் உத்தியோகத்தர்களை அமைக்கவும்.'
+                      )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewSubModal(false)}
-                className="p-1.5 rounded-lg hover:bg-violet-100 dark:hover:bg-violet-900/50"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-violet-950 dark:text-violet-100 mb-1">
-                {t(
-                  lang,
-                  'නව උප කොටසේ නම * (Sub-Section Title)',
-                  'New Sub-Section Title *',
-                  'புதிய துணைப் பிரிவின் பெயர் *'
-                )}
-              </label>
-              <input
-                type="text"
-                required
-                value={newSubTitle}
-                onChange={(e) => setNewSubTitle(e.target.value)}
-                placeholder={t(
-                  lang,
-                  'උදා: 2026 විශේෂ ව්‍යාපෘති ලේඛනය / ප්‍රතිලාභී නාමලේඛනය',
-                  'e.g., 2026 Special Grants Register',
-                  'எ.கா: சிறப்புத் திட்டப் பதிவேடு'
-                )}
-                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-emerald-950 border border-violet-300 dark:border-violet-600 text-xs font-semibold"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={newSubMode === 'subject' ? 'sm:col-span-2' : ''}>
+                <label className="block text-[11px] font-bold text-slate-900 dark:text-slate-100 mb-1">
+                  {newSubMode === 'subject'
+                    ? t(lang, 'නව විෂයේ නම * (Subject Title)', 'New Subject Title *', 'புதிய விடயப் பெயர் *')
+                    : t(lang, 'නව උප කොටසේ නම * (Sub-Section Title)', 'New Sub-Section Title *', 'புதிய துணைப் பிரிவின் பெயர் *')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newSubTitle}
+                  onChange={(e) => setNewSubTitle(e.target.value)}
+                  placeholder={
+                    newSubMode === 'subject'
+                      ? t(lang, 'උදා: ඉඩම් ආරවුල් විසඳුම් / රාජ්‍ය සේවක විනය කටයුතු', 'e.g., Land Disputes / Disciplinary Inquiries', 'எ.கா: காணிப் பிரச்சினைகள்')
+                      : t(lang, 'උදා: 2026 විශේෂ ව්‍යාපෘති ලේඛනය / ප්‍රතිලාභී නාමලේඛනය', 'e.g., 2026 Special Grants Register', 'எ.கா: சிறப்புத் திட்டப் பதிவேடு')
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-emerald-950 border border-violet-300 dark:border-violet-600 text-xs font-semibold"
+                />
+              </div>
+
+              {newSubMode === 'subsection' && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-900 dark:text-slate-100 mb-1">
+                    {t(lang, 'අයත් වන විෂය (Parent Subject · විකල්පයි)', 'Under Subject (Optional)', 'சார்ந்த விடயம் (விருப்பமானால்)')}
+                  </label>
+                  <select
+                    value={newSubParentId}
+                    onChange={(e) => setNewSubParentId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-emerald-950 border border-violet-300 dark:border-violet-600 text-xs font-semibold"
+                  >
+                    <option value="">
+                      -- {t(lang, 'සෘජු කොටසක් (General Sub-Section)', 'Direct / General Sub-Section', 'நேரடி துணைப்பிரிவு')} --
+                    </option>
+                    {subjectsList.map((subj) => (
+                      <option key={subj.id} value={subj.id}>
+                        {subj.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
+
+            {/* Assign 1 or Multiple Officers during Subject / Sub-Section Creation */}
+            {canManageFullAccess && onUpdateStaff && (
+              <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/70 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-emerald-950 dark:text-emerald-100 flex items-center gap-1.5">
+                    <UserPlus className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
+                    {t(
+                      lang,
+                      `මෙම ${newSubMode === 'subject' ? 'විෂයට' : 'උප කොටසට'} නිලධාරීන් පවරන්න (1 හෝ කිහිපයක් · තෝරාගත්: ${newSubAssignedUids.length})`,
+                      `Assign 1 or Multiple Officers (Selected: ${newSubAssignedUids.length})`,
+                      `உத்தியோகத்தர்களை நியமிக்கவும் (${newSubAssignedUids.length})`
+                    )}
+                  </span>
+                  {newSubAssignedUids.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setNewSubAssignedUids([])}
+                      className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:underline"
+                    >
+                      {t(lang, 'සියල්ල ඉවත් කරන්න', 'Clear All', 'அனைத்தையும் நீக்கு')}
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={newSubOfficerSearch}
+                    onChange={(e) => setNewSubOfficerSearch(e.target.value)}
+                    placeholder={t(
+                      lang,
+                      'නිලධාරියාගේ නම, NIC අංකය හෝ තනතුර සොයන්න...',
+                      'Search officer by Name, NIC, or Designation...',
+                      'பெயர் அல்லது NIC மூலம் தேடுங்கள்...'
+                    )}
+                    className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                  {activeAssignableStaff
+                    .filter((st) => {
+                      const q = newSubOfficerSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        (st.displayName || '').toLowerCase().includes(q) ||
+                        (st.nic || '').toLowerCase().includes(q) ||
+                        (st.designation || '').toLowerCase().includes(q) ||
+                        (st.staffDivision || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .slice(0, 45)
+                    .map((st) => {
+                      const checked = newSubAssignedUids.includes(st.uid);
+                      return (
+                        <label
+                          key={st.uid}
+                          className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-white dark:bg-slate-900/70 border-emerald-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-emerald-400'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setNewSubAssignedUids((prev) =>
+                                prev.includes(st.uid)
+                                  ? prev.filter((id) => id !== st.uid)
+                                  : [...prev, st.uid]
+                              )
+                            }
+                            className="mt-0.5 rounded accent-emerald-800"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="font-bold block truncate">{st.displayName}</span>
+                            <span className={`block text-[10px] truncate ${checked ? 'text-emerald-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                              {st.designation}
+                              {st.nic ? ` · ${st.nic}` : ''}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
 
             {/* Quick Template Switchers */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-emerald-950 dark:text-emerald-100">
                 {t(
                   lang,
-                  `මෙම උප කොටස සඳහා ක්ෂේත්‍ර (${newSubColumnsDraft.length})`,
-                  `Form Fields for this Sub-Section (${newSubColumnsDraft.length})`,
-                  `துணைப் பிரிவு புலங்கள் (${newSubColumnsDraft.length})`
+                  `දත්ත ක්ෂේත්‍ර (${newSubColumnsDraft.length})`,
+                  `Form Fields (${newSubColumnsDraft.length})`,
+                  `படிவப் புலங்கள் (${newSubColumnsDraft.length})`
                 )}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1543,12 +1791,18 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-semibold shadow-sm disabled:opacity-60"
+                className={`inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-white text-xs font-semibold shadow-sm disabled:opacity-60 ${
+                  newSubMode === 'subject'
+                    ? 'bg-teal-700 hover:bg-teal-800'
+                    : 'bg-violet-700 hover:bg-violet-800'
+                }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
                   {busy
                     ? t(lang, 'සාදමින්...', 'Creating...', 'உருவாக்குகிறது...')
+                    : newSubMode === 'subject'
+                    ? t(lang, 'නව විෂය සාදන්න', 'Create Subject', 'விடயத்தை உருவாக்கு')
                     : t(lang, 'නව උප කොටස සහ ක්ෂේත්‍ර සාදන්න', 'Create Sub-Section & Save Fields', 'துணைப் பிரிவை உருவாக்கு')}
                 </span>
               </button>
@@ -1556,15 +1810,30 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
           </form>
         )}
 
-        {/* Sub-Sections Individual Colored Cards (Built-in + Excel/Custom Sub-Sections) */}
+        {/* Subjects & Sub-Sections Individual Colored Cards */}
         {visibleSubSections.length > 0 && (
           <div className="mt-4 pt-4 border-t border-emerald-900/12 dark:border-emerald-400/15">
             <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/75 dark:text-emerald-300/80 mb-2.5">
-              {t(lang, 'අනු කොටස් (Sub-Sections)', 'Sub-Sections', 'துணைப் பிரிவுகள்')} ({visibleSubSections.length})
+              {t(lang, 'විෂය හා අනු කොටස් (Subjects & Sub-Sections)', 'Subjects & Sub-Sections', 'விடயங்கள் & துணைப் பிரிவுகள்')} ({visibleSubSections.length})
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {visibleSubSections.map((sub, idx) => {
                 const isSelected = activeSubSectionId === sub.id;
+                const isSubjectItem =
+                  sub.id.startsWith('subj_') || sub.sourceFileName === SUBJECT_MARKER;
+                const parentId = sub.sourceFileName?.startsWith(SUB_PARENT_PREFIX)
+                  ? sub.sourceFileName.slice(SUB_PARENT_PREFIX.length)
+                  : '';
+                const parentSubject = parentId
+                  ? visibleSubSections.find((s) => s.id === parentId)
+                  : null;
+                const assignedCountForCard = staffMembers.filter(
+                  (st) =>
+                    st.status === 'active' &&
+                    Array.isArray(st.assignedSubSections) &&
+                    st.assignedSubSections.includes(sub.id)
+                ).length;
+
                 const palette = SUBSECTION_CARD_PALETTE[idx % SUBSECTION_CARD_PALETTE.length];
                 const customIds = new Set(
                   combinedSubSections.filter((s) => s.isCustomSubSection).map((s) => s.id)
@@ -1599,21 +1868,68 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
                       }}
                       className="flex-1 text-left min-w-0"
                     >
-                      <span className="line-clamp-2 leading-snug block">{sub.label}</span>
-                      {sub.isCustomSubSection && (
+                      {isSubjectItem && (
                         <span
-                          className={`text-[10px] mt-0.5 inline-block ${
-                            isSelected ? 'text-white/80' : 'text-emerald-900/65 dark:text-emerald-200/75'
+                          className={`inline-block text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded mb-0.5 ${
+                            isSelected
+                              ? 'bg-white/25 text-white'
+                              : 'bg-teal-700 text-white'
                           }`}
                         >
-                          {sub.sourceFileName
-                            ? `Excel: ${sub.sourceFileName}`
-                            : t(lang, 'නව උප කොටස (Custom)', 'Custom Sub-Section', 'தனிப்பயன் பிரிவு')}
+                          {t(lang, 'විෂය (Subject)', 'Subject', 'விடயம்')}
+                        </span>
+                      )}
+                      {parentSubject && (
+                        <span
+                          className={`inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mb-0.5 ${
+                            isSelected
+                              ? 'bg-white/20 text-white'
+                              : 'bg-violet-200 dark:bg-violet-900/70 text-violet-900 dark:text-violet-100'
+                          }`}
+                        >
+                          {parentSubject.label} ↳
+                        </span>
+                      )}
+                      <span className="line-clamp-2 leading-snug block">{sub.label}</span>
+                      {(sub.isCustomSubSection || assignedCountForCard > 0) && (
+                        <span
+                          className={`text-[10px] mt-0.5 inline-flex flex-wrap items-center gap-1.5 ${
+                            isSelected ? 'text-white/85' : 'text-emerald-900/65 dark:text-emerald-200/75'
+                          }`}
+                        >
+                          {sub.sourceFileName &&
+                          sub.sourceFileName !== SUBJECT_MARKER &&
+                          !sub.sourceFileName.startsWith(SUB_PARENT_PREFIX) ? (
+                            <span>Excel: {sub.sourceFileName}</span>
+                          ) : isSubjectItem ? (
+                            <span>{t(lang, 'විෂය කාඩ්පත', 'Custom Subject', 'விடயம்')}</span>
+                          ) : sub.isCustomSubSection ? (
+                            <span>{t(lang, 'නව උප කොටස (Custom)', 'Custom Sub-Section', 'தனிப்பயன் பிரிவு')}</span>
+                          ) : null}
+                          {assignedCountForCard > 0 && (
+                            <span className="font-bold">
+                              · 👤 {assignedCountForCard}
+                            </span>
+                          )}
                         </span>
                       )}
                     </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
+                      {isSubjectItem && canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => openNewCreator('subsection', sub.id)}
+                          title={t(lang, 'මෙම විෂය තුළ නව උප කොටසක් එක් කරන්න', 'Add Sub-Section inside this Subject', 'துணைப்பிரிவு சேர்க்க')}
+                          className={`p-1 rounded-lg transition-colors ${
+                            isSelected
+                              ? 'hover:bg-white/20 text-white'
+                              : 'hover:bg-teal-600/15 text-teal-800 dark:text-teal-200'
+                          }`}
+                        >
+                          <FolderPlus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <span
                         className={`font-mono-tabular text-[11px] font-bold px-1.5 py-0.5 rounded ${
                           isSelected
@@ -1627,7 +1943,7 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
                         <button
                           type="button"
                           onClick={() => setDeleteSubTarget(sub)}
-                          title={t(lang, 'මෙම උප කොටස ඉවත් කරන්න', 'Remove sub-section', 'நீக்கு')}
+                          title={t(lang, 'ඉවත් කරන්න', 'Remove item', 'நீக்கு')}
                           className={`p-1 rounded-lg transition-colors ${
                             isSelected
                               ? 'hover:bg-white/20 text-white/90'
@@ -1665,8 +1981,8 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
         )}
       </section>
 
-      {/* Assigned Officers Roster — Highlight Section Heads & Staff Officers separately */}
-      {(sectionOfficers.length > 0 || sectionId === 'B07') && (() => {
+      {/* Assigned Officers Roster — Highlight Section Heads & Staff Officers + Multi-Officer Assignment */}
+      {(sectionOfficers.length > 0 || sectionId === 'B07' || (canManageFullAccess && onUpdateStaff)) && (() => {
         const sectionHeads = sectionOfficers.filter((o) => o.role === 'section_head');
         const staffOfficers = sectionOfficers.filter((o) => o.role === 'branch_staff_officer');
         const regularOfficers = sectionOfficers.filter(
@@ -1727,14 +2043,14 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
 
         return (
           <div className="space-y-4 no-print">
-            {sectionOfficers.length > 0 && (
+            {(sectionOfficers.length > 0 || (canManageFullAccess && onUpdateStaff)) && (
               <section className="glass-surface rounded-2xl p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900/65 dark:text-emerald-300/80">
                     {t(
                       lang,
-                      'මෙම අංශයට / කොටසට පත් කළ නිලධාරීන්',
-                      'Assigned Section & Sub-Section Officers',
+                      'මෙම විෂයට / උප කොටසට පත් කළ නිලධාරීන්',
+                      'Assigned Subject & Sub-Section Officers',
                       'இப்பிரிவிற்கு நியமிக்கப்பட்ட உத்தியோகத்தர்கள்'
                     )}{' '}
                     ({sectionOfficers.length})
@@ -1752,8 +2068,129 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
                         {t(lang, `මාණ්ඩලික නිලධාරීන් (${staffOfficers.length})`, `Staff Officers (${staffOfficers.length})`, `பதவிநிலை உத்தியோகத்தர் (${staffOfficers.length})`)}
                       </span>
                     )}
+                    {canManageFullAccess && onUpdateStaff && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSubOfficerAssigner((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>
+                          {activeSubSectionId !== 'main'
+                            ? t(lang, 'මෙම කොටසට නිලධාරීන් පවරන්න (1+)', 'Assign Officers to This Item (1+)', 'உத்தியோகத்தர்களை நியமி')
+                            : t(lang, 'අංශයට නිලධාරීන් පවරන්න (1+)', 'Assign Officers (1+)', 'உத்தியோகத்தர்களை நியமி')}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {showSubOfficerAssigner && canManageFullAccess && onUpdateStaff && (
+                  <div className="p-3.5 rounded-xl bg-teal-50/90 dark:bg-teal-950/50 border border-teal-300 dark:border-teal-700 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-teal-950 dark:text-teal-100">
+                        {activeSubSectionId !== 'main'
+                          ? `"${activeSubTitle || activeSubSectionId}" — ${t(lang, 'නිලධාරීන් 1 හෝ කිහිපයක් තෝරන්න', 'Select 1 or Multiple Officers', 'உத்தியோகத்தர்களைத் தேர்ந்தெடுக்கவும்')}`
+                          : `${activeSectionTitle} — ${t(lang, 'නිලධාරීන් 1 හෝ කිහිපයක් තෝරන්න', 'Select 1 or Multiple Officers', 'உத்தியோகத்தர்களைத் தேர்ந்தெடுக்கவும்')}`}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono font-bold text-teal-800 dark:text-teal-200">
+                          {subAssignedUidsDraft.length} selected
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowSubOfficerAssigner(false)}
+                          className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={subOfficerSearch}
+                        onChange={(e) => setSubOfficerSearch(e.target.value)}
+                        placeholder={t(
+                          lang,
+                          'නම, NIC අංකය හෝ තනතුර කොටසක් ටයිප් කර නිලධාරීන් සොයන්න...',
+                          'Search officer by Name, NIC, or Designation...',
+                          'பெயர் அல்லது NIC தேடுங்கள்...'
+                        )}
+                        className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 text-xs"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                      {activeAssignableStaff
+                        .filter((st) => {
+                          const q = subOfficerSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            (st.displayName || '').toLowerCase().includes(q) ||
+                            (st.nic || '').toLowerCase().includes(q) ||
+                            (st.designation || '').toLowerCase().includes(q) ||
+                            (st.staffDivision || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .slice(0, 60)
+                        .map((st) => {
+                          const checked = subAssignedUidsDraft.includes(st.uid);
+                          return (
+                            <label
+                              key={st.uid}
+                              className={`flex items-start gap-2 p-2 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-teal-700 text-white border-teal-800'
+                                  : 'bg-white dark:bg-slate-900 border-teal-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-teal-400'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setSubAssignedUidsDraft((prev) =>
+                                    prev.includes(st.uid)
+                                      ? prev.filter((id) => id !== st.uid)
+                                      : [...prev, st.uid]
+                                  )
+                                }
+                                className="mt-0.5 rounded accent-teal-900"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="font-bold block truncate">{st.displayName}</span>
+                                <span className={`block text-[10px] truncate ${checked ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                                  {st.designation}
+                                  {st.nic ? ` · ${st.nic}` : ''}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSubOfficerAssigner(false)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold"
+                      >
+                        {APP_STRINGS.actions.cancel[lang]}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={handleSaveSubOfficerAssignments}
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-sm disabled:opacity-60"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{t(lang, 'නිලධාරීන් සුරකින්න', 'Save Officer Assignments', 'சேமி')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {(sectionHeads.length > 0 || staffOfficers.length > 0) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -2471,7 +2908,7 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
                 }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>{t(lang, '+ අමතර ක්ෂේත්‍රයක් එක් කරන්න', '+ Add Extra Field', '+ கூடுதல் புலம் சேர்க்க')}</span>
               </button>
             </div>
@@ -2876,71 +3313,6 @@ export const SubjectSectionWorkspace: React.FC<SubjectSectionWorkspaceProps> = (
             </div>
 
             <form onSubmit={handleSubmitRecord} className="space-y-4 text-xs">
-              {!editingRecord && (beneficiaries.length > 0 || records.length > 0) && (
-                <div className="p-3 rounded-2xl bg-sky-50/90 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-900 dark:text-sky-100">
-                      <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                      {t(
-                        lang,
-                        'පවතින දත්ත මගින් ස්වයංක්‍රීය පිරවුම (Auto-Fill · සංස්කරණය කළ හැක)',
-                        'Smart Auto-Fill from Registry & Past Records (Editable)',
-                        'ஏற்கனவே உள்ள தரவுகளிலிருந்து தானியங்கி நிரப்பல்'
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAutoFillQuery('');
-                        setFormTitle('');
-                        setFormNic('');
-                        setFormRemarks('');
-                        setFormValue('0');
-                      }}
-                      className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:underline cursor-pointer"
-                    >
-                      {t(lang, 'පිරවුම හිස් කරන්න', 'Clear Fields', 'துடைக்கவும்')}
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={autoFillQuery}
-                    onChange={(e) => setAutoFillQuery(e.target.value)}
-                    placeholder={t(
-                      lang,
-                      'නම, NIC හෝ වසම ටයිප් කර පෙර දත්ත ස්වයංක්‍රීයව ලබාගන්න...',
-                      'Type Name, NIC, or GN Division to pull matching details...',
-                      'பெயர் அல்லது NIC தட்டச்சு செய்யவும்...'
-                    )}
-                    className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-xs"
-                  />
-                  {autoFillMatches.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {autoFillMatches.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => {
-                            setFormTitle(m.name);
-                            if (m.nic) setFormNic(m.nic);
-                            if (m.gn) setFormGn(m.gn);
-                            if (m.remarks) setFormRemarks(m.remarks);
-                            if (m.numericValue && m.numericValue > 0) {
-                              setFormValue(String(m.numericValue));
-                            }
-                          }}
-                          className="text-left px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-700 hover:border-sky-500 text-[11px] shadow-xs cursor-pointer"
-                        >
-                          <span className="font-bold text-slate-900 dark:text-white">{m.name}</span>
-                          {m.nic ? <span className="ml-1 text-sky-700 dark:text-sky-300">({m.nic})</span> : null}
-                          {m.subtitle ? <span className="block text-[10px] text-slate-500 dark:text-slate-400">{m.subtitle}</span> : null}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {activeColumns.map((col) => {
                   if (col.key === 'referenceNo') {

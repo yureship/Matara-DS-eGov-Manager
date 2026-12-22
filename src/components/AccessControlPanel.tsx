@@ -6,11 +6,13 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Crown,
   Download,
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Filter,
   KeyRound,
   Mail,
   Save,
@@ -272,6 +274,10 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   const [officerBranchFilter, setOfficerBranchFilter] = useState<string>('all');
   const [showSsMatrixByUid, setShowSsMatrixByUid] = useState<Record<string, boolean>>({});
 
+  // Audit Log division filter & search
+  const [logDivisionFilter, setLogDivisionFilter] = useState<string>('all');
+  const [logSearchQuery, setLogSearchQuery] = useState('');
+
   // Hidden Super Admin addition
   const [saUid, setSaUid] = useState('');
   const [saEmail, setSaEmail] = useState('');
@@ -321,6 +327,142 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
       return true;
     });
   }, [isSuperAdmin, auditLogs, superAdminUidSet]);
+
+  const staffLookupMap = React.useMemo(() => {
+    const byUid = new Map<string, StaffMember>();
+    const byEmail = new Map<string, StaffMember>();
+    staffMembers.forEach((m) => {
+      byUid.set(m.uid, m);
+      if (m.email) byEmail.set(m.email.toLowerCase(), m);
+    });
+    return { byUid, byEmail };
+  }, [staffMembers]);
+
+  const resolveLogDivision = React.useCallback(
+    (log: AuditLogEntry): string => {
+      const execFallback = 'විධායක / පද්ධති පරිපාලන (Executive & Admin)';
+      const otherFallback = 'වෙනත් / පොදු (General Office)';
+      const actor =
+        staffLookupMap.byUid.get(log.actorUid) ||
+        staffLookupMap.byEmail.get((log.actorEmail || '').toLowerCase());
+
+      const matchKnownDivision = (raw: string): string | null => {
+        const lower = raw.toLowerCase().trim();
+        if (!lower) return null;
+        const directDiv = DS_DIVISIONS.find((d) => d.toLowerCase() === lower);
+        if (directDiv) return directDiv;
+        for (const d of DS_DIVISIONS) {
+          const siPart = d.split('(')[0].trim().toLowerCase();
+          const enPart = (d.match(/\(([^)]+)\)/)?.[1] || '').toLowerCase();
+          if ((siPart && lower.includes(siPart)) || (enPart && lower.includes(enPart))) {
+            return d;
+          }
+        }
+        const branchHit = DS_BRANCHES_8.find(
+          (b) =>
+            lower.includes(b.id.toLowerCase()) ||
+            lower.includes(b.shortEn.toLowerCase()) ||
+            lower.includes(b.shortSi.toLowerCase())
+        );
+        if (branchHit) {
+          const divMatch = DS_DIVISIONS.find((d) =>
+            d.toLowerCase().includes(branchHit.shortEn.split(' ')[0].toLowerCase())
+          );
+          return divMatch || `${branchHit.shortSi} (${branchHit.shortEn})`;
+        }
+        if (lower.includes('social') || lower.includes('සමාජ')) {
+          return DS_DIVISIONS.find((d) => d.toLowerCase().includes('social')) || 'සමාජ සේවා අංශය (Social Services)';
+        }
+        return null;
+      };
+
+      // 1. Check bracket tag inside details if present (e.g., [ඉඩම් අංශය])
+      const bracketMatch = (log.details || '').match(/^\[([^\]]+)\]/);
+      if (bracketMatch?.[1]) {
+        const matched = matchKnownDivision(bracketMatch[1]);
+        if (matched) return matched;
+        if (!bracketMatch[1].toLowerCase().startsWith('branch ')) {
+          return bracketMatch[1];
+        }
+      }
+
+      // 2. Actor's assigned staffDivision / branch (non-executives)
+      const isActorExec =
+        isExecutiveRole(log.actorRole) ||
+        log.actorRole === 'system_admin' ||
+        log.actorRole === 'super_admin';
+
+      if (actor && !isActorExec) {
+        if (actor.staffDivision) {
+          return matchKnownDivision(actor.staffDivision) || actor.staffDivision;
+        }
+        if (Array.isArray(actor.assignedBranches) && actor.assignedBranches.length > 0) {
+          const b = DS_BRANCHES_8.find((br) => br.id === actor.assignedBranches?.[0]);
+          if (b) {
+            return matchKnownDivision(b.shortEn) || `${b.shortSi} (${b.shortEn})`;
+          }
+        }
+        if (Array.isArray(actor.assignedSections) && actor.assignedSections.length > 0) {
+          return DS_DIVISIONS.find((d) => d.toLowerCase().includes('social')) || 'සමාජ සේවා අංශය (Social Services)';
+        }
+      }
+
+      // 3. Try matching division keywords from details or targetId
+      const fromContent = matchKnownDivision(`${log.details || ''} ${log.targetId || ''}`);
+      if (fromContent) return fromContent;
+
+      if (actor?.staffDivision && !isActorExec) return actor.staffDivision;
+      if (isActorExec) return execFallback;
+      return otherFallback;
+    },
+    [staffLookupMap]
+  );
+
+  const enrichedAuditLogs = React.useMemo(() => {
+    return visibleAuditLogs.map((log) => ({
+      ...log,
+      resolvedDivision: resolveLogDivision(log),
+    }));
+  }, [visibleAuditLogs, resolveLogDivision]);
+
+  const auditDivisionSummary = React.useMemo(() => {
+    const counts = new Map<string, { count: number; actors: Set<string>; latestSec: number }>();
+    enrichedAuditLogs.forEach((log) => {
+      const div = log.resolvedDivision;
+      const cur = counts.get(div) || { count: 0, actors: new Set<string>(), latestSec: 0 };
+      cur.count += 1;
+      if (log.actorName) cur.actors.add(log.actorName);
+      const sec = (log.createdAt as { seconds?: number })?.seconds ?? 0;
+      if (sec > cur.latestSec) cur.latestSec = sec;
+      counts.set(div, cur);
+    });
+    return Array.from(counts.entries())
+      .map(([division, meta]) => ({
+        division,
+        count: meta.count,
+        actorCount: meta.actors.size,
+        latestSec: meta.latestSec,
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [enrichedAuditLogs]);
+
+  const filteredAuditLogs = React.useMemo(() => {
+    const q = logSearchQuery.trim().toLowerCase();
+    return enrichedAuditLogs.filter((log) => {
+      if (logDivisionFilter !== 'all' && log.resolvedDivision !== logDivisionFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (log.actorName || '').toLowerCase().includes(q) ||
+        (log.actorRole || '').toLowerCase().includes(q) ||
+        (log.action || '').toLowerCase().includes(q) ||
+        (log.details || '').toLowerCase().includes(q) ||
+        (log.targetId || '').toLowerCase().includes(q) ||
+        log.resolvedDivision.toLowerCase().includes(q)
+      );
+    });
+  }, [enrichedAuditLogs, logDivisionFilter, logSearchQuery]);
 
   const sortedStaff = [...visibleStaffMembers].sort((a, b) => {
     const order: Record<StaffStatus, number> = { pending: 0, active: 1, suspended: 2 };
@@ -2530,31 +2672,215 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
       )}
 
       {subTab === 'logs' && (
-        <div className="glass-surface rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-emerald-900/10 dark:border-emerald-400/15 text-emerald-900/65 dark:text-emerald-200/70">
-                  <th className="py-3 px-4 font-semibold">{t(lang, 'නිලධාරියා', 'Officer', 'உத்தியோகத்தர்')}</th>
-                  <th className="py-3 px-4 font-semibold">{t(lang, 'ක්‍රියාව', 'Action', 'செயல்')}</th>
-                  <th className="py-3 px-4 font-semibold">{t(lang, 'විස්තරය', 'Details', 'விவரம்')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-emerald-900/8 dark:divide-emerald-400/10">
-                {visibleAuditLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-emerald-50/40 dark:hover:bg-emerald-900/25">
-                    <td className="py-2.5 px-4">
-                      <div className="font-semibold text-emerald-950 dark:text-emerald-50">{log.actorName}</div>
-                      <div className="text-[11px] text-emerald-900/60 dark:text-emerald-200/65">{log.actorRole}</div>
-                    </td>
-                    <td className="py-2.5 px-4 font-mono-tabular font-semibold text-emerald-800 dark:text-emerald-300">
-                      {log.action}
-                    </td>
-                    <td className="py-2.5 px-4 text-emerald-900/80 dark:text-emerald-200/85">{log.details}</td>
+        <div className="space-y-4">
+          {/* Division Summary Cards */}
+          <div className="glass-surface rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-emerald-950 dark:text-emerald-50 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
+                  <span>
+                    {t(
+                      lang,
+                      'අංශ මට්ටමින් පරිශීලක ක්‍රියාකාරකම් සාරාංශය (Division-Level Activity Log)',
+                      'Division-Level User Activity Summary',
+                      'பிரிவு வாரியான பயனர் செயல்பாடுகள்'
+                    )}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-emerald-900/70 dark:text-emerald-200/70">
+                  {t(
+                    lang,
+                    'අදාළ අංශය මත ක්ලික් කිරීමෙන් එම අංශයේ නිලධාරීන් සිදුකළ ක්‍රියාකාරකම් පමණක් පෙරා බැලිය හැක.',
+                    'Click any division card or use the filter below to inspect activities performed by officers of that division.',
+                    'அந்தப் பிரிவின் செயல்பாடுகளை வடிகட்ட பிரிவு அட்டையைக் கிளிக் செய்யவும்.'
+                  )}
+                </p>
+              </div>
+              {logDivisionFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setLogDivisionFilter('all')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200"
+                >
+                  <X className="w-3 h-3" />
+                  <span>{t(lang, 'සියලු අංශ පෙන්වන්න', 'Show All Divisions', 'அனைத்தையும் காட்டு')}</span>
+                </button>
+              )}
+            </div>
+
+            {auditDivisionSummary.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {auditDivisionSummary.map((item) => {
+                  const selected = logDivisionFilter === item.division;
+                  return (
+                    <button
+                      key={item.division}
+                      type="button"
+                      onClick={() =>
+                        setLogDivisionFilter(selected ? 'all' : item.division)
+                      }
+                      className={`text-left rounded-xl border p-3 transition-all cursor-pointer ${
+                        selected
+                          ? 'bg-emerald-900 dark:bg-emerald-700 border-emerald-900 text-white shadow-sm'
+                          : 'bg-white/80 dark:bg-emerald-950/60 border-emerald-900/12 dark:border-emerald-400/15 hover:border-emerald-600/40'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span
+                          className={`text-[11px] font-bold leading-snug line-clamp-2 ${
+                            selected ? 'text-white' : 'text-emerald-950 dark:text-emerald-50'
+                          }`}
+                        >
+                          {item.division}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-xs font-mono-tabular font-extrabold shrink-0 ${
+                            selected
+                              ? 'bg-white/20 text-white'
+                              : 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-900 dark:text-emerald-100'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-[10px] mt-1.5 ${
+                          selected
+                            ? 'text-emerald-100'
+                            : 'text-emerald-900/60 dark:text-emerald-200/65'
+                        }`}
+                      >
+                        {t(
+                          lang,
+                          `නිලධාරීන් ${item.actorCount} දෙනෙකුගේ ක්‍රියාකාරකම්`,
+                          `${item.actorCount} active officer(s)`,
+                          `${item.actorCount} அதிகாரிகள்`
+                        )}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-emerald-900/60 dark:text-emerald-200/65">
+                {t(lang, 'ක්‍රියාකාරකම් වාර්තා තවමත් නොමැත.', 'No audit activity logs recorded yet.', 'பதிவுகள் எதுவுமில்லை.')}
+              </p>
+            )}
+
+            {/* Filter & Search Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-emerald-900/10 dark:border-emerald-400/15">
+              <div className="flex items-center gap-1.5 min-w-[220px] flex-1 sm:flex-none">
+                <Filter className="w-3.5 h-3.5 text-emerald-800/70 dark:text-emerald-300/70 shrink-0" />
+                <select
+                  aria-label="Filter Audit Logs by Division"
+                  value={logDivisionFilter}
+                  onChange={(e) => setLogDivisionFilter(e.target.value)}
+                  className="w-full sm:w-64 px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 text-xs font-semibold text-emerald-950 dark:text-emerald-50"
+                >
+                  <option value="all">
+                    {t(lang, `සියලුම අංශ (${enrichedAuditLogs.length})`, `All Divisions (${enrichedAuditLogs.length})`, 'அனைத்து பிரிவுகள்')}
+                  </option>
+                  {auditDivisionSummary.map((item) => (
+                    <option key={item.division} value={item.division}>
+                      {item.division} ({item.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-emerald-800/60 dark:text-emerald-300/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={logSearchQuery}
+                  onChange={(e) => setLogSearchQuery(e.target.value)}
+                  placeholder={t(
+                    lang,
+                    'නිලධාරියා, ක්‍රියාව, විස්තර හෝ අංශය අනුව සොයන්න...',
+                    'Search by officer, action, details, or division...',
+                    'தேடு...'
+                  )}
+                  className="w-full pl-8 pr-8 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 text-xs text-emerald-950 dark:text-emerald-50"
+                />
+                {logSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setLogSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <span className="text-[11px] font-bold text-emerald-900/75 dark:text-emerald-200/75 ml-auto font-mono-tabular">
+                {filteredAuditLogs.length} / {enrichedAuditLogs.length}
+              </span>
+            </div>
+          </div>
+
+          {/* Audit Table */}
+          <div className="glass-surface rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-emerald-900/10 dark:border-emerald-400/15 text-emerald-900/70 dark:text-emerald-200/75 bg-emerald-950/5 dark:bg-emerald-900/30">
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{t(lang, 'දිනය / වේලාව', 'Date / Time', 'திகதி / நேரம்')}</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{t(lang, 'අංශය (Division)', 'Division', 'பிரிவு')}</th>
+                    <th className="py-3 px-4 font-semibold">{t(lang, 'නිලධාරියා', 'Officer', 'உத்தியோகத்தர்')}</th>
+                    <th className="py-3 px-4 font-semibold">{t(lang, 'ක්‍රියාව', 'Action', 'செயல்')}</th>
+                    <th className="py-3 px-4 font-semibold">{t(lang, 'විස්තරය', 'Details', 'விவரம்')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-emerald-900/8 dark:divide-emerald-400/10">
+                  {filteredAuditLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-emerald-900/60 dark:text-emerald-200/60">
+                        {t(lang, 'තෝරාගත් අංශය සඳහා ක්‍රියාකාරකම් හමු නොවීය.', 'No activity logs match the selected filter.', 'பதிவுகள் இல்லை.')}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAuditLogs.map((log) => {
+                      const tsSeconds = (log.createdAt as { seconds?: number })?.seconds;
+                      const formattedTime = tsSeconds
+                        ? new Date(tsSeconds * 1000).toLocaleString('en-CA', {
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: false,
+                          })
+                        : '—';
+                      return (
+                        <tr key={log.id} className="hover:bg-emerald-50/40 dark:hover:bg-emerald-900/25">
+                          <td className="py-2.5 px-4 whitespace-nowrap font-mono-tabular text-[11px] text-emerald-900/75 dark:text-emerald-200/75">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3 h-3 opacity-60" />
+                              {formattedTime}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 whitespace-nowrap">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-emerald-100/80 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-100 text-[10px] font-bold">
+                              {log.resolvedDivision}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold text-emerald-950 dark:text-emerald-50">{log.actorName}</div>
+                            <div className="text-[11px] text-emerald-900/60 dark:text-emerald-200/65">{log.actorRole}</div>
+                          </td>
+                          <td className="py-2.5 px-4 font-mono-tabular font-semibold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                            {log.action}
+                          </td>
+                          <td className="py-2.5 px-4 text-emerald-900/80 dark:text-emerald-200/85 max-w-md">{log.details}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

@@ -19,6 +19,8 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  UserPlus,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -42,7 +44,7 @@ import {
   ParsedDocumentResult,
   parseUploadedExcelOrWordFile,
 } from '../utils/exportAndExcelUtils';
-import { DS_BRANCH_AND_SOCIAL_OPTIONS, DS_DIVISIONS, isExecutiveRole } from '../utils/sriLankaUtils';
+import { DS_BRANCHES_8, DS_BRANCH_AND_SOCIAL_OPTIONS, DS_DIVISIONS, isExecutiveRole, SERVICE_SECTIONS_16 } from '../utils/sriLankaUtils';
 import {
   buildUpstreamContext,
   deriveQuarterFromTextOrMonth,
@@ -153,6 +155,136 @@ function sanitizeFieldKey(raw: string, idx: number): string {
     .replace(/[^a-z0-9_]+/g, '_')
     .replace(/^_+|_+$/g, '');
   return (ascii || `field_${idx + 1}`).slice(0, 64);
+}
+
+interface HrForm3TeamMember {
+  id: string;
+  uid?: string;
+  name: string;
+  designation: string;
+  isCustom?: boolean;
+}
+
+const HR_FORM3_TEAM_STORAGE_KEY = 'matara_hr_form3_team_v1';
+
+const STANDARD_CADRE_CATEGORIES = [
+  '1. පාලන / කළමනාකරණ (ADS / AO)',
+  '2. සංවර්ධන නිලධාරීන් (DO)',
+  '3. කළමනාකරණ සේවා නිලධාරීන් (MA)',
+  '4. ග්‍රාම නිලධාරීන් (GN)',
+  '5. තාක්ෂණික / ICT සහකාර',
+  '6. කාර්යාල කාර්ය සහායක (OES / KKS)',
+];
+
+function resolveBranchKeyFromDivision(divisionName: string): string {
+  const low = (divisionName || '').toLowerCase();
+  if (!low || low.includes('all branches') || low.includes('සියලුම අංශ')) return 'ALL';
+  if (low.includes('social') || low.includes('සමාජ')) return 'SOCIAL';
+  for (const opt of DS_BRANCH_AND_SOCIAL_OPTIONS) {
+    const siStem = opt.labelSi.replace(/^\d+\.\s*/, '').split(' ')[0].toLowerCase();
+    const enStem = opt.labelEn.replace(/^\d+\.\s*/, '').toLowerCase();
+    if ((siStem && low.includes(siStem)) || (enStem && low.includes(enStem))) {
+      return opt.key;
+    }
+  }
+  return '';
+}
+
+function staffMatchesDivisionForHr(staff: StaffMember, divisionName: string): boolean {
+  const branchKey = resolveBranchKeyFromDivision(divisionName);
+  if (branchKey === 'ALL') return true;
+  if (Array.isArray(staff.hrPlanBranches) && branchKey && staff.hrPlanBranches.includes(branchKey)) {
+    return true;
+  }
+  if (branchKey === 'SOCIAL') {
+    return (
+      (staff.staffDivision || '').toLowerCase().includes('social') ||
+      (staff.staffDivision || '').includes('සමාජ') ||
+      (Array.isArray(staff.assignedSections) && staff.assignedSections.length > 0)
+    );
+  }
+  if (branchKey && Array.isArray(staff.assignedBranches) && (staff.assignedBranches as string[]).includes(branchKey)) {
+    return true;
+  }
+  const lowDiv = (divisionName || '').toLowerCase();
+  const sDiv = (staff.staffDivision || '').toLowerCase();
+  if (!sDiv) return false;
+  const siStem = lowDiv.split('(')[0].trim().split(' ')[0];
+  const enStem = (lowDiv.match(/\(([^)]+)\)/)?.[1] || '').toLowerCase();
+  return Boolean((siStem && sDiv.includes(siStem)) || (enStem && sDiv.includes(enStem)));
+}
+
+function getDefaultServiceAreasForDivision(divisionName: string): string[] {
+  const key = resolveBranchKeyFromDivision(divisionName);
+  switch (key) {
+    case 'B06':
+      return [
+        'ජයභූමි / ස්වර්ණභූමි ඔප්පු සහ ඉඩම් බලපත්‍ර නිකුත් කිරීම',
+        'රජයේ ඉඩම් වාර්ෂික බදු (Annual Lease / Rent) අයකිරීම',
+        'ඉඩම් ආරවුල් සහ මායිම් ගැටලු විසඳීම',
+        'ඉඩම් අත්පත් කර ගැනීම හා සංවර්ධන ව්‍යාපෘති ඉඩම් නිදහස් කිරීම',
+        'ඉඩම් ලේඛන (Ledgers) ඩිජිටල්කරණය හා GIS පරීක්ෂා',
+      ];
+    case 'B01':
+      return [
+        'පෞද්ගලික ලිපිගොනු (Personal Files) නඩත්තු කිරීම හා යාවත්කාලීන කිරීම',
+        'නිවාඩු කළමනාකරණය, වෛද්‍ය/විදේශ නිවාඩු හා පොදු 177 ගෙවීම්',
+        'වැටුප් වර්ධක, විශ්‍රාම ලිපිගොනු සහ අග්‍රහාර හිමිකම් සැකසීම',
+        'නිලධාරී ස්ථාන මාරු, කාර්යක්ෂමතා කඩඉම් (EB) හා විනය කටයුතු',
+      ];
+    case 'B02':
+      return [
+        'ප්‍රාදේශීය සංවර්ධන සම්බන්ධීකරණ කමිටු හා ප්‍රගති සමාලෝචන',
+        'නිල ලිපි හුවමාරුව, තැපැල් කළමනාකරණය හා ලේඛනාගාර පවත්වාගැනීම',
+        'කාර්යාල නඩත්තු, උපකරණ ප්‍රසම්පාදන හා පොදු මහජන පැමිණිලි',
+        'වාර්ෂික පාලන වාර්තාව සහ මානව සම්පත් සැලැස්ම සම්බන්ධීකරණය',
+      ];
+    case 'B03':
+      return [
+        'ගෙවීම් වවුචර් පරීක්ෂාව, පොදු 177 දීමනා හා වැටුප් සැකසීම',
+        'මාසික ගිණුම් ප්‍රකාශන, බැංකු සැසඳුම් සහ විගණන විමසුම් පිළිතුරු',
+        'ප්‍රසම්පාදන ක්‍රියාවලිය, ඉන්වෙන්ටරි පාලනය සහ වත්කම් ලේඛන',
+        'ආදායම් රැස්කිරීම, මුද්දර/බලපත්‍ර ගාස්තු හා මූල්‍ය ප්‍රගති වාර්තා',
+      ];
+    case 'B04':
+      return [
+        'උප්පැන්න, විවාහ හා මරණ ලියාපදිංචි කිරීම සහ සහතික නිකුත් කිරීම',
+        'ප්‍රමාද වූ උප්පැන්න හා නම් සංශෝධන ලිපිගොනු විභාග කිරීම',
+        'පැරණි ලේඛනාගාර පොත් සංරක්ෂණය හා පිටපත් නිකුත් කිරීම',
+      ];
+    case 'B05':
+      return [
+        'සමෘද්ධි / අස්වැසුම සහනාධාර වැඩසටහන් හා ප්‍රතිලාභී යාවත්කාලීන කිරීම',
+        'සවිබල ගැන්වීමේ ව්‍යාපෘති, ස්වයං රැකියා හා ජීවනෝපාය සංවර්ධනය',
+        'සමෘද්ධි ප්‍රජාමූල සංවිධාන, ක්ෂුද්‍ර මූල්‍ය සහ සමාජ ආරක්ෂණ වැඩසටහන්',
+      ];
+    case 'B07':
+      return [
+        'ග්‍රාමීය යටිතල පහසුකම් හා ප්‍රාග්ධන සංවර්ධන ව්‍යාපෘති අධීක්ෂණය',
+        'කොට්ඨාස සම්පත් පැතිකඩ (Sampath Pathikada) සහ දත්ත සංගණන',
+        'ක්ෂේත්‍ර සංවර්ධන නිලධාරීන්ගේ මාසික ප්‍රගති සමාලෝචනය',
+      ];
+    case 'B08':
+      return [
+        'වසම් 66 හි පදිංචි, ආදායම් හා චරිත සහතික නිකුත් කිරීම',
+        'ආපදා කළමනාකරණ මූලික වාර්තා, ඡන්ද හිමි නාමලේඛන හා සමථ කටයුතු',
+        'පුරවැසි දත්ත, නිවාස හා ඉඩම් මූලික ක්ෂේත්‍ර පරීක්ෂණ',
+      ];
+    case 'SOCIAL':
+      return [
+        'වැඩිහිටි, ආබාධිත සහ පිළිකා/වකුගඩු රෝගී මාසික ආධාර (PAMA) කළමනාකරණය',
+        'වෛද්‍ය ආධාර උපකරණ, ශ්‍රවණාධාර හා රෝද පුටු ලබාදීමේ වැඩසටහන්',
+        'ස්වේච්ඡා සමාජ සේවා සංවිධාන ලියාපදිංචිය, නියාමනය හා පුනරුත්ථාපන සේවා',
+        'ළමා හා කාන්තා ආරක්ෂණ, සමාජ සවිබල ගැන්වීම් හා මහජන දින සේවා',
+      ];
+    default:
+      return [
+        'මහජන සේවා සැපයුම සහ ප්‍රමාද අවම කිරීම (Public Service Delivery)',
+        'ලිපිගොනු නඩත්තුව හා ඩිජිටල්කරණ ක්‍රියාවලිය (File & Digital Records)',
+        'ක්ෂේත්‍ර පරීක්ෂණ හා ප්‍රගති නියාමනය (Field Inspection & Monitoring)',
+        'අංශ අතර සම්බන්ධීකරණය සහ කාර්ය මණ්ඩල පුහුණු අවශ්‍යතා',
+      ];
+  }
 }
 
 export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> = ({
@@ -370,6 +502,24 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiSummarySi, setAiSummarySi] = useState<string>('');
   const [aiDrafts, setAiDrafts] = useState<Array<GovernancePlanInput & { _selected: boolean }>>([]);
+  const [aiSelectedHrOptions, setAiSelectedHrOptions] = useState<string[]>([]);
+
+  // HR Form 3 Division Team Members (custom entries / designation overrides + Firestore hrPlanBranches)
+  const [form3CustomTeamByDiv, setForm3CustomTeamByDiv] = useState<Record<string, HrForm3TeamMember[]>>(() => {
+    try {
+      const raw = localStorage.getItem(HR_FORM3_TEAM_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, HrForm3TeamMember[]>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showAddTeamForm, setShowAddTeamForm] = useState(false);
+  const [teamPickerMode, setTeamPickerMode] = useState<'staff' | 'manual'>('staff');
+  const [teamStaffSearch, setTeamStaffSearch] = useState('');
+  const [teamPickedUid, setTeamPickedUid] = useState('');
+  const [teamManualName, setTeamManualName] = useState('');
+  const [teamDraftDesignation, setTeamDraftDesignation] = useState('');
+  const [teamBusy, setTeamBusy] = useState(false);
 
   // Custom Column Builder Modal / Panel
   const [showColsModal, setShowColsModal] = useState(false);
@@ -410,6 +560,330 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     () => buildUpstreamContext(moduleId, records, aiDivision, aiYear, staffMembers || []),
     [moduleId, records, aiDivision, aiYear, staffMembers]
   );
+
+  // Active Division for Form 3 Top Team Panel
+  const form3ActiveDivision = useMemo(() => {
+    if (selectedDivision !== 'ALL') return selectedDivision;
+    if (myHrNominatedBranches.length > 0) return myHrNominatedBranches[0].divisionName;
+    return identity.staffProfile?.staffDivision || DS_DIVISIONS[0];
+  }, [selectedDivision, myHrNominatedBranches, identity.staffProfile?.staffDivision]);
+
+  const getTeamOfficersForDivision = React.useCallback(
+    (divisionName: string): HrForm3TeamMember[] => {
+      const branchKey = resolveBranchKeyFromDivision(divisionName);
+      const list: HrForm3TeamMember[] = [];
+      const customEntries = form3CustomTeamByDiv[divisionName] || [];
+      const overrideByUid = new Map<string, HrForm3TeamMember>();
+      customEntries.forEach((c) => {
+        if (c.uid) overrideByUid.set(c.uid, c);
+      });
+
+      (staffMembers || [])
+        .filter((s) => s.status === 'active')
+        .forEach((s) => {
+          const matched = staffMatchesDivisionForHr(s, divisionName);
+          const ov = overrideByUid.get(s.uid);
+          if (matched || (ov && !ov.id.startsWith('removed_'))) {
+            list.push({
+              id: `staff_${s.uid}`,
+              uid: s.uid,
+              name: s.displayName,
+              designation: ov?.designation || s.designation || s.role,
+              isCustom: Boolean(
+                branchKey &&
+                  branchKey !== 'ALL' &&
+                  Array.isArray(s.hrPlanBranches) &&
+                  s.hrPlanBranches.includes(branchKey)
+              ),
+            });
+          }
+        });
+
+      customEntries.forEach((c) => {
+        if (!c.uid && c.name.trim()) {
+          list.push(c);
+        }
+      });
+
+      return list;
+    },
+    [staffMembers, form3CustomTeamByDiv]
+  );
+
+  const form3TeamOfficers = useMemo(
+    () => getTeamOfficersForDivision(form3ActiveDivision),
+    [getTeamOfficersForDivision, form3ActiveDivision]
+  );
+
+  const aiDivisionTeamOfficers = useMemo(
+    () => getTeamOfficersForDivision(aiDivision),
+    [getTeamOfficersForDivision, aiDivision]
+  );
+
+  const persistForm3CustomTeam = (nextMap: Record<string, HrForm3TeamMember[]>) => {
+    setForm3CustomTeamByDiv(nextMap);
+    try {
+      localStorage.setItem(HR_FORM3_TEAM_STORAGE_KEY, JSON.stringify(nextMap));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleAddTeamOfficer = async (e: React.FormEvent, targetDivision: string) => {
+    e.preventDefault();
+    setTeamBusy(true);
+    setToast(null);
+    try {
+      const branchKey = resolveBranchKeyFromDivision(targetDivision);
+      if (teamPickerMode === 'staff') {
+        const chosen = (staffMembers || []).find((s) => s.uid === teamPickedUid);
+        if (!chosen) {
+          setToast({
+            type: 'err',
+            text: t(lang, 'කරුණාකර නිලධාරියෙකු තෝරන්න.', 'Please select a staff member.', 'அதிகாரியைத் தேர்ந்தெடுக்கவும்.'),
+          });
+          setTeamBusy(false);
+          return;
+        }
+        const finalDesig = teamDraftDesignation.trim() || chosen.designation || 'Officer';
+        // Save Firestore hrPlanBranches when permitted (never send designation from section_head due to firestore.rules)
+        if (onUpdateStaff && branchKey && branchKey !== 'ALL') {
+          const curBranches = Array.isArray(chosen.hrPlanBranches) ? chosen.hrPlanBranches : [];
+          const nextBranches = curBranches.includes(branchKey) ? curBranches : [...curBranches, branchKey];
+          const canEditDesigInDb = Boolean(identity.isSystemAdmin || identity.isSuperAdmin);
+          try {
+            const payload: StaffUpdatePayload = { hrPlanBranches: nextBranches };
+            if (canEditDesigInDb && finalDesig !== chosen.designation) {
+              payload.designation = finalDesig;
+            }
+            await onUpdateStaff(chosen.uid, payload);
+          } catch {
+            // Fall back smoothly to local team storage if Firestore rule restricts cross-branch updates
+          }
+        }
+        const existingList = form3CustomTeamByDiv[targetDivision] || [];
+        const filtered = existingList.filter((item) => item.uid !== chosen.uid);
+        persistForm3CustomTeam({
+          ...form3CustomTeamByDiv,
+          [targetDivision]: [
+            ...filtered,
+            {
+              id: `uid_${chosen.uid}`,
+              uid: chosen.uid,
+              name: chosen.displayName,
+              designation: finalDesig,
+              isCustom: true,
+            },
+          ],
+        });
+        setTeamPickedUid('');
+        setTeamStaffSearch('');
+        setTeamDraftDesignation('');
+      } else {
+        const cleanName = teamManualName.trim();
+        const cleanDesig = teamDraftDesignation.trim();
+        if (!cleanName || !cleanDesig) {
+          setToast({
+            type: 'err',
+            text: t(lang, 'නිලධාරියාගේ නම සහ තනතුර ඇතුළත් කරන්න.', 'Enter both officer name and designation.', 'பெயர் மற்றும் பதவியை உள்ளிடவும்.'),
+          });
+          setTeamBusy(false);
+          return;
+        }
+        const existingList = form3CustomTeamByDiv[targetDivision] || [];
+        persistForm3CustomTeam({
+          ...form3CustomTeamByDiv,
+          [targetDivision]: [
+            ...existingList,
+            {
+              id: `manual_${Date.now()}`,
+              name: cleanName,
+              designation: cleanDesig,
+              isCustom: true,
+            },
+          ],
+        });
+        setTeamManualName('');
+        setTeamDraftDesignation('');
+      }
+      setShowAddTeamForm(false);
+      setToast({
+        type: 'ok',
+        text: t(lang, 'කණ්ඩායමට නිලධාරියා තනතුර සමඟ එක් කරන ලදී.', 'Added officer with designation to the division HR team.', 'குழுவில் அதிகாரி சேர்க்கப்பட்டார்.'),
+      });
+    } finally {
+      setTeamBusy(false);
+    }
+  };
+
+  const handleRemoveCustomTeamOfficer = async (member: HrForm3TeamMember, targetDivision: string) => {
+    const branchKey = resolveBranchKeyFromDivision(targetDivision);
+    if (member.uid && onUpdateStaff && branchKey && branchKey !== 'ALL') {
+      const staff = (staffMembers || []).find((s) => s.uid === member.uid);
+      if (staff && Array.isArray(staff.hrPlanBranches) && staff.hrPlanBranches.includes(branchKey)) {
+        try {
+          await onUpdateStaff(staff.uid, {
+            hrPlanBranches: staff.hrPlanBranches.filter((k) => k !== branchKey),
+          });
+        } catch {
+          // Ignore if cross-branch rule prevents DB update
+        }
+      }
+    }
+    const cur = form3CustomTeamByDiv[targetDivision] || [];
+    persistForm3CustomTeam({
+      ...form3CustomTeamByDiv,
+      [targetDivision]: cur.filter((c) => c.id !== member.id && (!member.uid || c.uid !== member.uid)),
+    });
+  };
+
+  // Dynamic AI options for HR Forms 1, 2 & 3
+  const aiHrModuleOptions = useMemo<string[]>(() => {
+    if (!isHrPlan) return [];
+    const divKey = resolveBranchKeyFromDivision(aiDivision);
+
+    if (moduleId === 'hr_plan_cadre') {
+      // Form 1: Designation categories / duty lines derived from division staff & existing cadre rows
+      const desigCounts = new Map<string, number>();
+      (staffMembers || [])
+        .filter((s) => s.status === 'active' && staffMatchesDivisionForHr(s, aiDivision))
+        .forEach((s) => {
+          const d = (s.designation || 'Officer').trim();
+          if (d) desigCounts.set(d, (desigCounts.get(d) || 0) + 1);
+        });
+      const fromStaff = Array.from(desigCounts.entries()).map(
+        ([d, cnt]) => `${d} (${cnt})`
+      );
+      const fromSavedCadre = records
+        .filter(
+          (r) =>
+            r.moduleId === 'hr_plan_cadre' &&
+            (divKey === 'ALL' || r.divisionName === aiDivision)
+        )
+        .map((r) => (r.fields?.staffCategory || r.titleOrItem || '').trim())
+        .filter(Boolean);
+
+      const merged: string[] = [];
+      const seen = new Set<string>();
+      const pushOpt = (label: string) => {
+        const clean = label.trim();
+        const norm = clean.toLowerCase();
+        if (clean && !seen.has(norm)) {
+          seen.add(norm);
+          merged.push(clean);
+        }
+      };
+      fromStaff.forEach(pushOpt);
+      fromSavedCadre.forEach(pushOpt);
+      STANDARD_CADRE_CATEGORIES.forEach(pushOpt);
+      return merged.slice(0, 20);
+    }
+
+    if (moduleId === 'hr_plan_3d_gap') {
+      // Form 2: Service Areas / Key Service Bottlenecks derived from Form 1 workload + sectionSchemas + branch duties
+      const fromCadre = records
+        .filter(
+          (r) =>
+            r.moduleId === 'hr_plan_cadre' &&
+            (divKey === 'ALL' || r.divisionName === aiDivision)
+        )
+        .map((r) => {
+          const cat = (r.fields?.staffCategory || r.titleOrItem || '').trim();
+          const bottleneck = (r.fields?.workloadDelayReasons || '').trim();
+          return bottleneck ? `${cat}: ${bottleneck.slice(0, 90)}` : cat;
+        })
+        .filter(Boolean);
+
+      const fromSchemas: string[] = [];
+      if (divKey && divKey !== 'ALL') {
+        if (divKey === 'SOCIAL') {
+          SERVICE_SECTIONS_16.slice(0, 8).forEach((sec) => fromSchemas.push(sec.labelSi));
+        } else {
+          const branchDef = DS_BRANCHES_8.find((b) => b.id === divKey);
+          Object.values(sectionSchemas || {}).forEach((sch) => {
+            if (sch && sch.sectionId === divKey && sch.isCustomSubSection && sch.subSectionTitle) {
+              fromSchemas.push(sch.subSectionTitle);
+            }
+          });
+          if (fromSchemas.length === 0 && branchDef) {
+            branchDef.subSections.forEach((sub) => fromSchemas.push(sub.labelSi));
+          }
+        }
+      }
+
+      const defaults = getDefaultServiceAreasForDivision(aiDivision);
+      const merged: string[] = [];
+      const seen = new Set<string>();
+      const pushOpt = (label: string) => {
+        const clean = label.trim();
+        const norm = clean.toLowerCase();
+        if (clean && !seen.has(norm)) {
+          seen.add(norm);
+          merged.push(clean);
+        }
+      };
+      fromCadre.forEach(pushOpt);
+      fromSchemas.forEach(pushOpt);
+      defaults.forEach(pushOpt);
+      return merged.slice(0, 20);
+    }
+
+    if (moduleId === 'hr_plan_priority') {
+      // Form 3: Upstream Form 2 3D Gaps + Form 1 Cadre shortfalls for priority ranking
+      const fromGap = records
+        .filter(
+          (r) =>
+            r.moduleId === 'hr_plan_3d_gap' &&
+            (divKey === 'ALL' || r.divisionName === aiDivision)
+        )
+        .map((r) => (r.fields?.workArea || r.titleOrItem || '').trim())
+        .filter(Boolean);
+      const fromCadre = records
+        .filter(
+          (r) =>
+            r.moduleId === 'hr_plan_cadre' &&
+            (divKey === 'ALL' || r.divisionName === aiDivision)
+        )
+        .map((r) => (r.fields?.staffCategory || r.titleOrItem || '').trim())
+        .filter(Boolean);
+      const defaults = getDefaultServiceAreasForDivision(aiDivision);
+      const merged: string[] = [];
+      const seen = new Set<string>();
+      const pushOpt = (label: string) => {
+        const clean = label.trim();
+        const norm = clean.toLowerCase();
+        if (clean && !seen.has(norm)) {
+          seen.add(norm);
+          merged.push(clean);
+        }
+      };
+      fromGap.forEach(pushOpt);
+      fromCadre.forEach(pushOpt);
+      if (merged.length === 0) defaults.forEach(pushOpt);
+      return merged.slice(0, 20);
+    }
+
+    return [];
+  }, [isHrPlan, moduleId, aiDivision, staffMembers, records, sectionSchemas]);
+
+  const computeRecommendedHrRows = React.useCallback(
+    (selectedCount: number, totalOptions: number): number => {
+      const target = selectedCount > 0 ? selectedCount : totalOptions;
+      return Math.min(20, Math.max(2, target || 5));
+    },
+    []
+  );
+
+  const handleSelectAiDivision = (nextDiv: string) => {
+    setAiDivision(nextDiv);
+  };
+
+  // Auto-select all division options & auto-calculate rowCount when AI modal is open and division/module options change
+  React.useEffect(() => {
+    if (!showAiModal || !isHrPlan) return;
+    setAiSelectedHrOptions(aiHrModuleOptions);
+    setAiRowCount(computeRecommendedHrRows(aiHrModuleOptions.length, aiHrModuleOptions.length));
+  }, [showAiModal, isHrPlan, moduleId, aiDivision, aiHrModuleOptions, computeRecommendedHrRows]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -629,13 +1103,13 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   };
 
   const openAiGeneratorModal = () => {
-    setAiDivision(
+    const initialDiv =
       selectedDivision !== 'ALL'
         ? selectedDivision
         : isHrPlan && myHrNominatedBranches.length > 0
         ? myHrNominatedBranches[0].divisionName
-        : identity.staffProfile?.staffDivision || DS_DIVISIONS[0]
-    );
+        : identity.staffProfile?.staffDivision || DS_DIVISIONS[0];
+    setAiDivision(initialDiv);
     setAiYear(selectedYear === 'ALL' ? defaultYear : selectedYear);
     setAiPeriodScope(selectedPeriodScope === 'ALL' ? 'ANNUAL' : selectedPeriodScope);
     setAiPromptDetails('');
@@ -654,18 +1128,39 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     setAiError(null);
     try {
       const selectedParent = aiModalUpstream.matchedUpstreamRecords.find((r) => r.id === aiLinkedSourceId);
-      const upstreamText = aiUseUpstream
-        ? [
-            selectedParent
-              ? `[Primary Selected Upstream Plan]: ${selectedParent.titleOrItem} (${selectedParent.divisionName}) — ${Object.entries(selectedParent.fields || {})
-                  .map(([k, v]) => `${k}=${v}`)
-                  .join(' | ')}`
-              : '',
-            aiModalUpstream.summaryText,
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : '';
+      const hrExtraContextLines: string[] = [];
+      if (moduleId === 'hr_plan_cadre' && aiSelectedHrOptions.length > 0) {
+        hrExtraContextLines.push(
+          `Selected Designation Categories / Duty Lines (${aiSelectedHrOptions.length}) — generate one clear Form 1 row per selected category:\n${aiSelectedHrOptions.map((o, i) => `${i + 1}. ${o}`).join('\n')}`
+        );
+      } else if (moduleId === 'hr_plan_3d_gap' && aiSelectedHrOptions.length > 0) {
+        hrExtraContextLines.push(
+          `Selected Service Areas / Key Service Bottlenecks (${aiSelectedHrOptions.length}) — generate Form 2 3D HR Gap Analysis rows covering each:\n${aiSelectedHrOptions.map((o, i) => `${i + 1}. ${o}`).join('\n')}`
+        );
+      } else if (moduleId === 'hr_plan_priority') {
+        if (aiDivisionTeamOfficers.length > 0) {
+          hrExtraContextLines.push(
+            `Division HR Planning Team Officers (${aiDivisionTeamOfficers.length}) with Designations:\n${aiDivisionTeamOfficers.map((m, i) => `${i + 1}. ${m.name} — ${m.designation}`).join('\n')}`
+          );
+        }
+        if (aiSelectedHrOptions.length > 0) {
+          hrExtraContextLines.push(
+            `Selected Gaps / Areas to Prioritize (${aiSelectedHrOptions.length}) — rank and justify each (#1..#${aiSelectedHrOptions.length}):\n${aiSelectedHrOptions.map((o, i) => `${i + 1}. ${o}`).join('\n')}`
+          );
+        }
+      }
+
+      const upstreamText = [
+        aiUseUpstream && selectedParent
+          ? `[Primary Selected Upstream Plan]: ${selectedParent.titleOrItem} (${selectedParent.divisionName}) — ${Object.entries(selectedParent.fields || {})
+              .map(([k, v]) => `${k}=${v}`)
+              .join(' | ')}`
+          : '',
+        aiUseUpstream ? aiModalUpstream.summaryText : '',
+        ...hrExtraContextLines,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
       const resp = await requestAiGeneratedPlan({
         moduleId,
@@ -676,7 +1171,7 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
         officerName: identity.staffProfile?.displayName || 'Officer',
         officerDesignation: identity.staffProfile?.designation || identity.effectiveRole,
         promptDetails: aiPromptDetails.trim(),
-        rowCount: Math.min(10, Math.max(1, aiRowCount)),
+        rowCount: Math.min(20, Math.max(1, aiRowCount)),
         columns: activeColumns,
         upstreamSummary: upstreamText,
         linkedSourceId: selectedParent?.id || '',
@@ -1359,6 +1854,204 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
             </div>
           )}
         </div>
+
+        {/* Form 3 Division Team Officers & Add Officer Panel */}
+        {moduleId === 'hr_plan_priority' && (
+          <div className="glass-surface rounded-2xl p-4 border border-rose-300/70 dark:border-rose-700/60 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="text-xs sm:text-sm font-extrabold text-rose-950 dark:text-rose-100 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-rose-700 dark:text-rose-300" />
+                  <span>
+                    {t(
+                      lang,
+                      `කණ්ඩායම් නිලධාරීන් හා තනතුරු — ${form3ActiveDivision}`,
+                      `Division HR Team Officers — ${form3ActiveDivision}`,
+                      `பிரிவு மனிதவள குழு அதிகாரிகள் — ${form3ActiveDivision}`
+                    )}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/60 text-rose-900 dark:text-rose-100 text-[11px] font-mono-tabular">
+                    {form3TeamOfficers.length}
+                  </span>
+                </h3>
+                <p className="text-[11px] text-emerald-900/70 dark:text-emerald-200/75">
+                  {t(
+                    lang,
+                    'අදාළ අංශයේ මානව සම්පත් ප්‍රමුඛතා සැලසුම් කණ්ඩායමේ නිලධාරීන් සහ තනතුරු ඉහළින් දැක්වේ. අවශ්‍ය නම් නව නිලධාරීන් තනතුර සමඟ එක් කළ හැක.',
+                    'Team members and designations for the active division appear here and feed into Form 3 priorities & AI drafts.',
+                    'பிரிவு குழு அதிகாரிகள் மற்றும் பதவிகள் இங்கே காட்டப்படும்.'
+                  )}
+                </p>
+              </div>
+              {canModifyModule && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddTeamForm((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>
+                    {showAddTeamForm
+                      ? t(lang, 'වසන්න', 'Close', 'மூடு')
+                      : t(lang, '+ කණ්ඩායමට නිලධාරියෙකු එක් කරන්න', '+ Add Team Officer', '+ அதிகாரி சேர்')}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {form3TeamOfficers.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {form3TeamOfficers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-rose-200 dark:border-rose-800 text-xs shadow-xs"
+                  >
+                    <span className="font-bold text-slate-900 dark:text-slate-100">{member.name}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-900/60 text-rose-900 dark:text-rose-100 text-[10px] font-semibold">
+                      {member.designation}
+                    </span>
+                    {canModifyModule && member.isCustom && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCustomTeamOfficer(member, form3ActiveDivision)}
+                        className="text-slate-400 hover:text-rose-600 ml-0.5"
+                        title={t(lang, 'කණ්ඩායමෙන් ඉවත් කරන්න', 'Remove from team', 'நீக்கு')}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-rose-900/70 dark:text-rose-200/75 italic">
+                {t(
+                  lang,
+                  'මෙම අංශය සඳහා කණ්ඩායම් නිලධාරීන් තවමත් එක් කර නොමැත. ඉහත "+ කණ්ඩායමට නිලධාරියෙකු එක් කරන්න" බොත්තම භාවිතා කරන්න.',
+                  'No officers listed for this division yet. Click "+ Add Team Officer" to add officers with designations.',
+                  'இதுவரை அதிகாரிகள் சேர்க்கப்படவில்லை.'
+                )}
+              </p>
+            )}
+
+            {showAddTeamForm && canModifyModule && (
+              <form
+                onSubmit={(e) => handleAddTeamOfficer(e, form3ActiveDivision)}
+                className="rounded-xl bg-rose-50/70 dark:bg-rose-950/35 border border-rose-300/60 dark:border-rose-700/60 p-3.5 space-y-3"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTeamPickerMode('staff')}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold border ${
+                      teamPickerMode === 'staff'
+                        ? 'bg-rose-700 text-white border-rose-700'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                    }`}
+                  >
+                    {t(lang, 'පද්ධති නිලධාරියෙකු තෝරන්න (NIC / නම)', 'Select Registered Staff', 'பதிவு செய்யப்பட்ட அதிகாரி')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTeamPickerMode('manual')}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold border ${
+                      teamPickerMode === 'manual'
+                        ? 'bg-rose-700 text-white border-rose-700'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                    }`}
+                  >
+                    {t(lang, 'නම සහ තනතුර අතින් එක් කරන්න', 'Enter Name & Designation', 'பெயர் & பதவி உள்ளீடு')}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                  {teamPickerMode === 'staff' ? (
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">
+                        {t(lang, 'නිලධාරියා සොයා තෝරන්න (NIC / නම)', 'Search & Pick Staff (NIC / Name)', 'அதிகாரியைத் தேர்ந்தெடுக்கவும்')}
+                      </label>
+                      <input
+                        type="text"
+                        value={teamStaffSearch}
+                        onChange={(e) => setTeamStaffSearch(e.target.value)}
+                        placeholder={t(lang, 'NIC හෝ නම ටයිප් කරන්න...', 'Filter by NIC or name...', 'NIC / பெயர்...')}
+                        className="w-full px-2.5 py-1.5 mb-1.5 rounded-lg border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-950 text-xs"
+                      />
+                      <select
+                        value={teamPickedUid}
+                        onChange={(e) => {
+                          const uid = e.target.value;
+                          setTeamPickedUid(uid);
+                          const st = (staffMembers || []).find((m) => m.uid === uid);
+                          if (st) setTeamDraftDesignation(st.designation || '');
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-950 text-xs"
+                      >
+                        <option value="">
+                          {t(lang, '-- නිලධාරියෙකු තෝරන්න --', '-- Select Officer --', '-- தேர்ந்தெடு --')}
+                        </option>
+                        {(staffMembers || [])
+                          .filter((s) => s.status === 'active')
+                          .filter((s) => {
+                            const q = teamStaffSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              (s.displayName || '').toLowerCase().includes(q) ||
+                              (s.nic || '').toLowerCase().includes(q) ||
+                              (s.designation || '').toLowerCase().includes(q)
+                            );
+                          })
+                          .sort((a, b) => a.displayName.localeCompare(b.displayName))
+                          .map((s) => (
+                            <option key={s.uid} value={s.uid}>
+                              {s.displayName} {s.nic ? `(${s.nic})` : ''} — {s.designation || s.role}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-bold mb-1">
+                        {t(lang, 'නිලධාරියාගේ නම', 'Officer Name', 'பெயர்')} *
+                      </label>
+                      <input
+                        type="text"
+                        value={teamManualName}
+                        onChange={(e) => setTeamManualName(e.target.value)}
+                        placeholder={t(lang, 'උදා: කේ.පී. සමන් කුමාර', 'e.g., K.P. Saman Kumara', 'பெயர்')}
+                        className="w-full px-3 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-950 text-xs"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">
+                      {t(lang, 'තනතුර (Designation)', 'Designation', 'பதவி')} *
+                    </label>
+                    <input
+                      type="text"
+                      value={teamDraftDesignation}
+                      onChange={(e) => setTeamDraftDesignation(e.target.value)}
+                      placeholder={t(lang, 'උදා: සංවර්ධන නිලධාරී / කළමනාකරණ සේවා නිලධාරී', 'e.g., Development Officer / MA', 'பதவி')}
+                      className="w-full px-3 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <button
+                      type="submit"
+                      disabled={teamBusy}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'කණ්ඩායමට එක් කරන්න', 'Add to Team', 'குழுவில் சேர்')}</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
 
         {/* Data Table */}
         <div className="glass-surface rounded-2xl overflow-hidden">
@@ -2359,7 +3052,7 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                   </label>
                   <select
                     value={aiDivision}
-                    onChange={(e) => setAiDivision(e.target.value)}
+                    onChange={(e) => handleSelectAiDivision(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85"
                   >
                     {DS_DIVISIONS.map((d) => (
@@ -2401,48 +3094,201 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                 </div>
               </div>
 
-              {aiModalUpstream.matchedUpstreamRecords.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-violet-50/75 dark:bg-violet-950/35 border border-violet-300/60 dark:border-violet-700/60 p-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-violet-950 dark:text-violet-100 mb-1">
-                      {t(lang, 'පෙර අදියරේ සැලැස්මක් පදනම් කර ගන්න (විකල්පයි)', 'Focus on Specific Upstream Item (Optional)', 'முந்தைய திட்டம்')}
-                    </label>
-                    <select
-                      value={aiLinkedSourceId}
-                      onChange={(e) => setAiLinkedSourceId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-950 text-xs"
-                    >
-                      <option value="">
-                        {t(lang, '-- සියලු පෙර අදියර දත්ත භාවිතා කරන්න --', '-- Use All Matching Upstream Records --', '-- அனைத்தும் --')}
-                      </option>
-                      {aiModalUpstream.matchedUpstreamRecords.map((up) => (
-                        <option key={up.id} value={up.id}>
-                          [{GOVERNANCE_MODULE_TEMPLATES[up.moduleId]?.labelEn || up.moduleId}] {up.titleOrItem}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              {(isHrPlan || aiModalUpstream.matchedUpstreamRecords.length > 0) && (
+                <div className="rounded-xl bg-violet-50/75 dark:bg-violet-950/35 border border-violet-300/60 dark:border-violet-700/60 p-3.5 space-y-3">
+                  {/* Form-specific HR Selection Panel */}
+                  {isHrPlan && (
+                    <div className="space-y-2.5">
+                      {moduleId === 'hr_plan_priority' && (
+                        <div className="rounded-xl bg-white/90 dark:bg-slate-900/75 border border-rose-200 dark:border-rose-800 p-2.5 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-extrabold text-rose-950 dark:text-rose-100 flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-rose-700 dark:text-rose-300" />
+                              <span>
+                                {t(
+                                  lang,
+                                  `${aiDivision} — කණ්ඩායම් නිලධාරීන් (${aiDivisionTeamOfficers.length})`,
+                                  `${aiDivision} — Team Officers (${aiDivisionTeamOfficers.length})`,
+                                  'குழு அதிகாரிகள்'
+                                )}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAiModal(false);
+                                setSelectedDivision(aiDivision);
+                                setShowAddTeamForm(true);
+                              }}
+                              className="text-[10px] font-bold text-rose-700 dark:text-rose-300 underline cursor-pointer"
+                            >
+                              {t(lang, '+ නිලධාරීන් / තනතුරු එක් කරන්න', '+ Manage Team Officers', '+ அதிகாரிகள் சேர்')}
+                            </button>
+                          </div>
+                          {aiDivisionTeamOfficers.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {aiDivisionTeamOfficers.map((m) => (
+                                <span
+                                  key={m.id}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-[10px] font-semibold text-rose-950 dark:text-rose-100"
+                                >
+                                  <span>{m.name}</span>
+                                  <span className="opacity-70">({m.designation})</span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-[10px] text-rose-800/80 dark:text-rose-200/80">
+                              {t(
+                                lang,
+                                'මෙම අංශය සඳහා කණ්ඩායම් නිලධාරීන් තවමත් නොමැත — ආකෘතිය 3 ඉහළ කොටසින් එක් කළ හැක.',
+                                'No team officers added for this division yet — add them at the top of Form 3.',
+                                'அதிகாரிகள் இல்லை.'
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
-                  <div className="flex flex-col justify-between gap-2">
-                    <label className="flex items-center gap-2 text-xs font-bold text-violet-950 dark:text-violet-100 cursor-pointer pt-1">
-                      <input
-                        type="checkbox"
-                        checked={aiUseUpstream}
-                        onChange={(e) => setAiUseUpstream(e.target.checked)}
-                      />
-                      <span>
-                        {t(
-                          lang,
-                          `පෙර අදියර දත්ත (${aiModalUpstream.matchedUpstreamRecords.length}) සහ සක්‍රිය කාර්ය මණ්ඩල දත්ත AI වෙත ලබා දෙන්න`,
-                          `Feed upstream cascade data (${aiModalUpstream.matchedUpstreamRecords.length} items) & live staff roster`,
-                          `முந்தைய தரவு (${aiModalUpstream.matchedUpstreamRecords.length}) பயன்படுத்து`
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <label className="block text-[11px] font-bold text-violet-950 dark:text-violet-100">
+                            {moduleId === 'hr_plan_cadre'
+                              ? t(
+                                  lang,
+                                  'පෙර අදියරේ සැලැස්මක් පදනම් කර ගන්න (විකල්පයි) — තනතුරු කාණ්ඩය / රාජකාරි පෙළ',
+                                  'Select Designation Categories / Duty Lines (Auto-calculates Row Count)',
+                                  'பதவி வகைகளைத் தேர்ந்தெடுக்கவும்'
+                                )
+                              : moduleId === 'hr_plan_3d_gap'
+                              ? t(
+                                  lang,
+                                  'පෙර අදියරේ සැලැස්මක් පදනම් කර ගන්න (විකල්පයි) — සේවා ක්ෂේත්‍ර / ප්‍රධාන සේවා බාධක',
+                                  'Select Service Areas / Key Service Bottlenecks (Auto-calculates Row Count)',
+                                  'சேவைத் துறைகள் / தடைகளைத் தேர்ந்தெடுக்கவும்'
+                                )
+                              : t(
+                                  lang,
+                                  'පෙර අදියරේ සැලැස්මක් පදනම් කර ගන්න (විකල්පයි) — ප්‍රමුඛතාගත කරන HR පරතරයන්',
+                                  'Select Identified Gaps to Prioritize (Form 1 & Form 2)',
+                                  'முன்னுரிமை இடைவெளிகளைத் தேர்ந்தெடுக்கவும்'
+                                )}
+                          </label>
+                          <p className="text-[10px] text-violet-900/75 dark:text-violet-200/75">
+                            {t(
+                              lang,
+                              `අංශයේ තොරතුරු අනුව තෝරාගත් අයිතම ${aiSelectedHrOptions.length}/${aiHrModuleOptions.length} → පේළි ගණන (${aiRowCount}) ස්වයංක්‍රීයව සැකසේ`,
+                              `Selected ${aiSelectedHrOptions.length}/${aiHrModuleOptions.length} items → Row count auto-set to ${aiRowCount}`,
+                              `தேர்வு ${aiSelectedHrOptions.length}/${aiHrModuleOptions.length}`
+                            )}
+                          </p>
+                        </div>
+
+                        {aiHrModuleOptions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const allSelected =
+                                aiSelectedHrOptions.length === aiHrModuleOptions.length;
+                              const next = allSelected ? [] : [...aiHrModuleOptions];
+                              setAiSelectedHrOptions(next);
+                              setAiRowCount(
+                                computeRecommendedHrRows(next.length, aiHrModuleOptions.length)
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>
+                              {aiSelectedHrOptions.length === aiHrModuleOptions.length
+                                ? t(lang, 'සියල්ල ඉවත් කරන්න', 'Deselect All', 'அனைத்தையும் நீக்கு')
+                                : t(lang, 'විකල්ප සියල්ල එකවර තෝරන්න', 'Select All Options', 'அனைத்தையும் தேர்ந்தெடு')}
+                            </span>
+                          </button>
                         )}
-                      </span>
-                    </label>
-                    <p className="text-[11px] text-violet-900/75 dark:text-violet-200/80">
-                      {t(lang, 'ඔබගේ තනතුර:', 'Your Designation:', 'பதவி:')} <strong>{identity.staffProfile?.designation || identity.effectiveRole}</strong>
-                    </p>
-                  </div>
+                      </div>
+
+                      {aiHrModuleOptions.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                          {aiHrModuleOptions.map((opt) => {
+                            const checked = aiSelectedHrOptions.includes(opt);
+                            return (
+                              <label
+                                key={opt}
+                                className={`flex items-start gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-white dark:bg-slate-900 border-violet-500 text-violet-950 dark:text-violet-100 font-semibold'
+                                    : 'bg-white/50 dark:bg-slate-950/50 border-violet-200/70 dark:border-violet-800/50 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const next = checked
+                                      ? aiSelectedHrOptions.filter((item) => item !== opt)
+                                      : [...aiSelectedHrOptions, opt];
+                                    setAiSelectedHrOptions(next);
+                                    setAiRowCount(
+                                      computeRecommendedHrRows(next.length, aiHrModuleOptions.length)
+                                    );
+                                  }}
+                                  className="mt-0.5 rounded accent-violet-700"
+                                />
+                                <span className="leading-snug">{opt}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Generic Upstream Record Dropdown (when upstream records exist) */}
+                  {aiModalUpstream.matchedUpstreamRecords.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-violet-200/80 dark:border-violet-700/60">
+                      <div>
+                        <label className="block text-[11px] font-bold text-violet-950 dark:text-violet-100 mb-1">
+                          {t(lang, 'පෙර අදියරේ සැලැස්මක් පදනම් කර ගන්න (විකල්පයි)', 'Focus on Specific Upstream Item (Optional)', 'முந்தைய திட்டம்')}
+                        </label>
+                        <select
+                          value={aiLinkedSourceId}
+                          onChange={(e) => setAiLinkedSourceId(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-950 text-xs"
+                        >
+                          <option value="">
+                            {t(lang, '-- සියලු පෙර අදියර දත්ත භාවිතා කරන්න --', '-- Use All Matching Upstream Records --', '-- அனைத்தும் --')}
+                          </option>
+                          {aiModalUpstream.matchedUpstreamRecords.map((up) => (
+                            <option key={up.id} value={up.id}>
+                              [{GOVERNANCE_MODULE_TEMPLATES[up.moduleId]?.labelEn || up.moduleId}] {up.titleOrItem}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs font-bold text-violet-950 dark:text-violet-100 cursor-pointer pt-1">
+                          <input
+                            type="checkbox"
+                            checked={aiUseUpstream}
+                            onChange={(e) => setAiUseUpstream(e.target.checked)}
+                          />
+                          <span>
+                            {t(
+                              lang,
+                              `පෙර අදියර දත්ත (${aiModalUpstream.matchedUpstreamRecords.length}) සහ සක්‍රිය කාර්ය මණ්ඩල දත්ත AI වෙත ලබා දෙන්න`,
+                              `Feed upstream cascade data (${aiModalUpstream.matchedUpstreamRecords.length} items) & live staff roster`,
+                              `முந்தைய தரவு (${aiModalUpstream.matchedUpstreamRecords.length}) பயன்படுத்து`
+                            )}
+                          </span>
+                        </label>
+                        <p className="text-[11px] text-violet-900/75 dark:text-violet-200/80">
+                          {t(lang, 'ඔබගේ තනතුර:', 'Your Designation:', 'பதவி:')} <strong>{identity.staffProfile?.designation || identity.effectiveRole}</strong>
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2471,14 +3317,14 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold mb-1">
-                    {t(lang, 'පේළි ගණන (Rows)', 'Rows (1–10)', 'வரிகள்')}
+                    {t(lang, 'පේළි ගණන (Rows 1–20)', 'Rows (1–20)', 'வரிகள்')}
                   </label>
                   <input
                     type="number"
                     min={1}
-                    max={10}
+                    max={20}
                     value={aiRowCount}
-                    onChange={(e) => setAiRowCount(Math.min(10, Math.max(1, Number(e.target.value) || 5)))}
+                    onChange={(e) => setAiRowCount(Math.min(20, Math.max(1, Number(e.target.value) || 5)))}
                     className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/85 font-mono-tabular"
                   />
                 </div>
