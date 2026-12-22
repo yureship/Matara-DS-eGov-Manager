@@ -845,6 +845,240 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isOfficeLeaveOfficer(officeId) {
+      return isActiveStaff() && staffOfficeId() == officeId && (
+        isExecutiveStaff() ||
+        staffDoc().role in ['section_head', 'branch_staff_officer'] ||
+        (
+          exists(/databases/$(database)/documents/leave_staff_profiles/$(officeId + '_' + request.auth.uid)) &&
+          get(/databases/$(database)/documents/leave_staff_profiles/$(officeId + '_' + request.auth.uid)).data.leaveRole in ['LEAVE_OFFICER', 'SYSTEM_ADMIN', 'SUPER_ADMIN']
+        )
+      );
+    }
+
+    function isValidPfmsRecord(data) {
+      return data.keys().hasAll(['officeId', 'districtId', 'nicNo', 'record', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['officeId', 'districtId', 'nicNo', 'record', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.nicNo is string && data.nicNo.size() >= 2 && data.nicNo.size() <= 32 &&
+        data.record is map && data.record.keys().size() <= 65 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPfmsStaffDoc(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'nicNo', 'title', 'category', 'driveUrl',
+          'addedBy', 'addedByUid', 'addedAt', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'nicNo', 'title', 'category', 'driveUrl',
+          'addedBy', 'addedByUid', 'addedAt', 'createdAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.nicNo is string && data.nicNo.size() >= 2 && data.nicNo.size() <= 32 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.category in ['Appointment', 'EB Certificate', 'Birth / NIC', 'Promotion', 'Service Minute', 'Other'] &&
+        data.driveUrl is string && data.driveUrl.size() >= 1 && data.driveUrl.size() <= 1000 &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 150 &&
+        isValidId(data.addedByUid) &&
+        data.addedAt is string && data.addedAt.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPfmsAuditLog(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'actorUid', 'actorNic', 'actorName', 'action', 'details', 'timestamp', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'actorUid', 'actorNic', 'actorName', 'action', 'targetNic', 'details', 'timestamp', 'createdAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.actorUid) &&
+        data.actorNic is string && data.actorNic.size() <= 32 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
+        (!('targetNic' in data) || (data.targetNic is string && data.targetNic.size() <= 32)) &&
+        data.details is string && data.details.size() <= 500 &&
+        data.timestamp is string && data.timestamp.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLeaveOfficeConfig(data) {
+      return data.keys().hasAll(['officeId', 'districtId', 'rules', 'holidays', 'catalogs', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['officeId', 'districtId', 'rules', 'holidays', 'catalogs', 'updatedByUid', 'updatedAt']) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.rules is map && data.rules.keys().size() <= 30 &&
+        data.holidays is list && data.holidays.size() <= 200 &&
+        (data.holidays.size() == 0 || data.holidays[0] is map) &&
+        data.catalogs is map && data.catalogs.keys().size() <= 10 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveStaffProfile(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'userId', 'employeeCode', 'nic', 'fullName',
+          'designation', 'division', 'leaveRole', 'profileData', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'userId', 'employeeCode', 'nic', 'fullName',
+          'designation', 'division', 'leaveRole', 'profileData', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.userId) &&
+        data.employeeCode is string && data.employeeCode.size() <= 40 &&
+        data.nic is string && data.nic.size() <= 32 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        data.designation is string && data.designation.size() <= 120 &&
+        data.division is string && data.division.size() <= 120 &&
+        data.leaveRole in ['USER', 'LEAVE_OFFICER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] &&
+        data.profileData is map && data.profileData.keys().size() <= 45 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveRequestRecord(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'userId', 'refNumber', 'leaveType', 'startDate', 'endDate',
+          'workingDays', 'status', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'userId', 'refNumber', 'leaveType', 'startDate', 'endDate',
+          'workingDays', 'status', 'coveringOfficerId', 'recommendOfficerId', 'approveOfficerId',
+          'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.userId) &&
+        data.refNumber is string && data.refNumber.size() >= 1 && data.refNumber.size() <= 64 &&
+        data.leaveType is string && data.leaveType.size() >= 1 && data.leaveType.size() <= 48 &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        (data.workingDays is int || data.workingDays is float) && data.workingDays >= 0 &&
+        data.status in ['PENDING', 'RECOMMENDED', 'APPROVED', 'REJECTED', 'CANCELLED', 'REVERSED'] &&
+        (!('coveringOfficerId' in data) || (data.coveringOfficerId is string && data.coveringOfficerId.size() <= 128)) &&
+        (!('recommendOfficerId' in data) || (data.recommendOfficerId is string && data.recommendOfficerId.size() <= 128)) &&
+        (!('approveOfficerId' in data) || (data.approveOfficerId is string && data.approveOfficerId.size() <= 128)) &&
+        data.details is map && data.details.keys().size() <= 55 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveFieldDutyRecord(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'userId', 'refNumber', 'dutyDate', 'status',
+          'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'userId', 'refNumber', 'dutyDate', 'status',
+          'approveOfficerId', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.userId) &&
+        data.refNumber is string && data.refNumber.size() >= 1 && data.refNumber.size() <= 64 &&
+        data.dutyDate is string && data.dutyDate.size() >= 4 && data.dutyDate.size() <= 20 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('approveOfficerId' in data) || (data.approveOfficerId is string && data.approveOfficerId.size() <= 128)) &&
+        data.details is map && data.details.keys().size() <= 40 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveGeneral177Record(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'userId', 'refNumber', 'formType', 'claimMonth',
+          'status', 'totalClaimedAmount', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'userId', 'refNumber', 'formType', 'claimMonth',
+          'status', 'totalClaimedAmount', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.userId) &&
+        data.refNumber is string && data.refNumber.size() >= 1 && data.refNumber.size() <= 64 &&
+        data.formType is string && data.formType.size() <= 24 &&
+        data.claimMonth is string && data.claimMonth.size() >= 4 && data.claimMonth.size() <= 16 &&
+        data.status in [
+          'DRAFT', 'SUBMITTED', 'CHECKED', 'PAY_RECOMMENDED', 'GEN177_APPROVED',
+          'PAYMENT_PREPARED', 'PAY_APPROVED', 'RETURNED', 'REJECTED'
+        ] &&
+        (data.totalClaimedAmount is int || data.totalClaimedAmount is float) && data.totalClaimedAmount >= 0 &&
+        data.details is map && data.details.keys().size() <= 65 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'userId', 'date', 'overtimeHours', 'overtimeStatus',
+          'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'userId', 'date', 'overtimeHours', 'overtimeStatus',
+          'overtimeApproveOfficerId', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.userId) &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 20 &&
+        (data.overtimeHours is int || data.overtimeHours is float) && data.overtimeHours >= 0 &&
+        data.overtimeStatus in ['NONE', 'PENDING', 'APPROVED', 'REJECTED'] &&
+        (!('overtimeApproveOfficerId' in data) || (data.overtimeApproveOfficerId is string && data.overtimeApproveOfficerId.size() <= 128)) &&
+        data.details is map && data.details.keys().size() <= 45 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveMissedAckRecord(data) {
+      return data.keys().hasAll(['officeId', 'districtId', 'userId', 'date', 'acknowledgedAt', 'createdAt']) &&
+        data.keys().hasOnly(['officeId', 'districtId', 'userId', 'date', 'recordId', 'reason', 'acknowledgedAt', 'acknowledgedBy', 'createdAt']) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.userId) &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 20 &&
+        (!('recordId' in data) || (data.recordId is string && data.recordId.size() <= 128)) &&
+        (!('reason' in data) || (data.reason is string && data.reason.size() <= 500)) &&
+        data.acknowledgedAt is string && data.acknowledgedAt.size() <= 40 &&
+        (!('acknowledgedBy' in data) || (data.acknowledgedBy is string && data.acknowledgedBy.size() <= 150)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLeaveAuditLogRecord(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'actorUid', 'actorId', 'actorName', 'actorRole',
+          'action', 'details', 'timestamp', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'actorUid', 'actorId', 'actorName', 'actorRole',
+          'action', 'targetId', 'details', 'timestamp', 'createdAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.actorUid) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
+        data.actorRole is string && data.actorRole.size() <= 40 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        data.details is string && data.details.size() <= 600 &&
+        data.timestamp is string && data.timestamp.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
     // --- Collection 1: Hidden Super Admins ---
     match /super_admins/{uid} {
       allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
@@ -1181,9 +1415,12 @@ service cloud.firestore {
           incoming().updatedAt == request.time
         ) ||
         (
-          settingId == 'external_apps' &&
+          (
+            (settingId == 'external_apps' && (isSuperAdmin() || (isSystemAdmin() && staffOfficeId() == 'MATARA_KS'))) ||
+            (settingId.matches('^external_apps_[a-zA-Z0-9_\\-]{2,48}$') &&
+              (isSuperAdmin() || (isSystemAdmin() && settingId == ('external_apps_' + staffOfficeId()))))
+          ) &&
           isValidExternalAppsSetting(incoming()) &&
-          (isSystemAdmin() || isSuperAdmin()) &&
           incoming().updatedByUid == request.auth.uid &&
           incoming().updatedAt == request.time
         ) ||
@@ -1543,6 +1780,452 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow delete: if isValidId(quotaId) && isSuperAdmin();
+    }
+
+    // --- Collection 21: Personal Files (PFMS) Office Records ---
+    match /pfms_records/{recordId} {
+      allow get: if isValidId(recordId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(recordId) &&
+        isValidPfmsRecord(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(recordId) &&
+        isValidPfmsRecord(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().createdAt == existing().createdAt &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nicNo', 'record', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if isValidId(recordId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 22: Personal Files Staff Document Links ---
+    match /pfms_staff_docs/{docId} {
+      allow get: if isValidId(docId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(docId) &&
+        isValidPfmsStaffDoc(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().addedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(docId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId() && (
+          existing().addedByUid == request.auth.uid || isExecutiveStaff()
+        ))
+      );
+    }
+
+    // --- Collection 23: PFMS Immutable Audit Logs ---
+    match /pfms_audit_logs/{logId} {
+      allow get: if isValidId(logId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(logId) &&
+        isValidPfmsAuditLog(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // --- Collection 24: Per-Office Leave Rules, Holidays & Catalogs ---
+    match /leave_office_configs/{officeId} {
+      allow get: if isValidId(officeId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(officeId) &&
+        isValidLeaveOfficeConfig(incoming()) &&
+        incoming().officeId == officeId &&
+        (isSuperAdmin() || isOfficeLeaveOfficer(officeId)) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(officeId) &&
+        isValidLeaveOfficeConfig(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        (isSuperAdmin() || isOfficeLeaveOfficer(officeId)) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rules', 'holidays', 'catalogs', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if isValidId(officeId) && isSuperAdmin();
+    }
+
+    // --- Collection 25: Office-Scoped Leave Staff Profiles & Balances ---
+    match /leave_staff_profiles/{profileId} {
+      allow get: if isValidId(profileId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(profileId) &&
+        isValidLeaveStaffProfile(incoming()) &&
+        (
+          isSuperAdmin() ||
+          (isActiveStaff() && incoming().officeId == staffOfficeId() && (
+            incoming().userId == request.auth.uid || isOfficeLeaveOfficer(incoming().officeId)
+          ))
+        ) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(profileId) &&
+        isValidLeaveStaffProfile(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          (
+            (isSuperAdmin() || isOfficeLeaveOfficer(existing().officeId)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'employeeCode', 'nic', 'fullName', 'designation', 'division',
+              'leaveRole', 'profileData', 'updatedByUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveStaff() &&
+            existing().officeId == staffOfficeId() &&
+            existing().userId == request.auth.uid &&
+            incoming().leaveRole == existing().leaveRole &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'employeeCode', 'nic', 'fullName', 'designation', 'division',
+              'profileData', 'updatedByUid', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(profileId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 26: Office-Scoped Leave Requests ---
+    match /leave_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(requestId) &&
+        isValidLeaveRequestRecord(incoming()) &&
+        (
+          isSuperAdmin() ||
+          (isActiveStaff() && incoming().officeId == staffOfficeId() && (
+            incoming().userId == request.auth.uid || isOfficeLeaveOfficer(incoming().officeId)
+          ))
+        ) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(requestId) &&
+        isValidLeaveRequestRecord(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          (
+            (
+              isSuperAdmin() ||
+              isOfficeLeaveOfficer(existing().officeId) ||
+              (isActiveStaff() && existing().officeId == staffOfficeId() && (
+                existing().coveringOfficerId == request.auth.uid ||
+                existing().recommendOfficerId == request.auth.uid ||
+                existing().approveOfficerId == request.auth.uid
+              ))
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'leaveType', 'startDate', 'endDate', 'workingDays', 'status',
+              'coveringOfficerId', 'recommendOfficerId', 'approveOfficerId',
+              'details', 'updatedByUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveStaff() &&
+            existing().officeId == staffOfficeId() &&
+            existing().userId == request.auth.uid &&
+            existing().status in ['PENDING', 'RECOMMENDED'] &&
+            incoming().status in ['PENDING', 'CANCELLED', 'REVERSED'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'leaveType', 'startDate', 'endDate', 'workingDays', 'status',
+              'coveringOfficerId', 'recommendOfficerId', 'approveOfficerId',
+              'details', 'updatedByUid', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(requestId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().officeId == staffOfficeId() && existing().userId == request.auth.uid && existing().status == 'PENDING')
+      );
+    }
+
+    // --- Collection 27: Office-Scoped Field Duties ---
+    match /leave_field_duties/{dutyId} {
+      allow get: if isValidId(dutyId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(dutyId) &&
+        isValidLeaveFieldDutyRecord(incoming()) &&
+        (
+          isSuperAdmin() ||
+          (isActiveStaff() && incoming().officeId == staffOfficeId() && (
+            incoming().userId == request.auth.uid || isOfficeLeaveOfficer(incoming().officeId)
+          ))
+        ) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(dutyId) &&
+        isValidLeaveFieldDutyRecord(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dutyDate', 'status', 'approveOfficerId', 'details', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(dutyId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().officeId == staffOfficeId() && existing().userId == request.auth.uid && existing().status == 'PENDING')
+      );
+    }
+
+    // --- Collection 28: Office-Scoped General 177 / 35A Claims ---
+    match /leave_general_177/{claimId} {
+      allow get: if isValidId(claimId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(claimId) &&
+        isValidLeaveGeneral177Record(incoming()) &&
+        (
+          isSuperAdmin() ||
+          (isActiveStaff() && incoming().officeId == staffOfficeId() && incoming().userId == request.auth.uid)
+        ) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(claimId) &&
+        isValidLeaveGeneral177Record(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'formType', 'claimMonth', 'status', 'totalClaimedAmount', 'details', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(claimId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().officeId == staffOfficeId() && existing().userId == request.auth.uid && existing().status == 'DRAFT')
+      );
+    }
+
+    // --- Collection 29: Office-Scoped Attendance & Overtime Records ---
+    match /leave_attendance/{recordId} {
+      allow get: if isValidId(recordId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(recordId) &&
+        isValidLeaveAttendanceRecord(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(recordId) &&
+        isValidLeaveAttendanceRecord(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'overtimeHours', 'overtimeStatus', 'overtimeApproveOfficerId', 'details', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(recordId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId() && (
+          existing().userId == request.auth.uid || isOfficeLeaveOfficer(existing().officeId)
+        ))
+      );
+    }
+
+    // --- Collection 30: Office-Scoped Missed Fingerprint Acknowledgements ---
+    match /leave_missed_acks/{ackId} {
+      allow get: if isValidId(ackId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId())
+      );
+      allow list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+
+      allow create: if isValidId(ackId) &&
+        isValidLeaveMissedAckRecord(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId() && incoming().userId == request.auth.uid)) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(ackId) && isSuperAdmin();
+    }
+
+    // --- Collection 31: Leave Module Immutable Audit Logs ---
+    match /leave_audit_logs/{logId} {
+      allow get: if isValidId(logId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          (isOfficeLeaveOfficer(existing().officeId) && existing().officeId == staffOfficeId()) ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          (isOfficeLeaveOfficer(existing().officeId) && existing().officeId == staffOfficeId()) ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(logId) &&
+        isValidLeaveAuditLogRecord(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
     }
   }
 }

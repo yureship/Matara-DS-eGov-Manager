@@ -733,6 +733,211 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "dateKey", "dailyCount", "dailyLimit", "updatedByUid", "updatedAt"]
+    },
+    "PfmsRecord": {
+      "title": "PfmsRecord",
+      "description": "Office-isolated Personal File master dossier record stored natively in Firestore.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nicNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "record": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "nicNo", "record", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PfmsStaffDoc": {
+      "title": "PfmsStaffDoc",
+      "description": "Personal file document link attached to an officer's dossier.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nicNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Appointment", "EB Certificate", "Birth / NIC", "Promotion", "Service Minute", "Other"] },
+        "driveUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "addedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "nicNo", "title", "category", "driveUrl", "addedBy", "addedByUid", "addedAt", "createdAt"]
+    },
+    "PfmsAuditLog": {
+      "title": "PfmsAuditLog",
+      "description": "Immutable PFMS activity audit log scoped by office.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorNic": { "type": "string", "maxLength": 32 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetNic": { "type": "string", "maxLength": 32 },
+        "details": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "actorUid", "actorNic", "actorName", "action", "details", "timestamp", "createdAt"]
+    },
+    "LeaveOfficeConfig": {
+      "title": "LeaveOfficeConfig",
+      "description": "Per-office Circular Rules, Gazette Holidays, and Organizational Catalogs.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "rules": { "type": "object" },
+        "holidays": { "type": "array" },
+        "catalogs": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "rules", "holidays", "catalogs", "updatedByUid", "updatedAt"]
+    },
+    "LeaveStaffProfile": {
+      "title": "LeaveStaffProfile",
+      "description": "Office-scoped Leave balances, workflow roles, and HR attendance policy overrides.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeCode": { "type": "string", "maxLength": 40 },
+        "nic": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "division": { "type": "string", "maxLength": 120 },
+        "leaveRole": { "type": "string", "enum": ["USER", "LEAVE_OFFICER", "SYSTEM_ADMIN", "SUPER_ADMIN"] },
+        "profileData": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "fullName", "leaveRole", "profileData", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveRequestRecord": {
+      "title": "LeaveRequestRecord",
+      "description": "Office-scoped Leave application and multi-stage approval workflow record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "leaveType": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "workingDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "RECOMMENDED", "APPROVED", "REJECTED", "CANCELLED", "REVERSED"] },
+        "coveringOfficerId": { "type": "string", "maxLength": 128 },
+        "recommendOfficerId": { "type": "string", "maxLength": 128 },
+        "approveOfficerId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "refNumber", "leaveType", "startDate", "endDate", "workingDays", "status", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveFieldDutyRecord": {
+      "title": "LeaveFieldDutyRecord",
+      "description": "Office-scoped Field Duty movement & verification record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dutyDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "approveOfficerId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "refNumber", "dutyDate", "status", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveGeneral177Record": {
+      "title": "LeaveGeneral177Record",
+      "description": "Office-scoped General 177 Travelling & General 35A Overtime claim voucher.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "formType": { "type": "string", "maxLength": 24 },
+        "claimMonth": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "totalClaimedAmount": { "type": "number" },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "refNumber", "claimMonth", "status", "totalClaimedAmount", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveAttendanceRecord": {
+      "title": "LeaveAttendanceRecord",
+      "description": "Office-scoped Fingerprint Attendance, Late Cover, and Overtime record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "overtimeHours": { "type": "number" },
+        "overtimeStatus": { "type": "string", "maxLength": 32 },
+        "overtimeApproveOfficerId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "date", "overtimeHours", "overtimeStatus", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveMissedAckRecord": {
+      "title": "LeaveMissedAckRecord",
+      "description": "Missed fingerprint acknowledgement marker per officer & date.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "acknowledgedAt": { "type": "string", "maxLength": 40 },
+        "acknowledgedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "date", "acknowledgedAt", "createdAt"]
+    },
+    "LeaveAuditLogRecord": {
+      "title": "LeaveAuditLogRecord",
+      "description": "Immutable Leave module audit log scoped by office.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "actorUid", "actorId", "actorName", "actorRole", "action", "details", "timestamp", "createdAt"]
     }
   },
   "firestore": {
@@ -815,6 +1020,50 @@
     "/ai_usage_quotas/{quotaId}": {
       "schema": { "$ref": "#/entities/AiUsageQuota" },
       "description": "Per-office daily AI plan generation quota tracking."
+    },
+    "/pfms_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PfmsRecord" },
+      "description": "Office-isolated Personal Files dossiers stored natively in Firestore."
+    },
+    "/pfms_staff_docs/{docId}": {
+      "schema": { "$ref": "#/entities/PfmsStaffDoc" },
+      "description": "Office-isolated Personal File document links."
+    },
+    "/pfms_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PfmsAuditLog" },
+      "description": "Immutable PFMS activity audit logs."
+    },
+    "/leave_office_configs/{officeId}": {
+      "schema": { "$ref": "#/entities/LeaveOfficeConfig" },
+      "description": "Office-isolated Leave rules, holidays, and catalogs."
+    },
+    "/leave_staff_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/LeaveStaffProfile" },
+      "description": "Office-isolated Leave balances, workflow roles, and attendance policies."
+    },
+    "/leave_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/LeaveRequestRecord" },
+      "description": "Office-isolated Leave applications and multi-tier approvals."
+    },
+    "/leave_field_duties/{dutyId}": {
+      "schema": { "$ref": "#/entities/LeaveFieldDutyRecord" },
+      "description": "Office-isolated Field Duty verification records."
+    },
+    "/leave_general_177/{claimId}": {
+      "schema": { "$ref": "#/entities/LeaveGeneral177Record" },
+      "description": "Office-isolated General 177 and 35A overtime claims."
+    },
+    "/leave_attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/LeaveAttendanceRecord" },
+      "description": "Office-isolated fingerprint attendance and overtime records."
+    },
+    "/leave_missed_acks/{ackId}": {
+      "schema": { "$ref": "#/entities/LeaveMissedAckRecord" },
+      "description": "Office-isolated missed fingerprint acknowledgements."
+    },
+    "/leave_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/LeaveAuditLogRecord" },
+      "description": "Immutable Leave module audit register."
     }
   }
 }
