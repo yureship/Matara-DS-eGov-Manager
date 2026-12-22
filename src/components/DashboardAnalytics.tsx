@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Compass,
+  Download,
   FolderKanban,
   Inbox,
   Layers,
@@ -707,6 +708,22 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
               )}
             </span>
           </button>
+
+          <a
+            href="/assets/aistudio/User_Guied_e0e9df70.pdf"
+            download="MATARA_DS_eGov_User_Guide.pdf"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/90 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            <Download className="w-4 h-4 text-purple-700 dark:text-cyan-300" />
+            <span>
+              {t(
+                lang,
+                'පරිශීලක මාර්ගෝපදේශය (PDF)',
+                'User Guide (PDF)',
+                'பயனர் வழிகாட்டி (PDF)'
+              )}
+            </span>
+          </a>
         </div>
       </div>
 

@@ -1375,7 +1375,10 @@ export async function getOfficeConfig(): Promise<OfficeBrandingConfig> {
       provinceName: data.provinceName || DEFAULT_OFFICE_CONFIG.provinceName,
       officeCode: data.officeCode || DEFAULT_OFFICE_CONFIG.officeCode,
       defaultTempPassword: data.defaultTempPassword || DEFAULT_OFFICE_CONFIG.defaultTempPassword,
-      logoUrl: data.logoUrl !== undefined ? data.logoUrl : DEFAULT_OFFICE_CONFIG.logoUrl,
+      logoUrl:
+        !data.logoUrl || data.logoUrl === '/assets/aistudio/images_7190501d.png'
+          ? STATE_EMBLEM_URL
+          : data.logoUrl,
       defaultGnCount: Number(data.defaultGnCount) || DEFAULT_OFFICE_CONFIG.defaultGnCount,
       updatedByUid: data.updatedByUid,
       updatedAt: data.updatedAt,

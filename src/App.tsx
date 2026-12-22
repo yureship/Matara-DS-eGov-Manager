@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BarChart3,
@@ -339,6 +339,135 @@ function WorkspaceApp() {
   const [confirmPw, setConfirmPw] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [exitNotice, setExitNotice] = useState('');
+  const exitNoticeTimerRef = useRef<number | null>(null);
+  const navHistoryRef = useRef<ActiveView[]>([]);
+  const lastActiveViewRef = useRef<ActiveView>(initialRoute.view);
+  const skipNextHistoryPushRef = useRef(false);
+  const historyInitializedRef = useRef(false);
+  const mobileBackStateRef = useRef({
+    mobileMenuOpen,
+    showProfileModal,
+    showNotificationsDrawer,
+    qrVerifyOpen,
+    activeView,
+    lang,
+  });
+  mobileBackStateRef.current = {
+    mobileMenuOpen,
+    showProfileModal,
+    showNotificationsDrawer,
+    qrVerifyOpen,
+    activeView,
+    lang,
+  };
+
+  useEffect(() => {
+    if (isStandaloneTab || !user || !identity) {
+      historyInitializedRef.current = false;
+      navHistoryRef.current = [];
+      return;
+    }
+
+    if (!historyInitializedRef.current) {
+      historyInitializedRef.current = true;
+      try {
+        window.history.replaceState({ dsPortalRoot: true, view: mobileBackStateRef.current.activeView }, '');
+        window.history.pushState({ dsPortalGuard: true, view: mobileBackStateRef.current.activeView }, '');
+      } catch {
+        // Ignore restricted history environments
+      }
+    }
+
+    const showExitToast = () => {
+      const curLang = mobileBackStateRef.current.lang;
+      setExitNotice(
+        t(
+          curLang,
+          'යෙදුමෙන් ඉවත් වීමට ඉහළ ඇති "ඉවත් වන්න" (Logout) බොත්තම භාවිතා කරන්න.',
+          'Use the "Sign Out" button to exit the app.',
+          'வெளியேற "வெளியேறு" பொத்தானை அழுத்தவும்.'
+        )
+      );
+      if (exitNoticeTimerRef.current !== null) {
+        window.clearTimeout(exitNoticeTimerRef.current);
+      }
+      exitNoticeTimerRef.current = window.setTimeout(() => {
+        setExitNotice('');
+        exitNoticeTimerRef.current = null;
+      }, 3500);
+    };
+
+    const rePushGuard = (targetView: ActiveView) => {
+      try {
+        window.history.pushState({ dsPortalGuard: true, view: targetView }, '');
+      } catch {
+        // Ignore restricted history environments
+      }
+    };
+
+    const handlePopState = () => {
+      const st = mobileBackStateRef.current;
+      if (st.mobileMenuOpen) {
+        setMobileMenuOpen(false);
+        rePushGuard(st.activeView);
+        return;
+      }
+      if (st.showProfileModal) {
+        setShowProfileModal(false);
+        rePushGuard(st.activeView);
+        return;
+      }
+      if (st.showNotificationsDrawer) {
+        setShowNotificationsDrawer(false);
+        rePushGuard(st.activeView);
+        return;
+      }
+      if (st.qrVerifyOpen) {
+        setQrVerifyOpen(false);
+        rePushGuard(st.activeView);
+        return;
+      }
+      if (st.activeView !== 'dashboard') {
+        const prev = navHistoryRef.current.pop() || 'dashboard';
+        skipNextHistoryPushRef.current = true;
+        setActiveView(prev);
+        rePushGuard(prev);
+        return;
+      }
+      rePushGuard('dashboard');
+      showExitToast();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (exitNoticeTimerRef.current !== null) {
+        window.clearTimeout(exitNoticeTimerRef.current);
+        exitNoticeTimerRef.current = null;
+      }
+    };
+  }, [isStandaloneTab, user, identity]);
+
+  useEffect(() => {
+    if (isStandaloneTab || !user || !identity) return;
+    if (skipNextHistoryPushRef.current) {
+      skipNextHistoryPushRef.current = false;
+      lastActiveViewRef.current = activeView;
+      return;
+    }
+    const prev = lastActiveViewRef.current;
+    if (prev !== activeView) {
+      const stack = navHistoryRef.current;
+      if (stack[stack.length - 1] !== prev) {
+        stack.push(prev);
+        if (stack.length > 25) {
+          stack.shift();
+        }
+      }
+      lastActiveViewRef.current = activeView;
+    }
+  }, [activeView, isStandaloneTab, user, identity]);
 
   useEffect(() => {
     try {
@@ -1161,17 +1290,15 @@ function WorkspaceApp() {
           }}
           className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
         >
-          <div className="p-1 rounded-xl bg-white shrink-0">
-            {officeConfig.logoUrl ? (
-              <img
-                src={officeConfig.logoUrl}
-                alt={officeConfig.appTitle}
-                className="w-8 h-8 object-contain rounded-lg"
-              />
-            ) : (
-              <SriLankaEmblem className="w-8 h-8" />
-            )}
-          </div>
+          {officeConfig.logoUrl ? (
+            <img
+              src={officeConfig.logoUrl}
+              alt={officeConfig.appTitle}
+              className="w-10 h-10 object-contain shrink-0 drop-shadow-sm"
+            />
+          ) : (
+            <SriLankaEmblem className="w-10 h-10 shrink-0" />
+          )}
           <div className="min-w-0">
             <p className="font-display font-extrabold text-[13px] text-white tracking-tight truncate">
               {officeConfig.appTitle || APP_STRINGS.brandMain}
@@ -1576,7 +1703,10 @@ function WorkspaceApp() {
             <div className="space-y-4">
               {activeView === 'leave_management' ? (
                 <LeaveModuleWorkspace
-                  externalScriptUrl={externalAppsConfig.leaveAppUrl || ''}
+                  externalScriptUrl={
+                    externalAppsConfig.leaveAppUrl ||
+                    (identity.officeId === 'MATARA_KS' ? undefined : '')
+                  }
                   officeId={identity.officeId}
                   districtId={identity.districtId}
                   officeName={activeOfficeDisplayName}
@@ -1591,7 +1721,10 @@ function WorkspaceApp() {
                 />
               ) : (
                 <PersonalFilesModuleWorkspace
-                  externalGasUrl={externalAppsConfig.personalFilesAppUrl || ''}
+                  externalGasUrl={
+                    externalAppsConfig.personalFilesAppUrl ||
+                    (identity.officeId === 'MATARA_KS' ? undefined : '')
+                  }
                   officeId={identity.officeId}
                   districtId={identity.districtId}
                   officeName={activeOfficeDisplayName}
@@ -2312,7 +2445,10 @@ function WorkspaceApp() {
                   ) : (
                     <>
                       <LeaveModuleWorkspace
-                        externalScriptUrl={externalAppsConfig.leaveAppUrl || ''}
+                        externalScriptUrl={
+                          externalAppsConfig.leaveAppUrl ||
+                          (identity.officeId === 'MATARA_KS' ? undefined : '')
+                        }
                         officeId={identity.officeId}
                         districtId={identity.districtId}
                         officeName={activeOfficeDisplayName}
@@ -2384,7 +2520,10 @@ function WorkspaceApp() {
                   ) : (
                     <>
                       <PersonalFilesModuleWorkspace
-                        externalGasUrl={externalAppsConfig.personalFilesAppUrl || ''}
+                        externalGasUrl={
+                          externalAppsConfig.personalFilesAppUrl ||
+                          (identity.officeId === 'MATARA_KS' ? undefined : '')
+                        }
                         officeId={identity.officeId}
                         districtId={identity.districtId}
                         officeName={activeOfficeDisplayName}
@@ -3076,6 +3215,16 @@ function WorkspaceApp() {
         officeId={identity.officeId}
         lang={lang}
       />
+
+      {exitNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 no-print max-w-[92vw] px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white border border-purple-400/50 shadow-xl text-xs font-semibold text-center backdrop-blur-md"
+        >
+          {exitNotice}
+        </div>
+      )}
     </div>
   );
 }

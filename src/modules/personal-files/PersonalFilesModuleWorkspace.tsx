@@ -137,10 +137,17 @@ export function PersonalFilesModuleWorkspace({
   const [globalNotice, setGlobalNotice] = useState('');
   const [ssoBusy, setSsoBusy] = useState(false);
   const ssoAttemptedRef = useRef(false);
+  const ssoRunIdRef = useRef(0);
   const manualLogoutRef = useRef(false);
   const lastSyncedStaffSigRef = useRef('');
   const portalStaffRef = useRef<PortalStaffSyncInput[]>(portalStaffMembers);
   portalStaffRef.current = portalStaffMembers;
+  const portalUserRef = useRef(portalUser);
+  portalUserRef.current = portalUser;
+  const getFirebaseIdTokenRef = useRef(getFirebaseIdToken);
+  getFirebaseIdTokenRef.current = getFirebaseIdToken;
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const [vaultDesigFilter, setVaultDesigFilter] = useState('ALL');
   const [vaultDivisionFilter, setVaultDivisionFilter] = useState('ALL');
 
@@ -193,12 +200,14 @@ export function PersonalFilesModuleWorkspace({
 
   useEffect(() => {
     ssoAttemptedRef.current = false;
-    setInjectedGasUrl(externalGasUrl ?? null, externalGasUrl !== undefined);
+    ssoRunIdRef.current += 1;
+    setSsoBusy(false);
+    setInjectedGasUrl(externalGasUrl ? externalGasUrl : null, externalGasUrl !== undefined);
     setSelectedStaff(null);
     setSession((prev) => {
       if (!prev) return null;
       if (externalGasUrl && prev.mode !== 'gas') return null;
-      if (!externalGasUrl && prev.mode === 'gas') return null;
+      if (externalGasUrl === '' && prev.mode === 'gas') return null;
       return prev;
     });
     void refreshStatus();
@@ -299,38 +308,46 @@ export function PersonalFilesModuleWorkspace({
     if (!statusLoaded) return;
     if (session || manualLogoutRef.current) return;
     if (ssoAttemptedRef.current) return;
-    if (!portalUser && !getFirebaseIdToken) return;
+    const activePortalUser = portalUserRef.current;
+    const activeTokenGetter = getFirebaseIdTokenRef.current;
+    if (!activePortalUser && !activeTokenGetter) return;
 
     ssoAttemptedRef.current = true;
-    let cancelled = false;
+    const runId = ++ssoRunIdRef.current;
     setSsoBusy(true);
 
     (async () => {
       try {
         if (status.mode === 'firestore') {
           const fsRes = await pfmsApi.launchPortalFirestore();
-          if (cancelled) return;
+          if (runId !== ssoRunIdRef.current) return;
           if (fsRes.ok && fsRes.session) {
             await handleLoginSuccess(fsRes.session);
+            return;
+          }
+          if (activePortalUser) {
+            const sbRes = await pfmsApi.launchPortalSandbox(activePortalUser, portalStaffRef.current);
+            if (runId === ssoRunIdRef.current && sbRes.ok && sbRes.session) {
+              await handleLoginSuccess(sbRes.session);
+            }
           }
           return;
         }
 
         if (status.mode === 'sandbox') {
-          if (!portalUser) return;
-          const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
-          if (cancelled) return;
-          if (sbRes.ok && sbRes.session) {
+          if (!activePortalUser) return;
+          const sbRes = await pfmsApi.launchPortalSandbox(activePortalUser, portalStaffRef.current);
+          if (runId === ssoRunIdRef.current && sbRes.ok && sbRes.session) {
             await handleLoginSuccess(sbRes.session);
           }
           return;
         }
 
-        if (getFirebaseIdToken) {
-          const idToken = await getFirebaseIdToken();
-          if (idToken && !cancelled) {
+        if (activeTokenGetter) {
+          const idToken = await activeTokenGetter();
+          if (idToken && runId === ssoRunIdRef.current) {
             const res = await pfmsApi.ssoLoginFirebase(idToken);
-            if (!cancelled && res.ok && res.session) {
+            if (runId === ssoRunIdRef.current && res.ok && res.session) {
               await handleLoginSuccess(res.session);
               return;
             }
@@ -338,15 +355,16 @@ export function PersonalFilesModuleWorkspace({
         }
 
         // Bypass standalone Login page: launch directly into Personal Files Dashboard with Portal identity
-        if (!cancelled && portalUser) {
-          const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
-          if (!cancelled && sbRes.ok && sbRes.session) {
+        if (runId === ssoRunIdRef.current && activePortalUser) {
+          const sbRes = await pfmsApi.launchPortalSandbox(activePortalUser, portalStaffRef.current);
+          if (runId === ssoRunIdRef.current && sbRes.ok && sbRes.session) {
             await handleLoginSuccess(sbRes.session);
             if (sbRes.session.mode !== 'firestore') {
+              const curLang = langRef.current;
               setGlobalNotice(
-                lang === 'si'
+                curLang === 'si'
                   ? 'ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම පුද්ගලික ලිපිගොනු පුවරුවට පිවිස ඇත.'
-                  : lang === 'ta'
+                  : curLang === 'ta'
                     ? 'பிரதான கணக்கின் மூலம் நேரடியாக உள்நுழைந்துள்ளீர்கள்.'
                     : 'Opened Personal Files dashboard directly from your portal account.'
               );
@@ -355,10 +373,10 @@ export function PersonalFilesModuleWorkspace({
         }
       } catch {
         // Fallback directly into Dashboard instead of showing a blocking login page
-        if (!cancelled && portalUser) {
+        if (runId === ssoRunIdRef.current && activePortalUser) {
           try {
-            const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
-            if (!cancelled && sbRes.ok && sbRes.session) {
+            const sbRes = await pfmsApi.launchPortalSandbox(activePortalUser, portalStaffRef.current);
+            if (runId === ssoRunIdRef.current && sbRes.ok && sbRes.session) {
               await handleLoginSuccess(sbRes.session);
             }
           } catch {
@@ -366,14 +384,12 @@ export function PersonalFilesModuleWorkspace({
           }
         }
       } finally {
-        if (!cancelled) setSsoBusy(false);
+        if (runId === ssoRunIdRef.current) {
+          setSsoBusy(false);
+        }
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [statusLoaded, status.mode, session, getFirebaseIdToken, portalUser, portalStaffMembers, handleLoginSuccess, lang]);
+  }, [statusLoaded, status.mode, session, officeId, externalGasUrl, handleLoginSuccess]);
 
   const handleSignOut = () => {
     manualLogoutRef.current = true;

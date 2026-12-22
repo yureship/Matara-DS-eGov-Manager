@@ -138,9 +138,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       {/* Top Bar */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="p-1.5 rounded-2xl glass-card-subtle">
-            <SriLankaEmblem className="w-10 h-10" />
-          </div>
+          <SriLankaEmblem className="w-11 h-11" />
           <div>
             <p className="text-[11px] font-semibold tracking-wide text-slate-800 dark:text-cyan-300">
               {APP_STRINGS.officeFull[lang]}
@@ -276,9 +274,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
           <div className="glass-surface rounded-3xl p-7 sm:p-8 space-y-5">
             <div className="text-center space-y-2.5">
               <div className="flex justify-center">
-                <div className="p-2 rounded-2xl glass-card-subtle">
-                  <SriLankaEmblem className="w-14 h-14" />
-                </div>
+                <SriLankaEmblem className="w-16 h-16" />
               </div>
               <h3 className="text-lg font-bold text-slate-950 dark:text-white">
                 {t(lang, 'නිලධාරී පිවිසුම', 'Officer Workspace Sign-In', 'உத்தியோகத்தர் உள்நுழைவு')}
@@ -578,9 +574,7 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
       <StateEmblemWatermark />
       <div className="relative z-10 glass-surface max-w-lg w-full rounded-3xl p-8 text-center space-y-6">
         <div className="flex justify-center">
-          <div className="p-2 rounded-2xl glass-card-subtle">
-            <SriLankaEmblem className="w-14 h-14" />
-          </div>
+          <SriLankaEmblem className="w-16 h-16" />
         </div>
         <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
           <Clock className="w-6 h-6" />
@@ -710,9 +704,7 @@ export const UnverifiedEmailScreen: React.FC<UnverifiedEmailScreenProps> = ({
       <StateEmblemWatermark />
       <div className="relative z-10 glass-surface max-w-lg w-full rounded-3xl p-8 text-center space-y-6">
         <div className="flex justify-center">
-          <div className="p-2 rounded-2xl glass-card-subtle">
-            <SriLankaEmblem className="w-14 h-14" />
-          </div>
+          <SriLankaEmblem className="w-16 h-16" />
         </div>
         <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 flex items-center justify-center mx-auto">
           <MailCheck className="w-6 h-6" />

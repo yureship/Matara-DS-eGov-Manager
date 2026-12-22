@@ -3097,7 +3097,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                 maxLength={50000}
                 value={officeLogoUrl}
                 onChange={(e) => setOfficeLogoUrl(e.target.value)}
-                placeholder="/assets/aistudio/images_7190501d.png or https://..."
+                placeholder="/assets/aistudio/sri-lanka-government-logo-png_seeklogo-213849_e63665be.png or https://..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </div>

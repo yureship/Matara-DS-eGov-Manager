@@ -451,6 +451,7 @@ export function LeaveModuleWorkspace({
   const [sessionNotice, setSessionNotice] = useState('');
   const [ssoBusy, setSsoBusy] = useState(false);
   const ssoAttemptedRef = useRef(false);
+  const ssoRunIdRef = useRef(0);
   const manualLogoutRef = useRef(false);
 
   const checkBootstrapStatus = useCallback(async () => {
@@ -513,26 +514,23 @@ export function LeaveModuleWorkspace({
   };
 
   const prevContextKeyRef = useRef<string | null>(null);
+  const portalUserRef = useRef(portalUser);
+  portalUserRef.current = portalUser;
+  const getFirebaseIdTokenRef = useRef(getFirebaseIdToken);
+  getFirebaseIdTokenRef.current = getFirebaseIdToken;
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   useEffect(() => {
-    setFirestoreLeaveContext(
-      portalUser
-        ? {
-            officeId,
-            districtId,
-            officeName,
-            portalUser,
-            portalStaffMembers,
-          }
-        : null
-    );
     setInjectedAppsScriptUrl(
       externalScriptUrl ? externalScriptUrl : null,
       externalScriptUrl !== undefined
     );
-    const nextContextKey = `${officeId || 'MATARA_KS'}::${externalScriptUrl || 'CLOUD'}`;
+    const nextContextKey = `${officeId || 'MATARA_KS'}::${externalScriptUrl ?? 'DEFAULT'}`;
     if (prevContextKeyRef.current !== null && prevContextKeyRef.current !== nextContextKey) {
       ssoAttemptedRef.current = false;
+      ssoRunIdRef.current += 1;
+      setSsoBusy(false);
       manualLogoutRef.current = false;
       setAuthToken(null);
       setCurrentUser(null);
@@ -542,15 +540,7 @@ export function LeaveModuleWorkspace({
     }
     prevContextKeyRef.current = nextContextKey;
     checkBootstrapStatus();
-  }, [
-    officeId,
-    districtId,
-    officeName,
-    portalUser,
-    portalStaffMembers,
-    externalScriptUrl,
-    checkBootstrapStatus,
-  ]);
+  }, [officeId, externalScriptUrl, checkBootstrapStatus]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -945,10 +935,13 @@ export function LeaveModuleWorkspace({
     if (currentUser || getAuthToken()) return;
     if (ssoAttemptedRef.current || manualLogoutRef.current) return;
 
+    const activePortalUser = portalUserRef.current;
+    const activeTokenGetter = getFirebaseIdTokenRef.current;
+
     // Bypass standalone login immediately if GAS is not yet connected (except Unified Cloud Firestore mode)
     const isFirestoreMode = getBackendMode() === 'firestore';
-    if (!isFirestoreMode && (authStatus.needsServerlessConnect || !getFirebaseIdToken)) {
-      if (portalUser) {
+    if (!isFirestoreMode && (authStatus.needsServerlessConnect || !activeTokenGetter)) {
+      if (activePortalUser) {
         ssoAttemptedRef.current = true;
         activatePortalLeaveFallback();
       }
@@ -956,64 +949,62 @@ export function LeaveModuleWorkspace({
     }
 
     ssoAttemptedRef.current = true;
-    let cancelled = false;
+    const runId = ++ssoRunIdRef.current;
     setSsoBusy(true);
 
     (async () => {
       try {
-        const idToken = getFirebaseIdToken ? await getFirebaseIdToken() : null;
-        if (cancelled) return;
-        const effectiveToken = idToken || (isFirestoreMode && portalUser ? 'unified-cloud' : null);
+        const idToken = activeTokenGetter ? await activeTokenGetter() : null;
+        if (runId !== ssoRunIdRef.current) return;
+        const effectiveToken = idToken || (isFirestoreMode && activePortalUser ? 'unified-cloud' : null);
         if (effectiveToken) {
           const res = await ssoLoginWithFirebaseToken<StaffUser>(effectiveToken);
-          if (cancelled) return;
+          if (runId !== ssoRunIdRef.current) return;
           if (res && res.token && res.user) {
             setAuthToken(res.token);
             await handleAuthenticated(res.user);
             return;
           }
         }
-        if (!cancelled && portalUser) {
+        if (runId === ssoRunIdRef.current && activePortalUser) {
           activatePortalLeaveFallback();
         }
       } catch (err) {
-        if (cancelled) return;
+        if (runId !== ssoRunIdRef.current) return;
         const msg = err instanceof Error ? err.message : '';
+        const curLang = langRef.current;
         const notice = msg.includes('SSO_UNVERIFIED')
-          ? lang === 'si'
+          ? curLang === 'si'
             ? 'ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම පිවිස ඇත (Google Sheet SSO තහවුරු කිරීම පොරොත්තු වේ).'
-            : lang === 'ta'
+            : curLang === 'ta'
               ? 'பிரதான கணக்கின் மூலம் நேரடியாக உள்நுழைந்துள்ளீர்கள் (Google Sheet SSO நிலுவையில் உள்ளது).'
               : 'Opened directly from your portal account (Google Sheet SSO verification pending).'
           : undefined;
-        if (portalUser) {
+        if (activePortalUser) {
           activatePortalLeaveFallback(notice);
         } else if (msg.includes('SSO_NOT_CONFIGURED')) {
           setSessionNotice(
-            lang === 'si'
+            curLang === 'si'
               ? 'ස්වයංක්‍රීය පිවිසුම සඳහා කරුණාකර Apps Script Hub හි නව Code.gs යාවත්කාලීන කර Deploy කරන්න.'
-              : lang === 'ta'
+              : curLang === 'ta'
                 ? 'தானியங்கி உள்நுழைவுக்கு புதிய Code.gs ஐ புதுப்பித்து Deploy செய்யவும்.'
                 : 'To enable seamless auto-login without NIC, re-deploy the updated Code.gs in Google Apps Script.'
           );
         }
       } finally {
-        if (!cancelled) setSsoBusy(false);
+        if (runId === ssoRunIdRef.current) {
+          setSsoBusy(false);
+        }
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [
     authStatus.checked,
     authStatus.needsServerlessConnect,
     currentUser,
-    getFirebaseIdToken,
-    portalUser,
+    officeId,
+    externalScriptUrl,
     activatePortalLeaveFallback,
     handleAuthenticated,
-    lang,
   ]);
 
   const handleLogout = () => {

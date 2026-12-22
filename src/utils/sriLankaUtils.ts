@@ -16,7 +16,7 @@ import {
 export const BOOTSTRAP_SUPER_ADMIN_EMAIL = 'yureship@gmail.com';
 export const SUPER_ADMIN_DISPLAY_NAME = 'Super Admin';
 export const DEFAULT_SHEET_OWNER_EMAIL = 'matarasocialservice@gmail.com';
-export const STATE_EMBLEM_URL = '/assets/aistudio/images_7190501d.png';
+export const STATE_EMBLEM_URL = '/assets/aistudio/sri-lanka-government-logo-png_seeklogo-213849_e63665be.png';
 
 export function normalizeNic(raw: string): string {
   return raw.trim().replace(/\s+/g, '').toUpperCase();

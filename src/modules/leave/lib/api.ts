@@ -95,10 +95,10 @@ export function getConfiguredAppsScriptUrl(): string | null {
     return injectedAppsScriptUrl;
   }
 
+  if (injectedAppsScriptUrl) return injectedAppsScriptUrl;
+
   const fromEnv = validateAppsScriptWebAppUrl(ENV_APPS_SCRIPT_URL);
   if (fromEnv) return fromEnv;
-
-  if (injectedAppsScriptUrl) return injectedAppsScriptUrl;
 
   if (typeof window !== 'undefined') {
     try {
