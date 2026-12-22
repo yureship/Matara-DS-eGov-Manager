@@ -992,6 +992,10 @@ export function LeaveModuleWorkspace({
               : curLang === 'ta'
                 ? 'தானியங்கி உள்நுழைவுக்கு புதிய Code.gs ஐ புதுப்பித்து Deploy செய்யவும்.'
                 : 'Re-deploy the latest Code.gs in Google Apps Script to load all live Google Sheet data automatically.'
+            : configuredGasUrl && /script\.external_request|UrlFetchApp\.fetch/i.test(msg)
+              ? curLang === 'si'
+                ? 'Google Sheet SSO අවසරය (UrlFetchApp) තවම ලබා දී නැත: Apps Script → appsscript.json update කරන්න, "authorizeSsoExternalRequest" තෝරා Run → Review permissions → Allow ඔබන්න, ඉන්පසු Manage deployments → Edit → New version → Deploy කරන්න.'
+                : 'Apps Script lacks UrlFetchApp permission (script.external_request). Update appsscript.json, run authorizeSsoExternalRequest -> Review permissions -> Allow, then Deploy -> Manage deployments -> Edit -> New version.'
             : configuredGasUrl && msg
               ? curLang === 'si'
                 ? `Google Sheet දත්ත ලබාගැනීමේදී දෝෂයක් ඇතිවිය: ${msg}`
@@ -2862,7 +2866,7 @@ export function LeaveModuleWorkspace({
                             )}
                       </button>
                     </form>
-                    {quickSheetFeedback && (
+                    {quickSheetFeedback && !(quickSheetFeedback.type === 'ok' && sessionNotice) && (
                       <p
                         className={`text-xs font-semibold ${
                           quickSheetFeedback.type === 'ok'

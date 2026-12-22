@@ -54,20 +54,24 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
     try {
       await onNicSignIn(nic.trim(), password);
     } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : '';
       setLocalMsg({
         type: 'err',
-        text:
-          err instanceof Error &&
-          (err.message.includes('invalid-credential') || err.message.includes('wrong-password'))
+        text: rawMsg.includes('auth/network-request-failed')
+          ? t(
+              lang,
+              'අන්තර්ජාල සම්බන්ධතාව හෝ Firewall / Ad-Blocker / VPN එකක් මගින් Google පිවිසුම් සේවාව අවහිර වී ඇත (auth/network-request-failed). කරුණාකර අන්තර්ජාලය, පරිගණකයේ දිනය/වේලාව පරීක්ෂා කර Incognito window එකකින් හෝ වෙනත් network එකකින් (උදා: Hotspot) උත්සාහ කරන්න.',
+              'Network blocked while reaching Google sign-in (auth/network-request-failed). Check internet, Windows date/time, disable ad-blockers/VPN/firewall, or try an Incognito window / Mobile Hotspot.',
+              'இணைய இணைப்பு அல்லது Firewall/Ad-Blocker காரணமாக உள்நுழைவு தடுக்கப்பட்டுள்ளது (auth/network-request-failed). Incognito சாளரம் அல்லது வேறு இணைய இணைப்பில் முயற்சிக்கவும்.'
+            )
+          : rawMsg.includes('invalid-credential') || rawMsg.includes('wrong-password')
             ? t(
                 lang,
                 'NIC / පරිශීලක නාමය හෝ මුරපදය වැරදිය. කරුණාකර නැවත පරීක්ෂා කරන්න.',
                 'Invalid NIC / Username or password. Please check and try again.',
                 'தவறான NIC / பயனர் பெயர் அல்லது கடவுச்சொல்.'
               )
-            : err instanceof Error
-            ? err.message
-            : 'NIC / Username sign-in failed.',
+            : rawMsg || 'NIC / Username sign-in failed.',
       });
     } finally {
       setBusyAuth(false);
@@ -82,9 +86,17 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
     try {
       await onEmailSignIn(email.trim(), password);
     } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : '';
       setLocalMsg({
         type: 'err',
-        text: err instanceof Error ? err.message : 'Email sign-in failed.',
+        text: rawMsg.includes('auth/network-request-failed')
+          ? t(
+              lang,
+              'අන්තර්ජාල සම්බන්ධතාව හෝ Firewall / Ad-Blocker / VPN එකක් මගින් Google පිවිසුම් සේවාව අවහිර වී ඇත (auth/network-request-failed). කරුණාකර Incognito window එකකින් හෝ වෙනත් network එකකින් (උදා: Hotspot) උත්සාහ කරන්න.',
+              'Network blocked while reaching Google sign-in (auth/network-request-failed). Check internet, date/time, disable ad-blockers/VPN, or try Incognito / Hotspot.',
+              'இணைய இணைப்பு தடுக்கப்பட்டுள்ளது (auth/network-request-failed). Incognito அல்லது வேறு இணையத்தில் முயற்சிக்கவும்.'
+            )
+          : rawMsg || 'Email sign-in failed.',
       });
     } finally {
       setBusyAuth(false);

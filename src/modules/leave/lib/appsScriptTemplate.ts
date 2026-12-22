@@ -3,6 +3,12 @@ export const APPS_SCRIPT_MANIFEST = `{
   "dependencies": {},
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/spreadsheets",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/script.external_request",
+    "https://www.googleapis.com/auth/script.send_mail"
+  ],
   "webapp": {
     "executeAs": "USER_DEPLOYING",
     "access": "ANYONE_ANONYMOUS"
@@ -468,6 +474,20 @@ function initializeSpreadsheet() {
   } catch (ignore) {}
 
   return { ok: true, spreadsheetUrl: ss.getUrl(), spreadsheetName: ss.getName() };
+}
+
+/**
+ * One-time Authorization Helper (Run from Apps Script Editor toolbar to grant UrlFetchApp permission for SSO).
+ * Does NOT modify or delete any Google Sheet data.
+ */
+function authorizeSsoExternalRequest() {
+  var resp = UrlFetchApp.fetch('https://www.googleapis.com/generate_204', {
+    method: 'get',
+    muteHttpExceptions: true
+  });
+  var code = resp.getResponseCode();
+  Logger.log('SUCCESS: External request (UrlFetchApp) authorized! HTTP ' + code);
+  return { ok: true, httpStatus: code };
 }
 
 function ensureSchemaReady_(ss) {
