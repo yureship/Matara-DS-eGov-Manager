@@ -127,7 +127,9 @@ import {
   listGovernancePlans,
   listInterOfficeTransfers,
   listLeaveEscalations,
+  DashboardLeaveAlertItem,
   listOfficeDirectory,
+  listOfficeLeaveRequestsForAlerts,
   listOfficerProgress,
   listSectionSchemas,
   listStaffMembers,
@@ -200,6 +202,7 @@ import { InventoryDashboard } from './components/InventoryDashboard';
 import { PostMailDashboard } from './components/PostMailDashboard';
 import { InstitutionalProgressWorkspace } from './components/InstitutionalProgressWorkspace';
 import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
+import { setAuthToken as clearLeaveAuthToken } from './modules/leave/lib/api';
 import { PersonalFilesModuleWorkspace } from './modules/personal-files/PersonalFilesModuleWorkspace';
 import { OfficialFilesModuleWorkspace } from './modules/official-files/OfficialFilesModuleWorkspace';
 import {
@@ -257,6 +260,24 @@ function needsEmailVerificationGate(u: User): boolean {
   if (isSyntheticNicEmail(u.email)) return false;
   if (u.providerData.some((p) => p.providerId === 'password')) return false;
   return true;
+}
+
+function validGasUrlOnly(raw: string | undefined): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'script.google.com' || parsed.hostname === 'script.googleusercontent.com') &&
+      parsed.pathname.startsWith('/macros/s/')
+    ) {
+      return `${parsed.origin}${parsed.pathname}`;
+    }
+  } catch {
+    // Not a valid URL
+  }
+  return '';
 }
 
 function WorkspaceApp() {
@@ -317,6 +338,7 @@ function WorkspaceApp() {
   const [leaveEscalations, setLeaveEscalations] = useState<LeaveEscalationRecord[]>([]);
   const [interOfficeTransfers, setInterOfficeTransfers] = useState<InterOfficeTransferRecord[]>([]);
   const [appNotifications, setAppNotifications] = useState<AppNotificationRecord[]>([]);
+  const [leaveAlertItems, setLeaveAlertItems] = useState<DashboardLeaveAlertItem[]>([]);
   const [showNotificationsDrawer, setShowNotificationsDrawer] = useState(false);
   const [qrVerifyOpen, setQrVerifyOpen] = useState(Boolean(initialRoute.verifyCode));
   const [qrVerifyInitialCode, setQrVerifyInitialCode] = useState(initialRoute.verifyCode);
@@ -530,18 +552,20 @@ function WorkspaceApp() {
         setExternalAppsLoaded(true);
       }
 
-      const [offDir, distSubs, leaveEscs, interTrfs, notifs] = await Promise.all([
+      const [offDir, distSubs, leaveEscs, interTrfs, notifs, leaveAlerts] = await Promise.all([
         listOfficeDirectory().catch(() => []),
         listDistrictSubmissions(resolved).catch(() => []),
         listLeaveEscalations(resolved).catch(() => []),
         listInterOfficeTransfers(resolved).catch(() => []),
         listAppNotifications(resolved).catch(() => []),
+        listOfficeLeaveRequestsForAlerts(resolved).catch(() => []),
       ]);
       setOfficeDirectory(offDir);
       setDistrictSubmissions(distSubs);
       setLeaveEscalations(leaveEscs);
       setInterOfficeTransfers(interTrfs);
       setAppNotifications(notifs);
+      setLeaveAlertItems(leaveAlerts);
 
       if (resolved.isSystemAdmin || resolved.isSuperAdmin || resolved.isDistrictOversight) {
         const logs = await listAuditLogs(resolved.isSuperAdmin);
@@ -770,9 +794,18 @@ function WorkspaceApp() {
   };
 
   const handleSignOut = async () => {
+    clearLeaveAuthToken(null);
     try {
       window.sessionStorage.removeItem('mds_leave_session_token');
-      window.sessionStorage.removeItem('matara_pfms_session_v1');
+      window.sessionStorage.removeItem('mds_leave_session_owner');
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i += 1) {
+        const k = window.sessionStorage.key(i);
+        if (k && (k.startsWith('mds_leave_session_') || k.startsWith('matara_pfms_session_v1'))) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
     } catch {
       // Ignore storage access restrictions
     }
@@ -1703,8 +1736,9 @@ function WorkspaceApp() {
             <div className="space-y-4">
               {activeView === 'leave_management' ? (
                 <LeaveModuleWorkspace
+                  key={`leave-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
                   externalScriptUrl={
-                    externalAppsConfig.leaveAppUrl ||
+                    validGasUrlOnly(externalAppsConfig.leaveAppUrl) ||
                     (identity.officeId === 'MATARA_KS' ? undefined : '')
                   }
                   officeId={identity.officeId}
@@ -1718,11 +1752,27 @@ function WorkspaceApp() {
                   getFirebaseIdToken={getPortalFirebaseIdToken}
                   portalUser={pfmsPortalUser}
                   portalStaffMembers={staffMembers}
+                  onSaveAppsScriptUrl={
+                    showAdminTab
+                      ? async (url) => {
+                          const next = {
+                            leaveAppUrl: url,
+                            leaveAppLabel: externalAppsConfig.leaveAppLabel || 'Leave Management System',
+                            personalFilesAppUrl: externalAppsConfig.personalFilesAppUrl || '',
+                            personalFilesAppLabel:
+                              externalAppsConfig.personalFilesAppLabel || 'Personal Files System',
+                          };
+                          await saveExternalAppsConfig(next, user, identity.officeId);
+                          setExternalAppsConfig({ ...next, updatedByUid: user.uid });
+                        }
+                      : undefined
+                  }
                 />
               ) : (
                 <PersonalFilesModuleWorkspace
+                  key={`pfms-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
                   externalGasUrl={
-                    externalAppsConfig.personalFilesAppUrl ||
+                    validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ||
                     (identity.officeId === 'MATARA_KS' ? undefined : '')
                   }
                   officeId={identity.officeId}
@@ -2012,12 +2062,15 @@ function WorkspaceApp() {
                   currentOfficerDesignation={currentRoleLabel}
                   currentOfficerPhoto={currentAvatarUrl}
                   currentOfficerRole={identity.effectiveRole}
+                  currentOfficerDivision={identity.staffProfile?.staffDivision || ''}
                   subjectRecords={subjectRecords}
                   officerProgress={officerProgress}
                   beneficiaries={beneficiaries}
                   welfareActivities={welfareActivities}
                   voluntaryOrgs={voluntaryOrgs}
                   staffMembers={staffMembers}
+                  governancePlans={governancePlans}
+                  leaveAlerts={leaveAlertItems}
                   schemas={sectionSchemas}
                   assignedBranches={assignedBranches}
                   assignedSections={assignedSections}
@@ -2034,6 +2087,10 @@ function WorkspaceApp() {
                   lang={lang}
                   governanceCounts={governanceCounts}
                   adminReportCompletedCount={adminReportCompletedCount}
+                  onOpenLeave={() => {
+                    setActiveView('leave_management');
+                    setMobileMenuOpen(false);
+                  }}
                   onOpenGovernanceView={(view) => {
                     setActiveView(view);
                     setMobileMenuOpen(false);
@@ -2445,8 +2502,9 @@ function WorkspaceApp() {
                   ) : (
                     <>
                       <LeaveModuleWorkspace
+                        key={`leave-emb-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
                         externalScriptUrl={
-                          externalAppsConfig.leaveAppUrl ||
+                          validGasUrlOnly(externalAppsConfig.leaveAppUrl) ||
                           (identity.officeId === 'MATARA_KS' ? undefined : '')
                         }
                         officeId={identity.officeId}
@@ -2460,6 +2518,21 @@ function WorkspaceApp() {
                         getFirebaseIdToken={getPortalFirebaseIdToken}
                         portalUser={pfmsPortalUser}
                         portalStaffMembers={staffMembers}
+                        onSaveAppsScriptUrl={
+                          showAdminTab
+                            ? async (url) => {
+                                const next = {
+                                  leaveAppUrl: url,
+                                  leaveAppLabel: externalAppsConfig.leaveAppLabel || 'Leave Management System',
+                                  personalFilesAppUrl: externalAppsConfig.personalFilesAppUrl || '',
+                                  personalFilesAppLabel:
+                                    externalAppsConfig.personalFilesAppLabel || 'Personal Files System',
+                                };
+                                await saveExternalAppsConfig(next, user, identity.officeId);
+                                setExternalAppsConfig({ ...next, updatedByUid: user.uid });
+                              }
+                            : undefined
+                        }
                       />
                       {showAdminTab && (
                         <details className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 no-print">
@@ -2521,7 +2594,7 @@ function WorkspaceApp() {
                     <>
                       <PersonalFilesModuleWorkspace
                         externalGasUrl={
-                          externalAppsConfig.personalFilesAppUrl ||
+                          validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ||
                           (identity.officeId === 'MATARA_KS' ? undefined : '')
                         }
                         officeId={identity.officeId}

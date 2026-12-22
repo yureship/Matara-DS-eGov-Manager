@@ -99,7 +99,7 @@ export function PersonalFilesModuleWorkspace({
   portalStaffMembers = [],
   getFirebaseIdToken,
 }: PersonalFilesModuleWorkspaceProps) {
-  const sessionStorageKey = `${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}`;
+  const sessionStorageKey = `${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}_${portalUser?.uid || 'anon'}`;
   const [status, setStatus] = useState<SystemStatusInfo>({
     initialized: false,
     mode: 'sandbox',
@@ -109,7 +109,9 @@ export function PersonalFilesModuleWorkspace({
   const [statusLoaded, setStatusLoaded] = useState(false);
   const [session, setSession] = useState<AuthSession | null>(() => {
     try {
-      const raw = window.sessionStorage.getItem(`${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}`);
+      const raw = window.sessionStorage.getItem(
+        `${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}_${portalUser?.uid || 'anon'}`
+      );
       if (!raw) return null;
       const parsed = JSON.parse(raw) as AuthSession;
       if (parsed && (parsed.mode === 'gas' || parsed.mode === 'firestore') && parsed.token) {

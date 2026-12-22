@@ -51,6 +51,7 @@ import { StaffAvatar } from './components/StaffAvatar.tsx';
 import {
   apiRequest,
   connectServerlessAppsScript,
+  ensureAuthTokenMatchesOwner,
   getBackendMode,
   getAuthToken,
   getConfiguredAppsScriptUrl,
@@ -526,26 +527,38 @@ export function LeaveModuleWorkspace({
   const langRef = useRef(lang);
   langRef.current = lang;
 
+  const portalOwnerKey = portalUser
+    ? `${portalUser.uid || ''}::${(portalUser.nic || '').trim().toUpperCase()}::${(portalUser.email || '').trim().toLowerCase()}`
+    : null;
+
   useEffect(() => {
     setInjectedAppsScriptUrl(
       externalScriptUrl ? externalScriptUrl : null,
       externalScriptUrl !== undefined
     );
-    const nextContextKey = `${officeId || 'MATARA_KS'}::${externalScriptUrl ?? 'DEFAULT'}`;
-    if (prevContextKeyRef.current !== null && prevContextKeyRef.current !== nextContextKey) {
+    const tokenMatches = ensureAuthTokenMatchesOwner(portalOwnerKey);
+    const nextContextKey = `${officeId || 'MATARA_KS'}::${externalScriptUrl ?? 'DEFAULT'}::${portalOwnerKey || 'ANON'}`;
+    if (!tokenMatches || (prevContextKeyRef.current !== null && prevContextKeyRef.current !== nextContextKey)) {
       ssoAttemptedRef.current = false;
       ssoRunIdRef.current += 1;
       setSsoBusy(false);
       manualLogoutRef.current = false;
       setAuthToken(null);
       setCurrentUser(null);
+      setRequests([]);
+      setFieldDuties([]);
+      setGeneral177Claims([]);
+      setAttendanceRecords([]);
+      setMissedFingerprintAcks([]);
+      setAllUsers([]);
+      setAuditLogs([]);
       setRules(null);
       setIsPortalLocalMode(false);
       setSessionNotice('');
     }
     prevContextKeyRef.current = nextContextKey;
     checkBootstrapStatus();
-  }, [officeId, externalScriptUrl, checkBootstrapStatus]);
+  }, [officeId, externalScriptUrl, portalOwnerKey, checkBootstrapStatus]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -688,6 +701,30 @@ export function LeaveModuleWorkspace({
           staff: StaffDirectoryEntry[];
           users?: StaffUser[];
         }>('/api/bootstrap-workspace');
+
+        const activePortalUser = portalUserRef.current;
+        if (activePortalUser) {
+          const isPortalSuper =
+            Boolean(activePortalUser.isSuperAdmin) || activePortalUser.role === 'super_admin';
+          const portalNic = (activePortalUser.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const bundleNic = (bundle.user?.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const roleEscalatedToSuper = !isPortalSuper && bundle.user?.role === 'SUPER_ADMIN';
+          const nicMismatch = Boolean(portalNic && bundleNic && portalNic !== bundleNic);
+          if (roleEscalatedToSuper || nicMismatch) {
+            setAuthToken(null);
+            setCurrentUser(null);
+            setRequests([]);
+            setFieldDuties([]);
+            setGeneral177Claims([]);
+            setAttendanceRecords([]);
+            setMissedFingerprintAcks([]);
+            setAllUsers([]);
+            setAuditLogs([]);
+            ssoAttemptedRef.current = false;
+            ssoRunIdRef.current += 1;
+            throw new Error('Leave session belonged to another user and has been reset.');
+          }
+        }
 
         const activeUser = userProfile || bundle.user;
         setCurrentUser(bundle.user);
@@ -967,7 +1004,10 @@ export function LeaveModuleWorkspace({
           const res = await ssoLoginWithFirebaseToken<StaffUser>(effectiveToken);
           if (runId !== ssoRunIdRef.current) return;
           if (res && res.token && res.user) {
-            setAuthToken(res.token);
+            const ownerKey = activePortalUser
+              ? `${activePortalUser.uid || ''}::${(activePortalUser.nic || '').trim().toUpperCase()}::${(activePortalUser.email || '').trim().toLowerCase()}`
+              : null;
+            setAuthToken(res.token, ownerKey);
             await handleAuthenticated(res.user);
             return;
           }

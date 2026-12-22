@@ -5,9 +5,17 @@ import {
 } from './firestoreLeaveAdapter.ts';
 
 const STORAGE_KEY_TOKEN = 'mds_leave_session_token';
+const STORAGE_KEY_TOKEN_OWNER = 'mds_leave_session_owner';
 let inMemoryToken: string | null = (() => {
   try {
     return typeof window !== 'undefined' ? window.sessionStorage.getItem(STORAGE_KEY_TOKEN) : null;
+  } catch {
+    return null;
+  }
+})();
+let inMemoryTokenOwner: string | null = (() => {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(STORAGE_KEY_TOKEN_OWNER) : null;
   } catch {
     return null;
   }
@@ -30,19 +38,40 @@ export class ServerlessSetupRequiredError extends Error {
   }
 }
 
-export function setAuthToken(token: string | null): void {
+export function setAuthToken(token: string | null, ownerKey?: string | null): void {
   inMemoryToken = token;
+  inMemoryTokenOwner = token ? (ownerKey || null) : null;
   if (typeof window !== 'undefined') {
     try {
       if (token) {
         window.sessionStorage.setItem(STORAGE_KEY_TOKEN, token);
+        if (ownerKey) {
+          window.sessionStorage.setItem(STORAGE_KEY_TOKEN_OWNER, ownerKey);
+        } else {
+          window.sessionStorage.removeItem(STORAGE_KEY_TOKEN_OWNER);
+        }
       } else {
         window.sessionStorage.removeItem(STORAGE_KEY_TOKEN);
+        window.sessionStorage.removeItem(STORAGE_KEY_TOKEN_OWNER);
       }
     } catch {
       // Ignore storage access restrictions
     }
   }
+}
+
+export function getAuthTokenOwner(): string | null {
+  return inMemoryTokenOwner;
+}
+
+export function ensureAuthTokenMatchesOwner(expectedOwnerKey: string | null): boolean {
+  if (!expectedOwnerKey) return true;
+  if (!inMemoryToken) return true;
+  if (inMemoryTokenOwner !== expectedOwnerKey) {
+    setAuthToken(null);
+    return false;
+  }
+  return true;
 }
 
 export function getAuthToken(): string | null {
