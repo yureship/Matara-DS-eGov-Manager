@@ -224,13 +224,18 @@ export const ConnectedAppsWorkspace: React.FC<ConnectedAppsWorkspaceProps> = ({
                 className="w-full px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
               />
               <label className="block text-xs font-bold text-emerald-950 dark:text-emerald-100 pt-1">
-                {t(lang, 'Leave App Web URL (https://...)', 'Leave App URL (https://...)', 'Leave URL')}
+                {t(
+                  lang,
+                  'Leave Google Apps Script URL (/exec)',
+                  'Leave Google Apps Script URL (/exec)',
+                  'Leave Google Apps Script URL (/exec)'
+                )}
               </label>
               <input
                 type="url"
                 value={leaveUrlDraft}
                 onChange={(e) => setLeaveUrlDraft(e.target.value)}
-                placeholder="https://your-leave-app.pages.dev"
+                placeholder="https://script.google.com/macros/s/AKfycb.../exec"
                 className="w-full px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular text-slate-900 dark:text-white"
               />
             </div>
@@ -247,13 +252,18 @@ export const ConnectedAppsWorkspace: React.FC<ConnectedAppsWorkspaceProps> = ({
                 className="w-full px-3 py-2 rounded-lg border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
               />
               <label className="block text-xs font-bold text-sky-950 dark:text-sky-100 pt-1">
-                {t(lang, 'Personal Files App URL (https://...)', 'Personal Files URL (https://...)', 'Personal File URL')}
+                {t(
+                  lang,
+                  'Personal Files Google Apps Script URL (/exec)',
+                  'Personal Files Google Apps Script URL (/exec)',
+                  'Personal Files Google Apps Script URL (/exec)'
+                )}
               </label>
               <input
                 type="url"
                 value={personalUrlDraft}
                 onChange={(e) => setPersonalUrlDraft(e.target.value)}
-                placeholder="https://your-personal-files-app.pages.dev"
+                placeholder="https://script.google.com/macros/s/AKfycb.../exec"
                 className="w-full px-3 py-2 rounded-lg border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular text-slate-900 dark:text-white"
               />
             </div>

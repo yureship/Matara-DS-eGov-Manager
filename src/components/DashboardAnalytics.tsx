@@ -27,6 +27,7 @@ import {
   Beneficiary,
   BranchId,
   GovernanceModuleId,
+  GovernancePlanRecord,
   OfficerProgress,
   ProgressStatus,
   ReportingPeriodScope,
@@ -39,7 +40,7 @@ import {
   WelfareActivity,
   WorkspaceSectionId,
 } from '../types';
-import { OfficerProgressInput } from '../services/firestoreService';
+import { DashboardLeaveAlertItem, OfficerProgressInput } from '../services/firestoreService';
 import {
   DS_BRANCHES_8,
   getCombinedSubSections,
@@ -60,6 +61,7 @@ import {
 } from '../utils/autoFillAndAiHelpers';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DashboardActionAlertsPanel } from './DashboardActionAlertsPanel';
 import { DivisionMetricItem, DivisionProgressPieChart } from './DivisionProgressPieChart';
 import { OfficerAccessEditModal } from './OfficerAccessEditModal';
 import { StaffUpdatePayload } from './BranchAccessManager';
@@ -82,12 +84,15 @@ interface DashboardAnalyticsProps {
   currentOfficerDesignation: string;
   currentOfficerPhoto: string;
   currentOfficerRole: string;
+  currentOfficerDivision?: string;
   subjectRecords: SubjectRecord[];
   officerProgress: OfficerProgress[];
   beneficiaries: Beneficiary[];
   welfareActivities: WelfareActivity[];
   voluntaryOrgs: VoluntaryOrg[];
   staffMembers: StaffMember[];
+  governancePlans?: GovernancePlanRecord[];
+  leaveAlerts?: DashboardLeaveAlertItem[];
   schemas: Record<string, SectionSchema>;
   assignedBranches: BranchId[];
   assignedSections: SectionId[];
@@ -101,6 +106,7 @@ interface DashboardAnalyticsProps {
   governanceCounts?: Partial<Record<GovernanceModuleId, number>>;
   adminReportCompletedCount?: number;
   onOpenGovernanceView?: (view: DashboardGovernanceView) => void;
+  onOpenLeave?: () => void;
   onOpenSection: (sectionId: WorkspaceSectionId, subSectionId?: SubSectionId) => void;
   onCreateProgress: (input: OfficerProgressInput) => Promise<void>;
   onUpdateProgressStatus: (id: string, status: ProgressStatus, completedCount: number, targetCount: number) => Promise<void>;
@@ -124,12 +130,15 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   currentOfficerDesignation,
   currentOfficerPhoto,
   currentOfficerRole,
+  currentOfficerDivision = '',
   subjectRecords,
   officerProgress,
   beneficiaries,
   welfareActivities,
   voluntaryOrgs,
   staffMembers,
+  governancePlans = [],
+  leaveAlerts = [],
   schemas,
   assignedBranches,
   assignedSections,
@@ -143,6 +152,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   governanceCounts = {},
   adminReportCompletedCount = 0,
   onOpenGovernanceView,
+  onOpenLeave,
   onOpenSection,
   onCreateProgress,
   onUpdateProgressStatus,
@@ -726,6 +736,24 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
           </a>
         </div>
       </div>
+
+      {/* Role-based Action Alerts: Leave + Post/Mail by Post Mode */}
+      <DashboardActionAlertsPanel
+        currentUserUid={currentUserUid}
+        currentOfficerRole={currentOfficerRole}
+        currentOfficerDivision={currentOfficerDivision}
+        isExecutiveOversight={isExecutiveOversight}
+        isSuperAdmin={isSuperAdmin}
+        isSystemAdmin={isSystemAdmin}
+        assignedBranches={assignedBranches}
+        assignedSections={assignedSections}
+        staffMembers={staffMembers}
+        governancePlans={governancePlans}
+        leaveAlerts={leaveAlerts}
+        lang={lang}
+        onOpenLeave={() => onOpenLeave?.()}
+        onOpenPostMail={() => onOpenGovernanceView?.('post_mail')}
+      />
 
       {/* Executive Summary Metrics Strip (hidden for Super Admin) */}
       {currentOfficerRole !== 'super_admin' && (

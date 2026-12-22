@@ -2570,3 +2570,91 @@ export async function incrementAiDailyUsageQuota(
   }
 }
 
+export interface DashboardLeaveAlertItem {
+  id: string;
+  officeId: string;
+  userId: string;
+  refNumber: string;
+  employeeName: string;
+  designation: string;
+  division: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  workingDays: number;
+  status: string;
+  coveringOfficerId?: string;
+  coveringDone?: boolean;
+  recommendOfficerId?: string;
+  approveOfficerId?: string;
+}
+
+export async function listOfficeLeaveRequestsForAlerts(
+  identity: ResolvedIdentity
+): Promise<DashboardLeaveAlertItem[]> {
+  try {
+    const safeOfficeId = clip(identity.officeId || DEFAULT_OFFICE_ID, 64).replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_'
+    );
+    const q = query(
+      collection(db, 'leave_requests'),
+      where('officeId', '==', safeOfficeId),
+      limit(300)
+    );
+    const snap = await getDocs(q);
+    const items: DashboardLeaveAlertItem[] = [];
+    for (const d of snap.docs) {
+      const raw = d.data() as {
+        officeId?: string;
+        userId?: string;
+        leaveType?: string;
+        startDate?: string;
+        endDate?: string;
+        workingDays?: number;
+        status?: string;
+        coveringOfficerId?: string;
+        recommendOfficerId?: string;
+        approveOfficerId?: string;
+        details?: {
+          refNumber?: string;
+          employeeName?: string;
+          designation?: string;
+          division?: string;
+          coveringStatus?: string;
+          coveringAcceptedAt?: string;
+        };
+      };
+      const st = String(raw.status || '').toUpperCase();
+      if (st !== 'PENDING' && st !== 'RECOMMENDED') continue;
+      const details = raw.details || {};
+      const covId = raw.coveringOfficerId || undefined;
+      const coveringDone =
+        !covId ||
+        details.coveringStatus === 'ACCEPTED' ||
+        Boolean(details.coveringAcceptedAt);
+      items.push({
+        id: d.id,
+        officeId: String(raw.officeId || safeOfficeId),
+        userId: String(raw.userId || ''),
+        refNumber: String(details.refNumber || d.id.slice(0, 10)),
+        employeeName: String(details.employeeName || 'Officer'),
+        designation: String(details.designation || 'Officer'),
+        division: String(details.division || 'General'),
+        leaveType: String(raw.leaveType || 'CASUAL'),
+        startDate: String(raw.startDate || ''),
+        endDate: String(raw.endDate || ''),
+        workingDays: Number(raw.workingDays || 0),
+        status: st,
+        coveringOfficerId: covId,
+        coveringDone,
+        recommendOfficerId: raw.recommendOfficerId || undefined,
+        approveOfficerId: raw.approveOfficerId || undefined,
+      });
+    }
+    return items.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+  } catch {
+    return [];
+  }
+}
+

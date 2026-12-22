@@ -13,6 +13,7 @@ import {
 import {
   getAppsScriptStatus,
   getBackendMode,
+  getConfiguredAppsScriptUrl,
   isAppsScriptLockedByEnv,
   loadAllFromGoogleSheet,
   saveAppsScriptConfig,
@@ -25,10 +26,15 @@ import type { AppsScriptConfig } from '../types/leave.ts';
 
 interface AppsScriptHubProps {
   lang: Lang;
+  isPortalLocalMode?: boolean;
   onDataLoaded?: () => Promise<void> | void;
 }
 
-export const AppsScriptHub: React.FC<AppsScriptHubProps> = ({ lang, onDataLoaded }) => {
+export const AppsScriptHub: React.FC<AppsScriptHubProps> = ({
+  lang,
+  isPortalLocalMode = false,
+  onDataLoaded,
+}) => {
   const [config, setConfig] = useState<AppsScriptConfig | null>(null);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [sharedSecret, setSharedSecret] = useState('');
@@ -42,15 +48,33 @@ export const AppsScriptHub: React.FC<AppsScriptHubProps> = ({ lang, onDataLoaded
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const loadConfig = async () => {
+    const localUrl = getConfiguredAppsScriptUrl() || '';
+    if (isPortalLocalMode) {
+      setWebhookUrl(localUrl);
+      setConfig({
+        webhookUrl: localUrl,
+        hasSharedSecret: false,
+        autoSyncOnMutation: true,
+        lastSyncStatus: 'IDLE',
+      });
+      setFeedback(null);
+      return;
+    }
     try {
       const data = await getAppsScriptStatus();
       setConfig(data.config);
-      setWebhookUrl(data.config.webhookUrl || '');
+      setWebhookUrl(data.config.webhookUrl || localUrl);
       setAutoSyncOnMutation(
         data.config.webhookUrl ? data.config.autoSyncOnMutation : true
       );
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Failed to load configuration' });
+      const msg = err instanceof Error ? err.message : 'Failed to load configuration';
+      if (/session expired|invalid/i.test(msg)) {
+        setWebhookUrl(localUrl);
+        setFeedback(null);
+      } else {
+        setFeedback({ type: 'err', text: msg });
+      }
     }
   };
 

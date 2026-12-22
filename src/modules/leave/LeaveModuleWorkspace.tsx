@@ -189,6 +189,7 @@ export interface LeaveModuleWorkspaceProps {
   getFirebaseIdToken?: () => Promise<string | null>;
   portalUser?: LeavePortalUser;
   portalStaffMembers?: LeavePortalStaffMember[];
+  onSaveAppsScriptUrl?: (url: string) => Promise<void>;
 }
 
 const DEFAULT_PORTAL_LEAVE_RULES: CircularRules = {
@@ -267,10 +268,17 @@ export function LeaveModuleWorkspace({
   getFirebaseIdToken,
   portalUser,
   portalStaffMembers = [],
+  onSaveAppsScriptUrl,
 }: LeaveModuleWorkspaceProps) {
   const [lang, setLang] = useState<Lang>(mainLang);
   const [theme, setTheme] = useState<'light' | 'dark'>(mainTheme);
   const [isPortalLocalMode, setIsPortalLocalMode] = useState(false);
+  const isPortalLocalModeRef = useRef(false);
+  isPortalLocalModeRef.current = isPortalLocalMode;
+  const [quickSheetUrl, setQuickSheetUrl] = useState('');
+  const [quickSheetBusy, setQuickSheetBusy] = useState(false);
+  const [quickSheetFeedback, setQuickSheetFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [showQuickSheetForm, setShowQuickSheetForm] = useState(false);
 
   useEffect(() => {
     setLang(mainLang);
@@ -657,8 +665,8 @@ export function LeaveModuleWorkspace({
     };
   }, [currentUser, lang, backupRefreshTick]);
 
-  const loadWorkspaceData = useCallback(async (userProfile?: StaffUser) => {
-    if (isPortalLocalMode || !getAuthToken()) {
+  const loadWorkspaceData = useCallback(async (userProfile?: StaffUser, forceLive = false) => {
+    if ((!forceLive && isPortalLocalModeRef.current) || !getAuthToken()) {
       setGeneral177Claims(loadPortalClaims());
       setFieldDuties(loadPortalFieldDuties());
       return;
@@ -807,7 +815,7 @@ export function LeaveModuleWorkspace({
       setAuditLogs([]);
       setStorageStatus(null);
     }
-  }, [isPortalLocalMode]);
+  }, []);
 
   useEffect(() => {
     if (!authStatus.checked || authStatus.needsServerlessConnect || currentUser) return;
@@ -913,11 +921,12 @@ export function LeaveModuleWorkspace({
 
   const handleAuthenticated = useCallback(async (user: StaffUser) => {
     manualLogoutRef.current = false;
+    isPortalLocalModeRef.current = false;
     setIsPortalLocalMode(false);
     setSessionNotice('');
     setAuthStatus((prev) => ({ ...prev, initialized: true }));
     try {
-      await loadWorkspaceData(user);
+      await loadWorkspaceData(user, true);
       setActiveView('dashboard');
     } catch (err) {
       setAuthToken(null);
@@ -970,23 +979,30 @@ export function LeaveModuleWorkspace({
         if (runId !== ssoRunIdRef.current) return;
         const msg = err instanceof Error ? err.message : '';
         const curLang = langRef.current;
+        const configuredGasUrl = getConfiguredAppsScriptUrl();
         const notice = msg.includes('SSO_UNVERIFIED')
           ? curLang === 'si'
-            ? 'ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම පිවිස ඇත (Google Sheet SSO තහවුරු කිරීම පොරොත්තු වේ).'
+            ? 'Google Sheet සම්බන්ධ වී ඇත, නමුත් ස්වයංක්‍රීය SSO තහවුරු කිරීම අසාර්ථක විය. පරණ Code.gs හි නව අනුවාදය Deploy කරන්න (Google Sheet දත්ත වෙනස් නොවේ).'
             : curLang === 'ta'
-              ? 'பிரதான கணக்கின் மூலம் நேரடியாக உள்நுழைந்துள்ளீர்கள் (Google Sheet SSO நிலுவையில் உள்ளது).'
-              : 'Opened directly from your portal account (Google Sheet SSO verification pending).'
-          : undefined;
-        if (activePortalUser) {
-          activatePortalLeaveFallback(notice);
-        } else if (msg.includes('SSO_NOT_CONFIGURED')) {
-          setSessionNotice(
-            curLang === 'si'
-              ? 'ස්වයංක්‍රීය පිවිසුම සඳහා කරුණාකර Apps Script Hub හි නව Code.gs යාවත්කාලීන කර Deploy කරන්න.'
+              ? 'Google Sheet இணைக்கப்பட்டுள்ளது, ஆனால் தானியங்கி SSO தோல்வியடைந்தது. புதிய Code.gs ஐ Deploy செய்யவும்.'
+              : 'Google Sheet is connected, but SSO verification failed. Re-deploy the latest Code.gs (sheet data stays intact).'
+          : msg.includes('SSO_NOT_CONFIGURED')
+            ? curLang === 'si'
+              ? 'ස්වයංක්‍රීය පිවිසුම සඳහා Google Apps Script හි නව Code.gs Deploy කරන්න (දැනට ඇති Google Sheet දත්ත ආරක්ෂිතයි).'
               : curLang === 'ta'
                 ? 'தானியங்கி உள்நுழைவுக்கு புதிய Code.gs ஐ புதுப்பித்து Deploy செய்யவும்.'
-                : 'To enable seamless auto-login without NIC, re-deploy the updated Code.gs in Google Apps Script.'
-          );
+                : 'Re-deploy the latest Code.gs in Google Apps Script to load all live Google Sheet data automatically.'
+            : configuredGasUrl && msg
+              ? curLang === 'si'
+                ? `Google Sheet දත්ත ලබාගැනීමේදී දෝෂයක් ඇතිවිය: ${msg}`
+                : curLang === 'ta'
+                  ? `Google Sheet தரவை ஏற்றுவதில் பிழை: ${msg}`
+                  : `Could not load Google Sheet data: ${msg}`
+              : undefined;
+        if (activePortalUser) {
+          activatePortalLeaveFallback(notice);
+        } else if (notice) {
+          setSessionNotice(notice);
         }
       } finally {
         if (runId === ssoRunIdRef.current) {
@@ -2664,6 +2680,205 @@ export function LeaveModuleWorkspace({
         {/* Main Viewport */}
         <main className="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6 no-print">
 
+          {(() => {
+            const activeMode = getBackendMode();
+            const activeGasUrl = getConfiguredAppsScriptUrl();
+            const isAdminViewer =
+              currentUser.role === 'SUPER_ADMIN' ||
+              currentUser.role === 'SYSTEM_ADMIN' ||
+              currentUser.role === 'LEAVE_OFFICER';
+            const showSheetConnectBar =
+              isAdminViewer &&
+              (isPortalLocalMode ||
+                activeMode !== 'serverless' ||
+                requests.length === 0 ||
+                showQuickSheetForm);
+            const handleQuickConnectSheet = async (e: React.FormEvent) => {
+              e.preventDefault();
+              setQuickSheetBusy(true);
+              setQuickSheetFeedback(null);
+              try {
+                const trimmed = quickSheetUrl.trim();
+                const res = await connectServerlessAppsScript(trimmed);
+                setInjectedAppsScriptUrl(res.scriptUrl, false);
+                if (onSaveAppsScriptUrl) {
+                  await onSaveAppsScriptUrl(res.scriptUrl);
+                }
+                isPortalLocalModeRef.current = false;
+                setIsPortalLocalMode(false);
+                setAuthToken(null);
+                setCurrentUser(null);
+                setRules(null);
+                ssoAttemptedRef.current = false;
+                ssoRunIdRef.current += 1;
+                setShowQuickSheetForm(false);
+                setAuthStatus({
+                  checked: true,
+                  initialized: res.initialized,
+                  hasEnvPasscode: res.hasEnvPasscode,
+                  needsServerlessConnect: false,
+                  serverlessUrl: res.scriptUrl,
+                  isEnvLocked: isAppsScriptLockedByEnv(),
+                  serverlessError: '',
+                });
+                setQuickSheetFeedback({
+                  type: 'ok',
+                  text: pickLang(
+                    lang,
+                    'Google Sheet connected! Loading all leave data...',
+                    'Google Sheet සම්බන්ධ විය! සියලුම නිවාඩු දත්ත පූරණය වෙමින් පවතී...',
+                    'Google Sheet இணைக்கப்பட்டது! தரவு ஏற்றப்படுகிறது...'
+                  ),
+                });
+              } catch (err) {
+                setQuickSheetFeedback({
+                  type: 'err',
+                  text: err instanceof Error ? err.message : 'Unable to connect Google Apps Script URL.',
+                });
+              } finally {
+                setQuickSheetBusy(false);
+              }
+            };
+
+            return (
+              <div className="space-y-3 no-print">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white/75 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700/80 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-200">
+                    <span
+                      className={`inline-block w-2 h-2 rounded-full ${
+                        activeMode === 'serverless' && !isPortalLocalMode
+                          ? 'bg-emerald-500'
+                          : isPortalLocalMode
+                            ? 'bg-amber-500'
+                            : 'bg-sky-500'
+                      }`}
+                    />
+                    <span className="font-semibold">
+                      {activeMode === 'serverless' && !isPortalLocalMode
+                        ? pickLang(
+                            lang,
+                            `Source: Google Sheet (Live) · ${requests.length} leaves`,
+                            `දත්ත මූලාශ්‍රය: Google Sheet (Live) · නිවාඩු ${requests.length}`,
+                            `மூலம்: Google Sheet (Live) · ${requests.length}`
+                          )
+                        : isPortalLocalMode
+                          ? pickLang(
+                              lang,
+                              `Source: Direct Portal Fallback · ${requests.length} leaves`,
+                              `දත්ත මූලාශ්‍රය: Google Sheet සම්බන්ධ නැත (Fallback) · නිවාඩු ${requests.length}`,
+                              `மூலம்: Fallback · ${requests.length}`
+                            )
+                          : pickLang(
+                              lang,
+                              `Source: Unified Cloud (Firestore) · ${requests.length} leaves`,
+                              `දත්ත මූලාශ්‍රය: ඒකාබද්ධ Cloud (Firestore) · නිවාඩු ${requests.length}`,
+                              `மூலம்: Cloud (Firestore) · ${requests.length}`
+                            )}
+                    </span>
+                  </div>
+                  {isAdminViewer && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {activeGasUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            ssoAttemptedRef.current = false;
+                            ssoRunIdRef.current += 1;
+                            isPortalLocalModeRef.current = false;
+                            setIsPortalLocalMode(false);
+                            setAuthToken(null);
+                            setCurrentUser(null);
+                            setRules(null);
+                            void checkBootstrapStatus();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          {pickLang(
+                            lang,
+                            'Reload Google Sheet',
+                            'Google Sheet නැවත පූරණය කරන්න',
+                            'மீண்டும் ஏற்று'
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickSheetUrl(activeGasUrl || '');
+                          setShowQuickSheetForm((p) => !p);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        {showQuickSheetForm
+                          ? pickLang(lang, 'Hide URL Box', 'සඟවන්න', 'மறை')
+                          : activeGasUrl
+                            ? pickLang(lang, 'Change Sheet URL', 'Google Sheet URL වෙනස් කරන්න', 'URL மாற்று')
+                            : pickLang(
+                                lang,
+                                'Connect December Google Sheet',
+                                'පරණ Google Sheet (දෙසැම්බර් දත්ත) සම්බන්ධ කරන්න',
+                                'Google Sheet இணை'
+                              )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {showSheetConnectBar && (officeId === 'MATARA_KS' || showQuickSheetForm || isPortalLocalMode) && (
+                  <div className="rounded-xl p-4 bg-amber-50/95 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-600/60 space-y-3 text-xs text-amber-950 dark:text-amber-100">
+                    {!activeGasUrl ? (
+                      <p className="leading-relaxed">
+                        {pickLang(
+                          lang,
+                          'Your previous Leave app saved December data in Google Sheets. Paste your Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec) below to load all December records immediately.',
+                          'දෙසැම්බර් මාසයේ පරණ Leave app එකෙන් දැමූ දත්ත තිබෙන්නේ ඔබේ Google Sheet එකේය. මෙම Live App එකට තවම එම Google Apps Script Web App URL (/exec) එක සම්බන්ධ කර නැත. පහතින් එය Paste කර "සම්බන්ධ කර දත්ත ලබාගන්න" ඔබන්න.',
+                          'டிசம்பர் மாத விடுமுறை தரவு Google Sheet இல் உள்ளது. அதை ஏற்ற https://script.google.com/macros/s/.../exec URL ஐ கீழே ஒட்டவும்.'
+                        )}
+                      </p>
+                    ) : (
+                      sessionNotice && <p className="leading-relaxed font-medium">{sessionNotice}</p>
+                    )}
+                    <form onSubmit={handleQuickConnectSheet} className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="url"
+                        required
+                        value={quickSheetUrl}
+                        onChange={(e) => setQuickSheetUrl(e.target.value)}
+                        placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                        className="flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-white dark:bg-slate-950 border border-amber-400 dark:border-amber-600 text-xs font-mono text-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={quickSheetBusy}
+                        className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
+                      >
+                        {quickSheetBusy
+                          ? pickLang(lang, 'Connecting...', 'සම්බන්ධ වෙමින්...', 'இணைக்கிறது...')
+                          : pickLang(
+                              lang,
+                              'Connect & Load Data',
+                              'සම්බන්ධ කර දත්ත ලබාගන්න',
+                              'இணைத்து தரவை ஏற்று'
+                            )}
+                      </button>
+                    </form>
+                    {quickSheetFeedback && (
+                      <p
+                        className={`text-xs font-semibold ${
+                          quickSheetFeedback.type === 'ok'
+                            ? 'text-emerald-800 dark:text-emerald-300'
+                            : 'text-red-700 dark:text-red-300'
+                        }`}
+                      >
+                        {quickSheetFeedback.text}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {isPortalLocalMode && sessionNotice && (
             <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/55 border border-amber-200 dark:border-amber-400/35 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 backdrop-blur-md">
               <span>{sessionNotice}</span>
@@ -4239,7 +4454,11 @@ export function LeaveModuleWorkspace({
           )}
 
           {activeView === 'apps-script' && isAdmin && (
-            <AppsScriptHub lang={lang} onDataLoaded={() => loadWorkspaceData()} />
+            <AppsScriptHub
+              lang={lang}
+              isPortalLocalMode={isPortalLocalMode || !getAuthToken()}
+              onDataLoaded={() => loadWorkspaceData()}
+            />
           )}
 
           {activeView === 'security' && (
