@@ -9,6 +9,7 @@ import {
 } from '../lib/podu190Export.ts';
 import type { LeaveRequest, StaffUser, TranslationDictionary } from '../types/leave.ts';
 import { Podu190Sheet } from './Podu190Sheet.tsx';
+import { DigitalQrApprovalStamp } from '../../../components/DigitalQrApprovalStamp.tsx';
 
 interface Podu190ModalProps {
   officer: StaffUser;
@@ -312,6 +313,22 @@ export const Podu190Modal: React.FC<Podu190ModalProps> = ({
           rowsPerPage={PODU190_ROWS_PER_PAGE}
           lang={lang}
         />
+
+        <div className="px-8 pb-6 pt-2">
+          <DigitalQrApprovalStamp
+            verifyCode={`P190-${(officer.employeeCode || officer.nic || officer.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 10)}-${selectedYear}`}
+            officeName="මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය · Matara Divisional Secretariat"
+            docType="podu_190"
+            docRef={`PODU-190/${selectedYear}/${officer.employeeCode || officer.nic || officer.id}`}
+            docTitle={`General 190 Leave Register (${selectedYear})`}
+            subjectName={officer.fullName}
+            approvedByName="Authorized Leave / Establishments Officer"
+            approvedByDesignation="Establishments Branch"
+            summaryNote={`Annual General 190 Leave Sheet for ${officer.fullName} (${selectedYear})`}
+            lang={lang}
+            compact
+          />
+        </div>
 
         {canEditSpecialNote && !editingNote && (
           <div className="px-8 py-3 border-t border-slate-200 bg-amber-50/70 flex flex-wrap items-center justify-between gap-3 no-print">

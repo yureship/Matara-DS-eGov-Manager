@@ -49,6 +49,8 @@ export type StaffUpdatePayload = Partial<
     | 'designation'
     | 'nic'
     | 'role'
+    | 'officeId'
+    | 'districtId'
     | 'staffDivision'
     | 'assignedBranches'
     | 'assignedSections'
@@ -78,6 +80,8 @@ export interface ProvisionOfficerPayload {
   displayName: string;
   designation: string;
   staffDivision?: string;
+  officeId?: string;
+  districtId?: string;
   photoURL?: string;
   role: StaffRole;
   assignedBranches?: BranchId[];

@@ -25,6 +25,10 @@
         "displayName": { "type": "string", "minLength": 1, "maxLength": 150 },
         "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
         "staffDivision": { "type": "string", "maxLength": 120 },
+        "officeId": { "type": "string", "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "officeType": { "type": "string", "enum": ["divisional", "district", "national"] },
+        "parentDistrictOfficeId": { "type": "string", "maxLength": 64 },
         "photoURL": { "type": "string", "maxLength": 15000 },
         "role": {
           "type": "string",
@@ -37,6 +41,8 @@
             "administrative_officer",
             "divisional_secretary",
             "assistant_ds",
+            "district_secretary",
+            "district_admin",
             "system_admin"
           ]
         },
@@ -539,6 +545,8 @@
         "updatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
         "updatedByDesignation": { "type": "string", "maxLength": 120 },
         "finalApprovedBy": { "type": "string", "maxLength": 150 },
+        "officeId": { "type": "string", "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -554,6 +562,177 @@
         "updatedByName",
         "updatedAt"
       ]
+    },
+    "OfficeDirectoryEntry": {
+      "title": "OfficeDirectoryEntry",
+      "description": "Island-wide District Secretariat or Divisional Secretariat registry entry with custom GN list.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeCode": { "type": "string", "maxLength": 40 },
+        "officeType": { "type": "string", "enum": ["divisional", "district", "national"] },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "provinceName": { "type": "string", "maxLength": 100 },
+        "nameSi": { "type": "string", "maxLength": 200 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameTa": { "type": "string", "maxLength": 200 },
+        "parentDistrictOfficeId": { "type": "string", "maxLength": 64 },
+        "gnDivisions": { "type": "array" },
+        "defaultTempPassword": { "type": "string", "maxLength": 64 },
+        "logoUrl": { "type": "string", "maxLength": 50000 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "officeCode", "officeType", "districtId", "nameEn", "parentDistrictOfficeId", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DistrictSubmission": {
+      "title": "DistrictSubmission",
+      "description": "DS to District Secretariat formal report/plan submission with review status and QR verification code.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "parentDistrictOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "submissionType": { "type": "string", "enum": ["admin_report", "governance_plan", "resource_profile", "progress_summary"] },
+        "referenceTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "reportYear": { "type": "string", "maxLength": 16 },
+        "periodScope": { "type": "string", "maxLength": 16 },
+        "divisionName": { "type": "string", "maxLength": 120 },
+        "payloadSummary": { "type": "string", "maxLength": 12000 },
+        "rowCount": { "type": "number" },
+        "payloadItems": { "type": "array" },
+        "status": { "type": "string", "enum": ["submitted_to_district", "under_district_review", "district_accepted", "returned_for_revision"] },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "submittedByDesignation": { "type": "string", "maxLength": 120 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 150 },
+        "reviewRemarks": { "type": "string", "maxLength": 1000 },
+        "qrVerifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officeName", "districtId", "parentDistrictOfficeId", "submissionType", "referenceTitle", "reportYear", "status", "submittedByUid", "submittedByName", "qrVerifyCode", "createdAt", "updatedAt"]
+    },
+    "LeaveEscalation": {
+      "title": "LeaveEscalation",
+      "description": "DS executive/special leave escalated to District Secretary / GA for formal approval.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "parentDistrictOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerNic": { "type": "string", "maxLength": 30 },
+        "officerDesignation": { "type": "string", "maxLength": 120 },
+        "leaveType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "workingDays": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "dsRecommendationNote": { "type": "string", "maxLength": 1000 },
+        "recommendedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recommendedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "status": { "type": "string", "enum": ["forwarded_to_district", "district_approved", "district_returned", "district_rejected"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 150 },
+        "districtRemarks": { "type": "string", "maxLength": 1000 },
+        "qrVerifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officeName", "districtId", "parentDistrictOfficeId", "officerName", "leaveType", "startDate", "endDate", "workingDays", "recommendedByUid", "recommendedByName", "status", "qrVerifyCode", "createdAt", "updatedAt"]
+    },
+    "InterOfficeTransfer": {
+      "title": "InterOfficeTransfer",
+      "description": "Transfer workflow for staff, official files, or leave balances between offices.",
+      "type": "object",
+      "properties": {
+        "transferCategory": { "type": "string", "enum": ["staff", "official_file", "leave_balance"] },
+        "sourceOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "sourceOfficeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetOfficeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subjectName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "referenceCode": { "type": "string", "maxLength": 64 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending_acceptance", "accepted", "rejected"] },
+        "initiatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "initiatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actionedByUid": { "type": "string", "maxLength": 128 },
+        "actionedByName": { "type": "string", "maxLength": 150 },
+        "qrVerifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferCategory", "sourceOfficeId", "sourceOfficeName", "targetOfficeId", "targetOfficeName", "districtId", "subjectName", "status", "initiatedByUid", "initiatedByName", "qrVerifyCode", "createdAt", "updatedAt"]
+    },
+    "QrVerification": {
+      "title": "QrVerification",
+      "description": "Digital QR approval stamp registry for leave slips, General 177, reports, plans, and file handovers.",
+      "type": "object",
+      "properties": {
+        "verifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "docType": { "type": "string", "enum": ["leave_advice", "podu_190", "general_177", "admin_report", "governance_plan", "ofms_handover", "district_submission", "leave_escalation", "inter_office_transfer"] },
+        "docRef": { "type": "string", "maxLength": 120 },
+        "docTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subjectName": { "type": "string", "maxLength": 180 },
+        "approvedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "approvedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "approvedByDesignation": { "type": "string", "maxLength": 120 },
+        "approvedAtIso": { "type": "string", "maxLength": 40 },
+        "summaryNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verifyCode", "officeId", "officeName", "districtId", "docType", "docTitle", "approvedByUid", "approvedByName", "approvedAtIso", "status", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time cross-office notifications for DS and District Secretariats.",
+      "type": "object",
+      "properties": {
+        "targetOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetDistrictId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetRole": { "type": "string", "maxLength": 64 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["district_submission", "leave_escalation", "transfer", "qr_stamp", "system"] },
+        "titleSi": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messageSi": { "type": "string", "maxLength": 500 },
+        "messageEn": { "type": "string", "maxLength": 500 },
+        "linkView": { "type": "string", "maxLength": 64 },
+        "refId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "readByUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetOfficeId", "targetDistrictId", "category", "titleSi", "titleEn", "isRead", "createdByUid", "createdByName", "createdAt"]
+    },
+    "AiUsageQuota": {
+      "title": "AiUsageQuota",
+      "description": "Per-office daily AI generation rate limit tracker.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dateKey": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "dailyCount": { "type": "number" },
+        "dailyLimit": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "dateKey", "dailyCount", "dailyLimit", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -563,7 +742,7 @@
     },
     "/staff/{uid}": {
       "schema": { "$ref": "#/entities/StaffMember" },
-      "description": "Divisional Secretariat staff across 8 core branches (B01-B08), 16 Social Services subject sections, custom sub-sections, executive roles, and system admins."
+      "description": "Divisional Secretariat & District Secretariat staff accounts."
     },
     "/beneficiaries/{beneficiaryId}": {
       "schema": { "$ref": "#/entities/Beneficiary" },
@@ -608,6 +787,34 @@
     "/admin_report_chapters/{chapterId}": {
       "schema": { "$ref": "#/entities/AdminReportChapter" },
       "description": "Annual Administration Report chapters compiled year-wise across DS divisions."
+    },
+    "/office_directory/{officeId}": {
+      "schema": { "$ref": "#/entities/OfficeDirectoryEntry" },
+      "description": "Island-wide directory of 25 District Secretariats and Divisional Secretariats."
+    },
+    "/district_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/DistrictSubmission" },
+      "description": "Formal Divisional Secretariat to District Secretariat submissions and approvals."
+    },
+    "/leave_escalations/{escId}": {
+      "schema": { "$ref": "#/entities/LeaveEscalation" },
+      "description": "Executive & special leave forwarded by DS to District Secretariat."
+    },
+    "/inter_office_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/InterOfficeTransfer" },
+      "description": "Inter-office transfers for staff, files, and leave balances."
+    },
+    "/qr_verifications/{verifyId}": {
+      "schema": { "$ref": "#/entities/QrVerification" },
+      "description": "Digital QR verification ledger for stamped documents."
+    },
+    "/app_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time cross-office notification bell events."
+    },
+    "/ai_usage_quotas/{quotaId}": {
+      "schema": { "$ref": "#/entities/AiUsageQuota" },
+      "description": "Per-office daily AI plan generation quota tracking."
     }
   }
 }

@@ -16,19 +16,33 @@ import {
 import {
   AdminReportChapter,
   AdminReportStatus,
+  AiUsageQuotaRecord,
+  AppNotificationRecord,
   AuditLogEntry,
   AuthAccountType,
   Beneficiary,
   BranchId,
+  DistrictSubmissionRecord,
+  DistrictSubmissionStatus,
+  DistrictSubmissionType,
   DivisionProgramRecord,
   EffectiveRole,
   ExternalAppsConfig,
   GovernanceModuleId,
   GovernancePlanRecord,
   GovernancePlanStatus,
-  OfficerProgress,
+  InterOfficeTransferCategory,
+  InterOfficeTransferRecord,
+  InterOfficeTransferStatus,
+  LeaveEscalationRecord,
+  LeaveEscalationStatus,
   OfficeBrandingConfig,
+  OfficeDirectoryEntry,
+  OfficerProgress,
+  OfficeType,
   ProgressStatus,
+  QrDocumentType,
+  QrVerificationRecord,
   SectionFieldDefinition,
   SectionId,
   SectionSchema,
@@ -53,6 +67,12 @@ import {
   STATE_EMBLEM_URL,
   SUPER_ADMIN_DISPLAY_NAME,
 } from '../utils/sriLankaUtils';
+import {
+  DEFAULT_DISTRICT_ID,
+  DEFAULT_DISTRICT_OFFICE_ID,
+  DEFAULT_OFFICE_ID,
+  buildBaselineOfficesCatalog,
+} from '../utils/sriLankaDistrictsData';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 const clip = (val: string | undefined | null, max: number): string =>
@@ -65,8 +85,13 @@ export interface ResolvedIdentity {
   effectiveRole: EffectiveRole;
   isSuperAdmin: boolean;
   isSystemAdmin: boolean;
-  isExecutiveOversight: boolean; // Divisional Secretary, Asst. DS, System Admin, Super Admin
+  isDistrictOversight: boolean;
+  isExecutiveOversight: boolean; // Divisional Secretary, Asst. DS, District Secretary, System Admin, Super Admin
   isActive: boolean;
+  officeId: string;
+  districtId: string;
+  officeType: OfficeType;
+  parentDistrictOfficeId: string;
   assignedBranches: BranchId[];
   assignedSections: SectionId[];
   assignedSubSections: SubSectionId[];
@@ -96,8 +121,13 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       effectiveRole: 'super_admin',
       isSuperAdmin: true,
       isSystemAdmin: true,
+      isDistrictOversight: true,
       isExecutiveOversight: true,
       isActive: true,
+      officeId: DEFAULT_OFFICE_ID,
+      districtId: DEFAULT_DISTRICT_ID,
+      officeType: 'national',
+      parentDistrictOfficeId: DEFAULT_DISTRICT_OFFICE_ID,
       assignedBranches: ALL_BRANCH_IDS,
       assignedSections: ALL_SECTION_IDS,
       assignedSubSections: ALL_SUBSECTION_IDS,
@@ -120,13 +150,28 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       }
 
       const isActive = profile.status === 'active';
-      const isSystemAdmin = isActive && profile.role === 'system_admin';
+      const isDistrictOversight =
+        isActive &&
+        (profile.role === 'district_secretary' || profile.role === 'district_admin');
+      const isSystemAdmin =
+        isActive && (profile.role === 'system_admin' || profile.role === 'district_admin');
       const isExecutive =
         isSystemAdmin ||
+        isDistrictOversight ||
         (isActive &&
           (profile.role === 'divisional_secretary' ||
             profile.role === 'assistant_ds' ||
             profile.role === 'administrative_officer'));
+
+      const officeId = profile.officeId || DEFAULT_OFFICE_ID;
+      const districtId = profile.districtId || DEFAULT_DISTRICT_ID;
+      const officeType: OfficeType =
+        profile.officeType ||
+        (profile.role === 'district_secretary' || profile.role === 'district_admin'
+          ? 'district'
+          : 'divisional');
+      const parentDistrictOfficeId =
+        profile.parentDistrictOfficeId || `DIST_${districtId}`;
 
       const branches: BranchId[] = isExecutive
         ? ALL_BRANCH_IDS
@@ -158,14 +203,23 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
         effectiveRole: profile.role,
         isSuperAdmin: false,
         isSystemAdmin,
+        isDistrictOversight,
         isExecutiveOversight: isExecutive,
         isActive,
+        officeId,
+        districtId,
+        officeType,
+        parentDistrictOfficeId,
         assignedBranches: branches,
         assignedSections: sections,
         assignedSubSections: subSections,
         customOfficerSubjects,
         staffProfile: {
           ...profile,
+          officeId,
+          districtId,
+          officeType,
+          parentDistrictOfficeId,
           photoURL: profile.photoURL || user.photoURL || '',
         },
       };
@@ -206,8 +260,13 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       effectiveRole: 'subject_officer',
       isSuperAdmin: false,
       isSystemAdmin: false,
+      isDistrictOversight: false,
       isExecutiveOversight: false,
       isActive: false,
+      officeId: DEFAULT_OFFICE_ID,
+      districtId: DEFAULT_DISTRICT_ID,
+      officeType: 'divisional',
+      parentDistrictOfficeId: DEFAULT_DISTRICT_OFFICE_ID,
       assignedBranches: [],
       assignedSections: [],
       assignedSubSections: [],
@@ -257,6 +316,8 @@ export async function logAuditAction(params: {
       targetType: clip(targetType, 64),
       targetId: clip(targetId, 128),
       details: clip(taggedDetails, 500),
+      officeId: clip(identity.officeId || DEFAULT_OFFICE_ID, 64),
+      districtId: clip(identity.districtId || DEFAULT_DISTRICT_ID, 64),
       createdAt: serverTimestamp(),
     });
   } catch (err) {
@@ -925,6 +986,10 @@ export async function createStaffProfileByAdmin(params: {
   displayName: string;
   designation: string;
   staffDivision?: string;
+  officeId?: string;
+  districtId?: string;
+  officeType?: OfficeType;
+  parentDistrictOfficeId?: string;
   photoURL?: string;
   role: StaffRole;
   assignedBranches?: BranchId[];
@@ -944,7 +1009,9 @@ export async function createStaffProfileByAdmin(params: {
     params.role === 'system_admin' ||
     params.role === 'divisional_secretary' ||
     params.role === 'assistant_ds' ||
-    params.role === 'administrative_officer';
+    params.role === 'administrative_officer' ||
+    params.role === 'district_secretary' ||
+    params.role === 'district_admin';
   const isOfficerEditor =
     params.role === 'subject_officer' ||
     params.role === 'records_officer' ||
@@ -960,6 +1027,19 @@ export async function createStaffProfileByAdmin(params: {
   const cleanHrBranches = Array.isArray(params.hrPlanBranches)
     ? Array.from(new Set(params.hrPlanBranches.map((b) => clip(b, 16)).filter(Boolean))).slice(0, 10)
     : [];
+  const resolvedDistrict = clip(params.districtId || DEFAULT_DISTRICT_ID, 64);
+  const resolvedOfficeType: OfficeType =
+    params.officeType ||
+    (params.role === 'district_secretary' || params.role === 'district_admin' ? 'district' : 'divisional');
+  const resolvedOffice = clip(
+    params.officeId ||
+      (resolvedOfficeType === 'district' ? `DIST_${resolvedDistrict}` : DEFAULT_OFFICE_ID),
+    64
+  );
+  const resolvedParentDistrict = clip(
+    params.parentDistrictOfficeId || `DIST_${resolvedDistrict}`,
+    64
+  );
 
   try {
     await setDoc(doc(db, 'staff', params.uid), {
@@ -970,6 +1050,10 @@ export async function createStaffProfileByAdmin(params: {
       displayName: clip(params.displayName, 150),
       designation: clip(params.designation || 'Subject Officer', 120),
       staffDivision: clip(params.staffDivision || 'ආයතන අංශය (Establishments)', 120),
+      officeId: resolvedOffice,
+      districtId: resolvedDistrict,
+      officeType: resolvedOfficeType,
+      parentDistrictOfficeId: resolvedParentDistrict,
       photoURL: clip(params.photoURL, 15000),
       role: params.role,
       assignedBranches: isExec ? ALL_BRANCH_IDS : cleanBranches,
@@ -1026,6 +1110,10 @@ export async function updateStaffMember(
       | 'displayName'
       | 'designation'
       | 'staffDivision'
+      | 'officeId'
+      | 'districtId'
+      | 'officeType'
+      | 'parentDistrictOfficeId'
       | 'nic'
       | 'authType'
       | 'photoURL'
@@ -1058,7 +1146,9 @@ export async function updateStaffMember(
       updates.role === 'system_admin' ||
       updates.role === 'divisional_secretary' ||
       updates.role === 'assistant_ds' ||
-      updates.role === 'administrative_officer';
+      updates.role === 'administrative_officer' ||
+      updates.role === 'district_secretary' ||
+      updates.role === 'district_admin';
 
     if (typeof updates.displayName === 'string') cleanUpdates.displayName = clip(updates.displayName, 150);
     if (typeof updates.designation === 'string') cleanUpdates.designation = clip(updates.designation, 120);
@@ -1869,3 +1959,600 @@ export async function deleteAdminReportChapter(id: string): Promise<void> {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+// --- Island-Wide Multi-Office Directory ---
+export async function listOfficeDirectory(): Promise<OfficeDirectoryEntry[]> {
+  const path = 'office_directory';
+  try {
+    const q = query(collection(db, path), limit(500));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as OfficeDirectoryEntry));
+    return items.sort((a, b) => {
+      const distCmp = (a.districtId || '').localeCompare(b.districtId || '');
+      if (distCmp !== 0) return distCmp;
+      if (a.officeType !== b.officeType) return a.officeType === 'district' ? -1 : 1;
+      return (a.nameEn || '').localeCompare(b.nameEn || '');
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function saveOfficeDirectoryEntry(
+  entry: Omit<OfficeDirectoryEntry, 'createdByUid' | 'createdAt' | 'updatedAt'>,
+  user: User
+): Promise<void> {
+  const cleanId = clip(entry.id, 64).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `office_directory/${cleanId}`;
+  try {
+    const docRef = doc(db, 'office_directory', cleanId);
+    const existingSnap = await getDoc(docRef);
+    const cleanGns = Array.from(
+      new Set((entry.gnDivisions || []).map((g) => clip(g, 120)).filter(Boolean))
+    ).slice(0, 400);
+
+    const baseFields = {
+      officeCode: clip(entry.officeCode, 40),
+      officeType: entry.officeType,
+      districtId: clip(entry.districtId, 64),
+      provinceName: clip(entry.provinceName, 100),
+      nameSi: clip(entry.nameSi, 200),
+      nameEn: clip(entry.nameEn || cleanId, 200),
+      nameTa: clip(entry.nameTa, 200),
+      parentDistrictOfficeId: clip(entry.parentDistrictOfficeId || `DIST_${entry.districtId}`, 64),
+      gnDivisions: cleanGns,
+      defaultTempPassword: clip(entry.defaultTempPassword || 'DsUser@2026', 64),
+      status: entry.status || 'active',
+      ...(entry.logoUrl ? { logoUrl: clip(entry.logoUrl, 50000) } : {}),
+    };
+
+    if (existingSnap.exists()) {
+      await updateDoc(docRef, {
+        ...baseFields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: cleanId,
+        ...baseFields,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function seedBaselineOfficesCatalog(
+  mataraGnDivisions: string[],
+  user: User
+): Promise<number> {
+  const path = 'office_directory';
+  try {
+    const baseline = buildBaselineOfficesCatalog(mataraGnDivisions);
+    const existingSnap = await getDocs(query(collection(db, path), limit(500)));
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+    const missing = baseline.filter((o) => !existingIds.has(o.id));
+    let created = 0;
+    for (let i = 0; i < missing.length; i += 200) {
+      const chunk = missing.slice(i, i + 200);
+      const batch = writeBatch(db);
+      for (const item of chunk) {
+        batch.set(doc(db, 'office_directory', item.id), {
+          ...item,
+          createdByUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        created++;
+      }
+      await batch.commit();
+    }
+    return created;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+// --- DS -> District Secretariat Submissions ---
+export async function listDistrictSubmissions(
+  identity: ResolvedIdentity
+): Promise<DistrictSubmissionRecord[]> {
+  const path = 'district_submissions';
+  try {
+    const q = identity.isSuperAdmin
+      ? query(collection(db, path), limit(300))
+      : identity.isDistrictOversight
+      ? query(collection(db, path), where('districtId', '==', identity.districtId), limit(300))
+      : query(collection(db, path), where('officeId', '==', identity.officeId), limit(300));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as DistrictSubmissionRecord));
+    return items.sort((a, b) => {
+      const ta = (a.updatedAt as { seconds?: number })?.seconds ?? 0;
+      const tb = (b.updatedAt as { seconds?: number })?.seconds ?? 0;
+      return tb - ta;
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createDistrictSubmission(
+  input: {
+    officeId: string;
+    officeName: string;
+    districtId: string;
+    parentDistrictOfficeId: string;
+    submissionType: DistrictSubmissionType;
+    referenceTitle: string;
+    reportYear: string;
+    periodScope: string;
+    divisionName: string;
+    payloadSummary: string;
+    rowCount: number;
+    payloadItems?: Array<Record<string, string>>;
+    qrVerifyCode: string;
+  },
+  user: User,
+  actorName: string,
+  actorDesignation: string
+): Promise<string> {
+  const id = safeId('dsub');
+  const path = `district_submissions/${id}`;
+  try {
+    const cleanItems = (input.payloadItems || []).slice(0, 120).map((row) => sanitizeGovernanceFields(row));
+    await setDoc(doc(db, 'district_submissions', id), {
+      officeId: clip(input.officeId, 64),
+      officeName: clip(input.officeName, 200),
+      districtId: clip(input.districtId, 64),
+      parentDistrictOfficeId: clip(input.parentDistrictOfficeId, 64),
+      submissionType: input.submissionType,
+      referenceTitle: clip(input.referenceTitle, 200),
+      reportYear: clip(input.reportYear, 16),
+      periodScope: clip(input.periodScope || 'ANNUAL', 16),
+      divisionName: clip(input.divisionName || 'All Divisions', 120),
+      payloadSummary: clip(input.payloadSummary, 12000),
+      rowCount: Math.max(0, Number(input.rowCount) || 0),
+      ...(cleanItems.length > 0 ? { payloadItems: cleanItems } : {}),
+      status: 'submitted_to_district',
+      submittedByUid: user.uid,
+      submittedByName: clip(actorName, 150),
+      submittedByDesignation: clip(actorDesignation, 120),
+      qrVerifyCode: clip(input.qrVerifyCode, 64),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function reviewDistrictSubmission(
+  id: string,
+  status: DistrictSubmissionStatus,
+  reviewRemarks: string,
+  qrVerifyCode: string,
+  user: User,
+  reviewerName: string
+): Promise<void> {
+  const path = `district_submissions/${id}`;
+  try {
+    await updateDoc(doc(db, 'district_submissions', id), {
+      status,
+      reviewedByUid: user.uid,
+      reviewedByName: clip(reviewerName, 150),
+      reviewRemarks: clip(reviewRemarks, 1000),
+      qrVerifyCode: clip(qrVerifyCode, 64),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// --- DS -> District Secretariat Leave Escalations ---
+export async function listLeaveEscalations(
+  identity: ResolvedIdentity
+): Promise<LeaveEscalationRecord[]> {
+  const path = 'leave_escalations';
+  try {
+    const q = identity.isSuperAdmin
+      ? query(collection(db, path), limit(300))
+      : identity.isDistrictOversight
+      ? query(collection(db, path), where('districtId', '==', identity.districtId), limit(300))
+      : query(collection(db, path), where('officeId', '==', identity.officeId), limit(300));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as LeaveEscalationRecord));
+    return items.sort((a, b) => {
+      const ta = (a.updatedAt as { seconds?: number })?.seconds ?? 0;
+      const tb = (b.updatedAt as { seconds?: number })?.seconds ?? 0;
+      return tb - ta;
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createLeaveEscalation(
+  input: Omit<
+    LeaveEscalationRecord,
+    'id' | 'recommendedByUid' | 'recommendedByName' | 'status' | 'createdAt' | 'updatedAt'
+  >,
+  user: User,
+  recommenderName: string
+): Promise<string> {
+  const id = safeId('lesc');
+  const path = `leave_escalations/${id}`;
+  try {
+    await setDoc(doc(db, 'leave_escalations', id), {
+      officeId: clip(input.officeId, 64),
+      officeName: clip(input.officeName, 200),
+      districtId: clip(input.districtId, 64),
+      parentDistrictOfficeId: clip(input.parentDistrictOfficeId, 64),
+      ...(input.officerUid ? { officerUid: clip(input.officerUid, 128) } : {}),
+      officerName: clip(input.officerName, 150),
+      officerNic: clip(input.officerNic, 30),
+      officerDesignation: clip(input.officerDesignation, 120),
+      leaveType: clip(input.leaveType, 64),
+      startDate: clip(input.startDate, 20),
+      endDate: clip(input.endDate, 20),
+      workingDays: Math.max(0, Number(input.workingDays) || 0),
+      reason: clip(input.reason, 1000),
+      dsRecommendationNote: clip(input.dsRecommendationNote, 1000),
+      recommendedByUid: user.uid,
+      recommendedByName: clip(recommenderName, 150),
+      status: 'forwarded_to_district',
+      qrVerifyCode: clip(input.qrVerifyCode, 64),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function reviewLeaveEscalation(
+  id: string,
+  status: LeaveEscalationStatus,
+  districtRemarks: string,
+  qrVerifyCode: string,
+  user: User,
+  reviewerName: string
+): Promise<void> {
+  const path = `leave_escalations/${id}`;
+  try {
+    await updateDoc(doc(db, 'leave_escalations', id), {
+      status,
+      reviewedByUid: user.uid,
+      reviewedByName: clip(reviewerName, 150),
+      districtRemarks: clip(districtRemarks, 1000),
+      qrVerifyCode: clip(qrVerifyCode, 64),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// --- Inter-Office Transfers (Staff / Official Files / Leave Balances) ---
+export async function listInterOfficeTransfers(
+  identity: ResolvedIdentity
+): Promise<InterOfficeTransferRecord[]> {
+  const path = 'inter_office_transfers';
+  try {
+    const map = new Map<string, InterOfficeTransferRecord>();
+    if (identity.isSuperAdmin) {
+      const snap = await getDocs(query(collection(db, path), limit(300)));
+      snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
+    } else if (identity.isDistrictOversight) {
+      const snap = await getDocs(
+        query(collection(db, path), where('districtId', '==', identity.districtId), limit(300))
+      );
+      snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
+    } else {
+      const [outSnap, inSnap] = await Promise.all([
+        getDocs(query(collection(db, path), where('sourceOfficeId', '==', identity.officeId), limit(150))),
+        getDocs(query(collection(db, path), where('targetOfficeId', '==', identity.officeId), limit(150))),
+      ]);
+      outSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
+      inSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      const ta = (a.updatedAt as { seconds?: number })?.seconds ?? 0;
+      const tb = (b.updatedAt as { seconds?: number })?.seconds ?? 0;
+      return tb - ta;
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function createInterOfficeTransfer(
+  input: {
+    transferCategory: InterOfficeTransferCategory;
+    sourceOfficeId: string;
+    sourceOfficeName: string;
+    targetOfficeId: string;
+    targetOfficeName: string;
+    districtId: string;
+    subjectName: string;
+    referenceCode: string;
+    details: string;
+    qrVerifyCode: string;
+  },
+  user: User,
+  initiatorName: string
+): Promise<string> {
+  const id = safeId('trf');
+  const path = `inter_office_transfers/${id}`;
+  try {
+    await setDoc(doc(db, 'inter_office_transfers', id), {
+      transferCategory: input.transferCategory,
+      sourceOfficeId: clip(input.sourceOfficeId, 64),
+      sourceOfficeName: clip(input.sourceOfficeName, 200),
+      targetOfficeId: clip(input.targetOfficeId, 64),
+      targetOfficeName: clip(input.targetOfficeName, 200),
+      districtId: clip(input.districtId, 64),
+      subjectName: clip(input.subjectName, 200),
+      referenceCode: clip(input.referenceCode, 64),
+      details: clip(input.details, 1000),
+      status: 'pending_acceptance',
+      initiatedByUid: user.uid,
+      initiatedByName: clip(initiatorName, 150),
+      qrVerifyCode: clip(input.qrVerifyCode, 64),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function actionInterOfficeTransfer(
+  id: string,
+  status: InterOfficeTransferStatus,
+  user: User,
+  actorName: string
+): Promise<void> {
+  const path = `inter_office_transfers/${id}`;
+  try {
+    await updateDoc(doc(db, 'inter_office_transfers', id), {
+      status,
+      actionedByUid: user.uid,
+      actionedByName: clip(actorName, 150),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// --- Digital QR Approval Stamp Registry ---
+export function generateStampVerifyCode(prefix = 'SLDS'): string {
+  const cleanPrefix = prefix.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || 'SLDS';
+  const ts = Date.now().toString(36).toUpperCase().slice(-5);
+  const rand = Math.random().toString(36).toUpperCase().slice(2, 6);
+  return `${cleanPrefix}-${ts}-${rand}`;
+}
+
+export async function issueQrVerification(
+  params: {
+    verifyCode?: string;
+    officeId: string;
+    officeName: string;
+    districtId: string;
+    docType: QrDocumentType;
+    docRef: string;
+    docTitle: string;
+    subjectName: string;
+    approvedByDesignation: string;
+    summaryNote: string;
+  },
+  user: User,
+  approverName: string
+): Promise<QrVerificationRecord> {
+  const verifyCode = clip(params.verifyCode || generateStampVerifyCode('QRV'), 64);
+  const docId = verifyCode.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `qr_verifications/${docId}`;
+  const approvedAtIso = new Date().toISOString();
+  try {
+    const payload = {
+      verifyCode,
+      officeId: clip(params.officeId || DEFAULT_OFFICE_ID, 64),
+      officeName: clip(params.officeName || 'Divisional Secretariat', 200),
+      districtId: clip(params.districtId || DEFAULT_DISTRICT_ID, 64),
+      docType: params.docType,
+      docRef: clip(params.docRef, 120),
+      docTitle: clip(params.docTitle, 200),
+      subjectName: clip(params.subjectName, 180),
+      approvedByUid: user.uid,
+      approvedByName: clip(approverName || 'Authorized Officer', 150),
+      approvedByDesignation: clip(params.approvedByDesignation || 'Authorized Officer', 120),
+      approvedAtIso,
+      summaryNote: clip(params.summaryNote, 500),
+      status: 'valid' as const,
+      createdAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'qr_verifications', docId), payload);
+    return {
+      id: docId,
+      ...payload,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function lookupQrVerification(
+  codeOrId: string
+): Promise<QrVerificationRecord | null> {
+  const clean = clip(codeOrId, 64);
+  if (!clean) return null;
+  const docId = clean.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `qr_verifications/${docId}`;
+  try {
+    const directSnap = await getDoc(doc(db, 'qr_verifications', docId));
+    if (directSnap.exists()) {
+      return { id: directSnap.id, ...directSnap.data() } as QrVerificationRecord;
+    }
+    const q = query(collection(db, 'qr_verifications'), where('verifyCode', '==', clean), limit(1));
+    const qSnap = await getDocs(q);
+    if (!qSnap.empty) {
+      const first = qSnap.docs[0];
+      return { id: first.id, ...first.data() } as QrVerificationRecord;
+    }
+    return null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function listRecentQrVerifications(officeId?: string): Promise<QrVerificationRecord[]> {
+  const path = 'qr_verifications';
+  try {
+    const q = officeId
+      ? query(collection(db, path), where('officeId', '==', officeId), limit(60))
+      : query(collection(db, path), limit(80));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as QrVerificationRecord));
+    return items.sort((a, b) => (b.approvedAtIso || '').localeCompare(a.approvedAtIso || ''));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+// --- Real-Time Notification Bell ---
+export async function createAppNotification(
+  input: Omit<AppNotificationRecord, 'id' | 'isRead' | 'createdByUid' | 'createdByName' | 'createdAt'>,
+  user: User,
+  actorName: string
+): Promise<string> {
+  const id = safeId('ntf');
+  const path = `app_notifications/${id}`;
+  try {
+    await setDoc(doc(db, 'app_notifications', id), {
+      targetOfficeId: clip(input.targetOfficeId, 64),
+      targetDistrictId: clip(input.targetDistrictId, 64),
+      ...(input.targetRole ? { targetRole: clip(input.targetRole, 64) } : {}),
+      ...(input.targetUid ? { targetUid: clip(input.targetUid, 128) } : {}),
+      category: input.category,
+      titleSi: clip(input.titleSi, 200),
+      titleEn: clip(input.titleEn, 200),
+      messageSi: clip(input.messageSi, 500),
+      messageEn: clip(input.messageEn, 500),
+      ...(input.linkView ? { linkView: clip(input.linkView, 64) } : {}),
+      ...(input.refId ? { refId: clip(input.refId, 128) } : {}),
+      isRead: false,
+      readByUids: [],
+      createdByUid: user.uid,
+      createdByName: clip(actorName, 150),
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function listAppNotifications(
+  identity: ResolvedIdentity
+): Promise<AppNotificationRecord[]> {
+  const path = 'app_notifications';
+  try {
+    const q = identity.isSuperAdmin
+      ? query(collection(db, path), limit(80))
+      : identity.isDistrictOversight
+      ? query(collection(db, path), where('targetDistrictId', '==', identity.districtId), limit(80))
+      : query(collection(db, path), where('targetOfficeId', '==', identity.officeId), limit(80));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotificationRecord));
+    return items.sort((a, b) => {
+      const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+      const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+      return tb - ta;
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function markNotificationRead(id: string, uid: string): Promise<void> {
+  const path = `app_notifications/${id}`;
+  try {
+    const snap = await getDoc(doc(db, 'app_notifications', id));
+    if (!snap.exists()) return;
+    const prev = (snap.data()?.readByUids as string[]) || [];
+    const next = Array.from(new Set([...prev, uid])).slice(0, 100);
+    await updateDoc(doc(db, 'app_notifications', id), {
+      isRead: true,
+      readByUids: next,
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+// --- Per-Office Daily AI Rate Limiting ---
+export const DEFAULT_DAILY_AI_LIMIT = 40;
+
+export async function getAiDailyUsageQuota(officeId: string): Promise<AiUsageQuotaRecord> {
+  const cleanOffice = clip(officeId || DEFAULT_OFFICE_ID, 64).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const dateKey = new Date().toISOString().slice(0, 10);
+  const id = `quota_${cleanOffice}_${dateKey}`;
+  const path = `ai_usage_quotas/${id}`;
+  try {
+    const snap = await getDoc(doc(db, 'ai_usage_quotas', id));
+    if (snap.exists()) {
+      return { id: snap.id, ...snap.data() } as AiUsageQuotaRecord;
+    }
+    return {
+      id,
+      officeId: cleanOffice,
+      dateKey,
+      dailyCount: 0,
+      dailyLimit: DEFAULT_DAILY_AI_LIMIT,
+      updatedByUid: '',
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function incrementAiDailyUsageQuota(
+  officeId: string,
+  user: User,
+  dailyLimit = DEFAULT_DAILY_AI_LIMIT
+): Promise<AiUsageQuotaRecord> {
+  const cleanOffice = clip(officeId || DEFAULT_OFFICE_ID, 64).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const dateKey = new Date().toISOString().slice(0, 10);
+  const id = `quota_${cleanOffice}_${dateKey}`;
+  const path = `ai_usage_quotas/${id}`;
+  try {
+    const current = await getAiDailyUsageQuota(cleanOffice);
+    const nextCount = (current.dailyCount || 0) + 1;
+    await setDoc(doc(db, 'ai_usage_quotas', id), {
+      officeId: cleanOffice,
+      dateKey,
+      dailyCount: nextCount,
+      dailyLimit: Math.max(1, Math.min(1000, current.dailyLimit || dailyLimit)),
+      updatedByUid: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      officeId: cleanOffice,
+      dateKey,
+      dailyCount: nextCount,
+      dailyLimit: current.dailyLimit || dailyLimit,
+      updatedByUid: user.uid,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+

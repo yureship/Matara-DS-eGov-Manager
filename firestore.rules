@@ -52,13 +52,27 @@ service cloud.firestore {
       return hasStaffProfile() && staffDoc().status == 'active';
     }
 
+    function staffOfficeId() {
+      return staffDoc().get('officeId', 'MATARA_KS');
+    }
+
+    function staffDistrictId() {
+      return staffDoc().get('districtId', 'MATARA');
+    }
+
     function isSystemAdmin() {
-      return isActiveStaff() && staffDoc().role == 'system_admin';
+      return isActiveStaff() && staffDoc().role in ['system_admin', 'district_admin'];
+    }
+
+    function isDistrictOversight() {
+      return isSuperAdmin() ||
+        (isActiveStaff() && staffDoc().role in ['district_secretary', 'district_admin']);
     }
 
     function isExecutiveStaff() {
       return isActiveStaff() && staffDoc().role in [
-        'divisional_secretary', 'assistant_ds', 'administrative_officer', 'system_admin'
+        'divisional_secretary', 'assistant_ds', 'administrative_officer',
+        'district_secretary', 'district_admin', 'system_admin'
       ];
     }
 
@@ -134,9 +148,10 @@ service cloud.firestore {
           'canManageWelfare', 'canSyncSheets', 'canExportData', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'uid', 'email', 'nic', 'authType', 'displayName', 'designation', 'staffDivision', 'photoURL',
-          'role', 'assignedBranches', 'assignedSections', 'assignedSubSections', 'customOfficerSubjects',
-          'adminReportChapters', 'hrPlanBranches', 'status',
+          'uid', 'email', 'nic', 'authType', 'displayName', 'designation', 'staffDivision',
+          'officeId', 'districtId', 'officeType', 'parentDistrictOfficeId',
+          'photoURL', 'role', 'assignedBranches', 'assignedSections', 'assignedSubSections',
+          'customOfficerSubjects', 'adminReportChapters', 'hrPlanBranches', 'status',
           'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
           'canManageWelfare', 'canSyncSheets', 'canExportData',
           'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
@@ -149,10 +164,15 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
         data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 120 &&
         (!('staffDivision' in data) || (data.staffDivision is string && data.staffDivision.size() <= 120)) &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        (!('officeType' in data) || (data.officeType in ['divisional', 'district', 'national'])) &&
+        (!('parentDistrictOfficeId' in data) || (data.parentDistrictOfficeId is string && data.parentDistrictOfficeId.size() <= 64)) &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 15000)) &&
         data.role in [
           'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
-          'administrative_officer', 'divisional_secretary', 'assistant_ds', 'system_admin'
+          'administrative_officer', 'divisional_secretary', 'assistant_ds',
+          'district_secretary', 'district_admin', 'system_admin'
         ] &&
         (!('assignedBranches' in data) || (
           data.assignedBranches is list &&
@@ -210,7 +230,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'serialNo', 'fileNo', 'name', 'guardianName', 'address', 'gnDivision',
           'disabilityStatus', 'beneficiaryGroup', 'phone', 'nic', 'dob', 'gender',
-          'qrCode', 'rehabPlan', 'createdByUid', 'createdByName', 'updatedByUid',
+          'qrCode', 'rehabPlan', 'officeId', 'districtId', 'createdByUid', 'createdByName', 'updatedByUid',
           'createdAt', 'updatedAt'
         ]) &&
         data.serialNo is string && data.serialNo.size() >= 1 && data.serialNo.size() <= 32 &&
@@ -227,6 +247,8 @@ service cloud.firestore {
         data.gender in ['Male', 'Female', 'Other'] &&
         data.qrCode is string && data.qrCode.size() <= 64 &&
         data.rehabPlan is string && data.rehabPlan.size() <= 500 &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.createdByUid) &&
         data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
         isValidId(data.updatedByUid) &&
@@ -243,7 +265,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'beneficiaryId', 'beneficiaryName', 'beneficiaryNic', 'serviceCategory',
           'serviceTitle', 'amountOrQty', 'numericAmount', 'status', 'dateIssued',
-          'remarks', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+          'remarks', 'officeId', 'districtId', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.beneficiaryId) &&
         data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 150 &&
@@ -255,6 +277,8 @@ service cloud.firestore {
         data.status in ['requested', 'approved', 'disbursed', 'completed', 'rejected'] &&
         data.dateIssued is string && data.dateIssued.size() >= 1 && data.dateIssued.size() <= 20 &&
         data.remarks is string && data.remarks.size() <= 500 &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.handledByUid) &&
         data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
         data.createdAt is timestamp &&
@@ -272,7 +296,7 @@ service cloud.firestore {
           'orgName', 'regNo', 'regDate', 'address', 'gnDivision', 'registrationScope',
           'presidentInfo', 'secretaryInfo', 'treasurerInfo', 'auditReportStatus',
           'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status',
-          'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+          'officeId', 'districtId', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
         ]) &&
         data.orgName is string && data.orgName.size() >= 1 && data.orgName.size() <= 180 &&
         data.regNo is string && data.regNo.size() >= 1 && data.regNo.size() <= 64 &&
@@ -288,6 +312,8 @@ service cloud.firestore {
         data.progressReportStatus is string && data.progressReportStatus.size() <= 100 &&
         data.lastAgmDate is string && data.lastAgmDate.size() <= 64 &&
         data.status in ['active', 'pending_renewal', 'inactive'] &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.handledByUid) &&
         data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
         data.createdAt is timestamp &&
@@ -303,7 +329,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'programModule', 'referenceNo', 'beneficiaryOrEntityName', 'nicOrId', 'phone',
           'gnDivision', 'programDetail', 'amountOrMetric', 'status', 'recordDate',
-          'remarks', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
+          'remarks', 'officeId', 'districtId', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
         ]) &&
         data.programModule in [
           'nutrition', 'preschool', 'preschool_breakfast', 'guru_abhimani',
@@ -320,6 +346,8 @@ service cloud.firestore {
         data.status in ['pending', 'verified', 'active', 'completed', 'referred'] &&
         data.recordDate is string && data.recordDate.size() >= 1 && data.recordDate.size() <= 20 &&
         data.remarks is string && data.remarks.size() <= 500 &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.handledByUid) &&
         data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
         data.createdAt is timestamp &&
@@ -332,13 +360,15 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'sectionId', 'subSectionId', 'subSectionTitle', 'sourceFileName', 'isCustomSubSection',
-          'createdByUid', 'columns', 'updatedByUid', 'updatedByName', 'updatedAt'
+          'officeId', 'districtId', 'createdByUid', 'columns', 'updatedByUid', 'updatedByName', 'updatedAt'
         ]) &&
         data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
         data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
         (!('subSectionTitle' in data) || (data.subSectionTitle is string && data.subSectionTitle.size() <= 140)) &&
         (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 160)) &&
         (!('isCustomSubSection' in data) || data.isCustomSubSection is bool) &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128)) &&
         data.columns is list &&
         data.columns.size() <= 40 &&
@@ -358,8 +388,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'sectionId', 'subSectionId', 'referenceNo', 'titleOrName', 'nicOrRegNo',
           'gnDivision', 'recordDate', 'recordYear', 'recordMonth', 'numericValue',
-          'status', 'remarks', 'dynamicFields', 'submittedByUid', 'submittedByName',
-          'submittedByDesignation', 'updatedByUid', 'createdAt', 'updatedAt'
+          'status', 'remarks', 'dynamicFields', 'officeId', 'districtId',
+          'submittedByUid', 'submittedByName', 'submittedByDesignation',
+          'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
         data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
@@ -374,6 +405,8 @@ service cloud.firestore {
         data.status in ['pending', 'in_progress', 'approved', 'completed', 'rejected'] &&
         data.remarks is string && data.remarks.size() <= 600 &&
         data.dynamicFields is map && data.dynamicFields.keys().size() <= 40 &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.submittedByUid) &&
         data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
         (!('submittedByDesignation' in data) || (data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120)) &&
@@ -393,7 +426,7 @@ service cloud.firestore {
           'officerUid', 'officerName', 'officerDesignation', 'officerRole',
           'sectionId', 'subSectionId', 'periodYear', 'periodMonth', 'periodType', 'periodQuarter',
           'taskTitle', 'targetCount', 'completedCount', 'progressPercent',
-          'status', 'remarks', 'recordDate', 'createdAt', 'updatedAt'
+          'status', 'remarks', 'recordDate', 'officeId', 'districtId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officerUid) &&
         data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
@@ -412,6 +445,8 @@ service cloud.firestore {
         data.status in ['not_started', 'in_progress', 'completed', 'delayed'] &&
         data.remarks is string && data.remarks.size() <= 500 &&
         data.recordDate is string && data.recordDate.size() >= 4 && data.recordDate.size() <= 20 &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -423,20 +458,23 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'actorUid', 'actorEmail', 'actorName', 'actorRole', 'actorTier',
-          'action', 'targetType', 'targetId', 'details', 'createdAt'
+          'action', 'targetType', 'targetId', 'details', 'officeId', 'districtId', 'createdAt'
         ]) &&
         isValidId(data.actorUid) &&
         data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
         data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
         data.actorRole in [
           'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
-          'administrative_officer', 'divisional_secretary', 'assistant_ds', 'system_admin', 'super_admin'
+          'administrative_officer', 'divisional_secretary', 'assistant_ds',
+          'district_secretary', 'district_admin', 'system_admin', 'super_admin'
         ] &&
         data.actorTier in ['staff', 'super_admin'] &&
         data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
         data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 64 &&
         data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
         data.details is string && data.details.size() <= 500 &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         data.createdAt is timestamp;
     }
 
@@ -520,7 +558,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'moduleId', 'subCategory', 'planYear', 'periodScope', 'linkedSourceId', 'linkedSourceTitle',
           'divisionName', 'titleOrItem', 'fields',
-          'status', 'submittedByUid', 'submittedByName', 'submittedByDesignation',
+          'status', 'officeId', 'districtId', 'submittedByUid', 'submittedByName', 'submittedByDesignation',
           'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         data.moduleId in [
@@ -537,6 +575,8 @@ service cloud.firestore {
         data.titleOrItem is string && data.titleOrItem.size() >= 1 && data.titleOrItem.size() <= 200 &&
         data.fields is map && data.fields.keys().size() <= 40 &&
         data.status in ['draft', 'submitted', 'approved', 'final'] &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.submittedByUid) &&
         data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
         (!('submittedByDesignation' in data) || (data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120)) &&
@@ -553,6 +593,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'reportYear', 'chapterNo', 'chapterTitle', 'divisionName', 'narrativeText',
           'columns', 'rows', 'status', 'assignedUid', 'assignedName', 'assignedUids', 'assignedOfficers',
+          'officeId', 'districtId',
           'updatedByUid', 'updatedByName', 'updatedByDesignation', 'finalApprovedBy', 'updatedAt'
         ]) &&
         data.reportYear is string && data.reportYear.size() >= 4 && data.reportYear.size() <= 8 &&
@@ -577,10 +618,230 @@ service cloud.firestore {
           data.assignedOfficers.size() <= 20 &&
           (data.assignedOfficers.size() == 0 || data.assignedOfficers[0] is map)
         )) &&
+        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
+        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
         isValidId(data.updatedByUid) &&
         data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 150 &&
         (!('updatedByDesignation' in data) || (data.updatedByDesignation is string && data.updatedByDesignation.size() <= 120)) &&
         (!('finalApprovedBy' in data) || (data.finalApprovedBy is string && data.finalApprovedBy.size() <= 150)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOfficeDirectory(data) {
+      return data.keys().hasAll([
+          'id', 'officeCode', 'officeType', 'districtId', 'provinceName',
+          'nameSi', 'nameEn', 'nameTa', 'parentDistrictOfficeId',
+          'gnDivisions', 'defaultTempPassword', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'officeCode', 'officeType', 'districtId', 'provinceName',
+          'nameSi', 'nameEn', 'nameTa', 'parentDistrictOfficeId',
+          'gnDivisions', 'defaultTempPassword', 'logoUrl', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.officeCode is string && data.officeCode.size() <= 40 &&
+        data.officeType in ['divisional', 'district', 'national'] &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.provinceName is string && data.provinceName.size() <= 100 &&
+        data.nameSi is string && data.nameSi.size() <= 200 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 200 &&
+        data.nameTa is string && data.nameTa.size() <= 200 &&
+        data.parentDistrictOfficeId is string && data.parentDistrictOfficeId.size() >= 1 && data.parentDistrictOfficeId.size() <= 64 &&
+        data.gnDivisions is list && data.gnDivisions.size() <= 400 &&
+        (data.gnDivisions.size() == 0 || (data.gnDivisions[0] is string && data.gnDivisions[0].size() <= 120)) &&
+        data.defaultTempPassword is string && data.defaultTempPassword.size() >= 6 && data.defaultTempPassword.size() <= 64 &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 50000)) &&
+        data.status in ['active', 'inactive'] &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDistrictSubmission(data) {
+      return data.keys().hasAll([
+          'officeId', 'officeName', 'districtId', 'parentDistrictOfficeId',
+          'submissionType', 'referenceTitle', 'reportYear', 'periodScope', 'divisionName',
+          'payloadSummary', 'rowCount', 'status', 'submittedByUid', 'submittedByName',
+          'submittedByDesignation', 'qrVerifyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'officeName', 'districtId', 'parentDistrictOfficeId',
+          'submissionType', 'referenceTitle', 'reportYear', 'periodScope', 'divisionName',
+          'payloadSummary', 'rowCount', 'payloadItems', 'status',
+          'submittedByUid', 'submittedByName', 'submittedByDesignation',
+          'reviewedByUid', 'reviewedByName', 'reviewRemarks', 'qrVerifyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.parentDistrictOfficeId) &&
+        data.submissionType in ['admin_report', 'governance_plan', 'resource_profile', 'progress_summary'] &&
+        data.referenceTitle is string && data.referenceTitle.size() >= 1 && data.referenceTitle.size() <= 200 &&
+        data.reportYear is string && data.reportYear.size() >= 1 && data.reportYear.size() <= 16 &&
+        data.periodScope is string && data.periodScope.size() <= 16 &&
+        data.divisionName is string && data.divisionName.size() <= 120 &&
+        data.payloadSummary is string && data.payloadSummary.size() <= 12000 &&
+        (data.rowCount is int || data.rowCount is float) && data.rowCount >= 0 &&
+        (!('payloadItems' in data) || (
+          data.payloadItems is list && data.payloadItems.size() <= 120 &&
+          (data.payloadItems.size() == 0 || data.payloadItems[0] is map)
+        )) &&
+        data.status in ['submitted_to_district', 'under_district_review', 'district_accepted', 'returned_for_revision'] &&
+        isValidId(data.submittedByUid) &&
+        data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
+        data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120 &&
+        (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
+        (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 150)) &&
+        (!('reviewRemarks' in data) || (data.reviewRemarks is string && data.reviewRemarks.size() <= 1000)) &&
+        data.qrVerifyCode is string && data.qrVerifyCode.size() >= 4 && data.qrVerifyCode.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveEscalation(data) {
+      return data.keys().hasAll([
+          'officeId', 'officeName', 'districtId', 'parentDistrictOfficeId',
+          'officerName', 'officerNic', 'officerDesignation', 'leaveType',
+          'startDate', 'endDate', 'workingDays', 'reason', 'dsRecommendationNote',
+          'recommendedByUid', 'recommendedByName', 'status', 'qrVerifyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'officeName', 'districtId', 'parentDistrictOfficeId',
+          'officerUid', 'officerName', 'officerNic', 'officerDesignation', 'leaveType',
+          'startDate', 'endDate', 'workingDays', 'reason', 'dsRecommendationNote',
+          'recommendedByUid', 'recommendedByName', 'status',
+          'reviewedByUid', 'reviewedByName', 'districtRemarks', 'qrVerifyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        isValidId(data.parentDistrictOfficeId) &&
+        (!('officerUid' in data) || (data.officerUid is string && data.officerUid.size() <= 128)) &&
+        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
+        data.officerNic is string && data.officerNic.size() <= 30 &&
+        data.officerDesignation is string && data.officerDesignation.size() <= 120 &&
+        data.leaveType is string && data.leaveType.size() >= 1 && data.leaveType.size() <= 64 &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        (data.workingDays is int || data.workingDays is float) && data.workingDays >= 0 &&
+        data.reason is string && data.reason.size() <= 1000 &&
+        data.dsRecommendationNote is string && data.dsRecommendationNote.size() <= 1000 &&
+        isValidId(data.recommendedByUid) &&
+        data.recommendedByName is string && data.recommendedByName.size() >= 1 && data.recommendedByName.size() <= 150 &&
+        data.status in ['forwarded_to_district', 'district_approved', 'district_returned', 'district_rejected'] &&
+        (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
+        (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 150)) &&
+        (!('districtRemarks' in data) || (data.districtRemarks is string && data.districtRemarks.size() <= 1000)) &&
+        data.qrVerifyCode is string && data.qrVerifyCode.size() >= 4 && data.qrVerifyCode.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInterOfficeTransfer(data) {
+      return data.keys().hasAll([
+          'transferCategory', 'sourceOfficeId', 'sourceOfficeName', 'targetOfficeId',
+          'targetOfficeName', 'districtId', 'subjectName', 'referenceCode', 'details',
+          'status', 'initiatedByUid', 'initiatedByName', 'qrVerifyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'transferCategory', 'sourceOfficeId', 'sourceOfficeName', 'targetOfficeId',
+          'targetOfficeName', 'districtId', 'subjectName', 'referenceCode', 'details',
+          'status', 'initiatedByUid', 'initiatedByName', 'actionedByUid', 'actionedByName',
+          'qrVerifyCode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.transferCategory in ['staff', 'official_file', 'leave_balance'] &&
+        isValidId(data.sourceOfficeId) &&
+        data.sourceOfficeName is string && data.sourceOfficeName.size() >= 1 && data.sourceOfficeName.size() <= 200 &&
+        isValidId(data.targetOfficeId) &&
+        data.targetOfficeName is string && data.targetOfficeName.size() >= 1 && data.targetOfficeName.size() <= 200 &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.subjectName is string && data.subjectName.size() >= 1 && data.subjectName.size() <= 200 &&
+        data.referenceCode is string && data.referenceCode.size() <= 64 &&
+        data.details is string && data.details.size() <= 1000 &&
+        data.status in ['pending_acceptance', 'accepted', 'rejected'] &&
+        isValidId(data.initiatedByUid) &&
+        data.initiatedByName is string && data.initiatedByName.size() >= 1 && data.initiatedByName.size() <= 150 &&
+        (!('actionedByUid' in data) || (data.actionedByUid is string && data.actionedByUid.size() <= 128)) &&
+        (!('actionedByName' in data) || (data.actionedByName is string && data.actionedByName.size() <= 150)) &&
+        data.qrVerifyCode is string && data.qrVerifyCode.size() >= 4 && data.qrVerifyCode.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQrVerification(data) {
+      return data.keys().hasAll([
+          'verifyCode', 'officeId', 'officeName', 'districtId', 'docType', 'docRef',
+          'docTitle', 'subjectName', 'approvedByUid', 'approvedByName',
+          'approvedByDesignation', 'approvedAtIso', 'summaryNote', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'verifyCode', 'officeId', 'officeName', 'districtId', 'docType', 'docRef',
+          'docTitle', 'subjectName', 'approvedByUid', 'approvedByName',
+          'approvedByDesignation', 'approvedAtIso', 'summaryNote', 'status', 'createdAt'
+        ]) &&
+        data.verifyCode is string && data.verifyCode.size() >= 4 && data.verifyCode.size() <= 64 &&
+        isValidId(data.officeId) &&
+        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.docType in [
+          'leave_advice', 'podu_190', 'general_177', 'admin_report', 'governance_plan',
+          'ofms_handover', 'district_submission', 'leave_escalation', 'inter_office_transfer'
+        ] &&
+        data.docRef is string && data.docRef.size() <= 120 &&
+        data.docTitle is string && data.docTitle.size() >= 1 && data.docTitle.size() <= 200 &&
+        data.subjectName is string && data.subjectName.size() <= 180 &&
+        isValidId(data.approvedByUid) &&
+        data.approvedByName is string && data.approvedByName.size() >= 1 && data.approvedByName.size() <= 150 &&
+        data.approvedByDesignation is string && data.approvedByDesignation.size() <= 120 &&
+        data.approvedAtIso is string && data.approvedAtIso.size() <= 40 &&
+        data.summaryNote is string && data.summaryNote.size() <= 500 &&
+        data.status in ['valid', 'revoked'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAppNotification(data) {
+      return data.keys().hasAll([
+          'targetOfficeId', 'targetDistrictId', 'category', 'titleSi', 'titleEn',
+          'messageSi', 'messageEn', 'isRead', 'createdByUid', 'createdByName', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'targetOfficeId', 'targetDistrictId', 'targetRole', 'targetUid', 'category',
+          'titleSi', 'titleEn', 'messageSi', 'messageEn', 'linkView', 'refId',
+          'isRead', 'readByUids', 'createdByUid', 'createdByName', 'createdAt'
+        ]) &&
+        isValidId(data.targetOfficeId) &&
+        data.targetDistrictId is string && data.targetDistrictId.size() >= 1 && data.targetDistrictId.size() <= 64 &&
+        (!('targetRole' in data) || (data.targetRole is string && data.targetRole.size() <= 64)) &&
+        (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128)) &&
+        data.category in ['district_submission', 'leave_escalation', 'transfer', 'qr_stamp', 'system'] &&
+        data.titleSi is string && data.titleSi.size() >= 1 && data.titleSi.size() <= 200 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+        data.messageSi is string && data.messageSi.size() <= 500 &&
+        data.messageEn is string && data.messageEn.size() <= 500 &&
+        (!('linkView' in data) || (data.linkView is string && data.linkView.size() <= 64)) &&
+        (!('refId' in data) || (data.refId is string && data.refId.size() <= 128)) &&
+        data.isRead is bool &&
+        (!('readByUids' in data) || (
+          data.readByUids is list && data.readByUids.size() <= 100 &&
+          (data.readByUids.size() == 0 || (data.readByUids[0] is string && data.readByUids[0].size() <= 128))
+        )) &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAiUsageQuota(data) {
+      return data.keys().hasAll([
+          'officeId', 'dateKey', 'dailyCount', 'dailyLimit', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'dateKey', 'dailyCount', 'dailyLimit', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 16 &&
+        (data.dailyCount is int || data.dailyCount is float) && data.dailyCount >= 0 &&
+        (data.dailyLimit is int || data.dailyLimit is float) && data.dailyLimit >= 1 && data.dailyLimit <= 1000 &&
+        isValidId(data.updatedByUid) &&
         data.updatedAt is timestamp;
     }
 
@@ -642,9 +903,10 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           (
-            (isSystemAdmin() || isSuperAdmin()) &&
+            (isSystemAdmin() || isSuperAdmin() || isDistrictOversight()) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'designation', 'staffDivision', 'nic', 'authType', 'photoURL',
+              'officeId', 'districtId', 'officeType', 'parentDistrictOfficeId',
               'role', 'assignedBranches', 'assignedSections', 'assignedSubSections', 'customOfficerSubjects',
               'adminReportChapters', 'hrPlanBranches', 'status',
               'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
@@ -703,7 +965,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'serialNo', 'fileNo', 'name', 'guardianName', 'address', 'gnDivision',
           'disabilityStatus', 'beneficiaryGroup', 'phone', 'nic', 'dob', 'gender',
-          'qrCode', 'rehabPlan', 'updatedByUid', 'updatedAt'
+          'qrCode', 'rehabPlan', 'officeId', 'districtId', 'updatedByUid', 'updatedAt'
         ]);
 
       allow delete: if isValidId(beneficiaryId) && canDeleteRecords();
@@ -733,7 +995,7 @@ service cloud.firestore {
         ((existing().status != 'completed' && existing().status != 'rejected') || isSystemAdmin() || isSuperAdmin()) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'beneficiaryName', 'beneficiaryNic', 'serviceCategory', 'serviceTitle',
-          'amountOrQty', 'numericAmount', 'status', 'dateIssued', 'remarks', 'updatedAt'
+          'amountOrQty', 'numericAmount', 'status', 'dateIssued', 'remarks', 'officeId', 'districtId', 'updatedAt'
         ]);
 
       allow delete: if isValidId(activityId) && canDeleteRecords();
@@ -761,7 +1023,8 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'orgName', 'regNo', 'regDate', 'address', 'gnDivision', 'registrationScope',
           'presidentInfo', 'secretaryInfo', 'treasurerInfo', 'auditReportStatus',
-          'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status', 'updatedAt'
+          'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status',
+          'officeId', 'districtId', 'updatedAt'
         ]);
 
       allow delete: if isValidId(orgId) && canDeleteRecords();
@@ -788,7 +1051,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'programModule', 'referenceNo', 'beneficiaryOrEntityName', 'nicOrId', 'phone',
-          'gnDivision', 'programDetail', 'amountOrMetric', 'status', 'recordDate', 'remarks', 'updatedAt'
+          'gnDivision', 'programDetail', 'amountOrMetric', 'status', 'recordDate', 'remarks',
+          'officeId', 'districtId', 'updatedAt'
         ]);
 
       allow delete: if isValidId(recordId) && canDeleteRecords();
@@ -836,7 +1100,8 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'sectionId', 'subSectionId', 'referenceNo', 'titleOrName', 'nicOrRegNo',
           'gnDivision', 'recordDate', 'recordYear', 'recordMonth', 'numericValue',
-          'status', 'remarks', 'dynamicFields', 'submittedByDesignation', 'updatedByUid', 'updatedAt'
+          'status', 'remarks', 'dynamicFields', 'officeId', 'districtId',
+          'submittedByDesignation', 'updatedByUid', 'updatedAt'
         ]);
 
       allow delete: if isValidId(recordId) && (
@@ -866,7 +1131,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'officerName', 'officerDesignation', 'officerRole', 'sectionId', 'subSectionId',
           'periodYear', 'periodMonth', 'periodType', 'periodQuarter', 'taskTitle', 'targetCount', 'completedCount',
-          'progressPercent', 'status', 'remarks', 'recordDate', 'updatedAt'
+          'progressPercent', 'status', 'remarks', 'recordDate', 'officeId', 'districtId', 'updatedAt'
         ]);
 
       allow delete: if isValidId(progressId) && (
@@ -893,7 +1158,8 @@ service cloud.firestore {
             incoming().actorTier == 'staff' &&
             incoming().actorRole in [
               'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
-              'administrative_officer', 'divisional_secretary', 'assistant_ds', 'system_admin'
+              'administrative_officer', 'divisional_secretary', 'assistant_ds',
+              'district_secretary', 'district_admin', 'system_admin'
             ]
           )
         );
@@ -901,7 +1167,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // --- Collection 11: Shared System Settings (Primary + Per-Section 01..16 + Branches B01..B08 Google Sheets) ---
+    // --- Collection 11: Shared System Settings ---
     match /system_settings/{settingId} {
       allow get: if isValidId(settingId) && (isSuperAdmin() || isActiveStaff());
       allow list: if isSuperAdmin() || isActiveStaff();
@@ -959,7 +1225,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'subCategory', 'planYear', 'periodScope', 'linkedSourceId', 'linkedSourceTitle',
               'divisionName', 'titleOrItem', 'fields',
-              'status', 'submittedByDesignation', 'updatedByUid', 'updatedAt'
+              'status', 'officeId', 'districtId', 'submittedByDesignation', 'updatedByUid', 'updatedAt'
             ])
           ) ||
           (
@@ -1006,6 +1272,277 @@ service cloud.firestore {
         isExecutiveStaff() ||
         (isActiveStaff() && staffDoc().get('canCompileAdminReport', false) == true)
       );
+    }
+
+    // --- Collection 14: Island-Wide Office Directory ---
+    match /office_directory/{officeId} {
+      allow get: if isValidId(officeId) && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSuperAdmin() || isActiveStaff();
+
+      allow create: if isValidId(officeId) &&
+        isValidOfficeDirectory(incoming()) &&
+        incoming().id == officeId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isDistrictOversight() || isSystemAdmin());
+
+      allow update: if isValidId(officeId) &&
+        isValidOfficeDirectory(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId()) ||
+          (isSystemAdmin() && staffOfficeId() == officeId)
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'officeCode', 'officeType', 'districtId', 'provinceName', 'nameSi', 'nameEn', 'nameTa',
+          'parentDistrictOfficeId', 'gnDivisions', 'defaultTempPassword', 'logoUrl', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(officeId) && isSuperAdmin();
+    }
+
+    // --- Collection 15: DS -> District Secretariat Report & Plan Submissions ---
+    match /district_submissions/{subId} {
+      allow get: if isValidId(subId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(subId) &&
+        isValidDistrictSubmission(incoming()) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || incoming().officeId == staffOfficeId()) &&
+        incoming().submittedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(subId) &&
+        isValidDistrictSubmission(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().submittedByUid == existing().submittedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            (isSuperAdmin() || (isDistrictOversight() && existing().districtId == staffDistrictId())) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewedByUid', 'reviewedByName', 'reviewRemarks', 'qrVerifyCode', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveStaff() &&
+            existing().officeId == staffOfficeId() &&
+            existing().status == 'returned_for_revision' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'referenceTitle', 'payloadSummary', 'rowCount', 'payloadItems', 'status', 'qrVerifyCode', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(subId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 16: DS -> District Secretariat Leave Escalations ---
+    match /leave_escalations/{escId} {
+      allow get: if isValidId(escId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(escId) &&
+        isValidLeaveEscalation(incoming()) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || incoming().officeId == staffOfficeId()) &&
+        incoming().recommendedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(escId) &&
+        isValidLeaveEscalation(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().recommendedByUid == existing().recommendedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            (isSuperAdmin() || (isDistrictOversight() && existing().districtId == staffDistrictId())) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewedByUid', 'reviewedByName', 'districtRemarks', 'qrVerifyCode', 'updatedAt'
+            ])
+          ) ||
+          (
+            isActiveStaff() &&
+            existing().officeId == staffOfficeId() &&
+            existing().status == 'district_returned' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'startDate', 'endDate', 'workingDays', 'reason', 'dsRecommendationNote', 'status', 'qrVerifyCode', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(escId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 17: Inter-Office Transfers (Staff / Official Files / Leave Balances) ---
+    match /inter_office_transfers/{transferId} {
+      allow get: if isValidId(transferId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().sourceOfficeId == staffOfficeId() ||
+          existing().targetOfficeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().sourceOfficeId == staffOfficeId() ||
+          existing().targetOfficeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(transferId) &&
+        isValidInterOfficeTransfer(incoming()) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || incoming().sourceOfficeId == staffOfficeId()) &&
+        incoming().initiatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(transferId) &&
+        isValidInterOfficeTransfer(incoming()) &&
+        incoming().sourceOfficeId == existing().sourceOfficeId &&
+        incoming().targetOfficeId == existing().targetOfficeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().initiatedByUid == existing().initiatedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (isActiveStaff() && existing().targetOfficeId == staffOfficeId()) ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'actionedByUid', 'actionedByName', 'qrVerifyCode', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(transferId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().sourceOfficeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 18: Digital QR Approval Verification Registry ---
+    match /qr_verifications/{verifyId} {
+      allow get: if isValidId(verifyId) && isSignedIn() && (isSuperAdmin() || isActiveStaff());
+      allow list: if isSignedIn() && (isSuperAdmin() || isActiveStaff());
+
+      allow create: if isValidId(verifyId) &&
+        isValidQrVerification(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().approvedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(verifyId) &&
+        isValidQrVerification(incoming()) &&
+        incoming().verifyCode == existing().verifyCode &&
+        incoming().officeId == existing().officeId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isSuperAdmin() ||
+          (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summaryNote']);
+
+      allow delete: if isValidId(verifyId) && isSuperAdmin();
+    }
+
+    // --- Collection 19: Real-Time Cross-Office Notifications ---
+    match /app_notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().targetOfficeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().targetDistrictId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().targetOfficeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().targetDistrictId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(notifId) &&
+        isValidAppNotification(incoming()) &&
+        (isSuperAdmin() || isActiveStaff()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(notifId) &&
+        isValidAppNotification(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isSuperAdmin() ||
+          (isActiveStaff() && (
+            existing().targetOfficeId == staffOfficeId() ||
+            (isDistrictOversight() && existing().targetDistrictId == staffDistrictId())
+          ))
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readByUids']);
+
+      allow delete: if isValidId(notifId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && existing().targetOfficeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 20: Per-Office Daily AI Rate Limiting Quotas ---
+    match /ai_usage_quotas/{quotaId} {
+      allow get: if isValidId(quotaId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId())
+      );
+      allow list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+
+      allow create, update: if isValidId(quotaId) &&
+        isValidAiUsageQuota(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(quotaId) && isSuperAdmin();
     }
   }
 }

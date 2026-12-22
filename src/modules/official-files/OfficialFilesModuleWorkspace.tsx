@@ -22,7 +22,9 @@ import {
   Lock,
   Unlock,
   AlertCircle,
+  QrCode,
 } from 'lucide-react';
+import { DigitalQrApprovalStamp } from '../../components/DigitalQrApprovalStamp';
 import {
   OfficialFileRecord,
   ArchiveRecord,
@@ -299,6 +301,7 @@ export function OfficialFilesModuleWorkspace({
   const [selectedFileForDetail, setSelectedFileForDetail] = useState<OfficialFileRecord | null>(null);
   const [selectedClearanceOfficer, setSelectedClearanceOfficer] = useState<string>('');
   const [clearanceOfficerSearch, setClearanceOfficerSearch] = useState<string>('');
+  const [qrHandoverReceipt, setQrHandoverReceipt] = useState<FileHandoverEntry | null>(null);
 
   // Handover Modal (supports single file, bulk files, or picker from Register tab)
   const [handoverModalState, setHandoverModalState] = useState<{
@@ -1745,6 +1748,15 @@ export function OfficialFilesModuleWorkspace({
                               අවලංගු
                             </button>
                           </div>
+                        ) : h.status === 'COMPLETED' ? (
+                          <button
+                            type="button"
+                            onClick={() => setQrHandoverReceipt(h)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>{t('QR කුවිතාන්සිය', 'QR Receipt', 'QR ரசீது')}</span>
+                          </button>
                         ) : (
                           <span className="text-[11px] text-slate-400">—</span>
                         )}
@@ -2804,6 +2816,53 @@ export function OfficialFilesModuleWorkspace({
                 <span>මුද්‍රණය කරන්න (Print)</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {qrHandoverReceipt && (
+        <div className="fixed inset-0 z-[9999] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 border border-slate-200 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 no-print">
+              <h3 className="text-sm font-bold text-slate-900">
+                {t('නිල ලිපිගොනු භාරදීම් QR කුවිතාන්සිය', 'Official File Handover QR Receipt', 'கோப்பு ஒப்படைப்பு QR ரசீது')}
+              </h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print</span>
+                </button>
+                <button type="button" onClick={() => setQrHandoverReceipt(null)} className="p-1.5 text-slate-500">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2 text-xs text-slate-800 border border-slate-200 rounded-xl p-4 bg-slate-50">
+              <p><strong>File No &amp; Name:</strong> {qrHandoverReceipt.fileNumber} — {qrHandoverReceipt.fileName}</p>
+              <p><strong>Handed Over By:</strong> {qrHandoverReceipt.handingOverOfficer} ({qrHandoverReceipt.oldDivision})</p>
+              <p><strong>Taken Over By:</strong> {qrHandoverReceipt.takingOverOfficer} ({qrHandoverReceipt.newDivision})</p>
+              <p><strong>Transfer Date:</strong> {qrHandoverReceipt.transferDate}</p>
+              {qrHandoverReceipt.notes && <p><strong>Notes:</strong> {qrHandoverReceipt.notes}</p>}
+            </div>
+
+            <DigitalQrApprovalStamp
+              verifyCode={`OFMS-${(qrHandoverReceipt.fileNumber || qrHandoverReceipt.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
+              officeName="Matara Divisional Secretariat (OFMS)"
+              docType="ofms_handover"
+              docRef={qrHandoverReceipt.fileNumber}
+              docTitle={`File Handover: ${qrHandoverReceipt.fileName}`}
+              subjectName={`${qrHandoverReceipt.handingOverOfficer} → ${qrHandoverReceipt.takingOverOfficer}`}
+              approvedByName={qrHandoverReceipt.takingOverOfficer}
+              approvedByDesignation={qrHandoverReceipt.newDivision}
+              summaryNote={`Completed file handover on ${qrHandoverReceipt.transferDate}`}
+              lang={lang}
+              compact
+            />
           </div>
         </div>
       )}

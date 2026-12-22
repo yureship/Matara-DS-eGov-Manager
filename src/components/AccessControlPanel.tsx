@@ -31,6 +31,7 @@ import {
   AuditLogEntry,
   BranchId,
   OfficeBrandingConfig,
+  OfficeDirectoryEntry,
   SectionId,
   StaffMember,
   StaffRole,
@@ -66,6 +67,7 @@ import {
 } from '../utils/exportAndExcelUtils';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
+import { OfficeOnboardingPanel } from './OfficeOnboardingPanel';
 
 interface AccessControlPanelProps {
   currentUserUid: string;
@@ -85,6 +87,8 @@ interface AccessControlPanelProps {
         | 'nic'
         | 'photoURL'
         | 'role'
+        | 'officeId'
+        | 'districtId'
         | 'assignedBranches'
         | 'assignedSections'
         | 'assignedSubSections'
@@ -113,6 +117,8 @@ interface AccessControlPanelProps {
     displayName: string;
     designation: string;
     staffDivision?: string;
+    officeId?: string;
+    districtId?: string;
     photoURL?: string;
     role: StaffRole;
     assignedBranches?: BranchId[];
@@ -136,6 +142,10 @@ interface AccessControlPanelProps {
   onRemoveSuperAdmin: (record: SuperAdminRecord) => Promise<void>;
   officeConfig?: OfficeBrandingConfig;
   onSaveOfficeConfig?: (cfg: Omit<OfficeBrandingConfig, 'updatedByUid' | 'updatedAt'>) => Promise<void>;
+  officeDirectory?: OfficeDirectoryEntry[];
+  onRefreshOffices?: () => Promise<void>;
+  onExportFullJsonBackup?: () => void;
+  onExportFullExcelBackup?: () => void;
 }
 
 const ASSIGNABLE_ROLES: StaffRole[] = [
@@ -146,6 +156,8 @@ const ASSIGNABLE_ROLES: StaffRole[] = [
   'administrative_officer',
   'assistant_ds',
   'divisional_secretary',
+  'district_admin',
+  'district_secretary',
   'system_admin',
 ];
 
@@ -181,6 +193,10 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   onRemoveSuperAdmin,
   officeConfig,
   onSaveOfficeConfig,
+  officeDirectory = [],
+  onRefreshOffices,
+  onExportFullJsonBackup,
+  onExportFullExcelBackup,
 }) => {
   const [subTab, setSubTab] = useState<'officers' | 'executives' | 'heads' | 'logs' | 'office' | 'super'>('officers');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -3098,6 +3114,16 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
             </button>
           </div>
         </form>
+      )}
+
+      {subTab === 'office' && onRefreshOffices && onExportFullJsonBackup && onExportFullExcelBackup && (
+        <OfficeOnboardingPanel
+          officeDirectory={officeDirectory}
+          lang={lang}
+          onRefreshOffices={onRefreshOffices}
+          onExportFullJsonBackup={onExportFullJsonBackup}
+          onExportFullExcelBackup={onExportFullExcelBackup}
+        />
       )}
 
       {subTab === 'super' && isSuperAdmin && (

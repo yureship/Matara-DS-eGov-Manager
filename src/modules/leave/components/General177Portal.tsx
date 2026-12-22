@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { DigitalQrApprovalStamp } from '../../../components/DigitalQrApprovalStamp.tsx';
 import { apiRequest, getAuthToken } from '../lib/api.ts';
 import {
   cleanTimeDisplay,
@@ -3064,6 +3065,22 @@ const General177PrintModal: React.FC<{ claim: General177Claim; lang: Lang; onClo
               <div>{claim.payApprovedByName || claim.accountsCheckByName || 'Pending'}</div>
             </div>
           </div>
+
+          <div className="pt-3">
+            <DigitalQrApprovalStamp
+              verifyCode={`G177-${(claim.refNumber || claim.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
+              officeName={claim.headquarters || 'Matara Divisional Secretariat'}
+              docType="general_177"
+              docRef={claim.refNumber}
+              docTitle={`General 177 Travelling Claim (${claim.claimMonth})`}
+              subjectName={claim.employeeName}
+              approvedByName={claim.payApprovedByName || claim.gen177ApprovedByName || claim.checkedByName || claim.employeeName}
+              approvedByDesignation={claim.payApprovedByName ? 'Accountant / Pay Approver' : 'Claim Officer / Recommender'}
+              summaryNote={`Claimed Rs. ${fmtMoney(claim.originalTotalClaimedAmount ?? claim.totalClaimedAmount)}${claim.netPayableAmount !== undefined ? ` · Net Rs. ${fmtMoney(claim.netPayableAmount)}` : ''}`}
+              lang={lang === 'si' ? 'si' : 'en'}
+              compact
+            />
+          </div>
         </div>
       </div>
     </div>,
@@ -3241,6 +3258,22 @@ const General35APrintModal: React.FC<{ claim: General177Claim; lang: Lang; onClo
               <div className="border-t border-dotted border-black pt-1 font-semibold">5. Accountant Approve</div>
               <div>{claim.payApprovedByName || 'Pending'}</div>
             </div>
+          </div>
+
+          <div className="pt-3">
+            <DigitalQrApprovalStamp
+              verifyCode={`G35A-${(claim.voucherNo || claim.refNumber || claim.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
+              officeName={claim.headquarters || 'Matara Divisional Secretariat'}
+              docType="general_177"
+              docRef={claim.voucherNo || claim.refNumber}
+              docTitle={`General 35A Overtime Voucher (${claim.claimMonth})`}
+              subjectName={claim.employeeName}
+              approvedByName={claim.payApprovedByName || claim.gen177ApprovedByName || claim.checkedByName || claim.employeeName}
+              approvedByDesignation={claim.payApprovedByName ? 'Accountant' : 'Authorizing Officer'}
+              summaryNote={`Net Payable Rs. ${fmtMoney(netPayable)}`}
+              lang={lang === 'si' ? 'si' : 'en'}
+              compact
+            />
           </div>
         </div>
       </div>

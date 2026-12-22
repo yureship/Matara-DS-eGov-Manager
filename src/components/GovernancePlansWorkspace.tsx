@@ -35,8 +35,16 @@ import {
   SectionSchema,
   StaffMember,
   SubSectionId,
+  AiUsageQuotaRecord,
 } from '../types';
-import { GovernancePlanInput, ResolvedIdentity } from '../services/firestoreService';
+import { auth } from '../services/firebase';
+import {
+  DEFAULT_DAILY_AI_LIMIT,
+  getAiDailyUsageQuota,
+  GovernancePlanInput,
+  incrementAiDailyUsageQuota,
+  ResolvedIdentity,
+} from '../services/firestoreService';
 import { GOVERNANCE_MODULE_TEMPLATES } from '../utils/dsGovernanceTemplates';
 import {
   exportRowsToExcelXlsx,
@@ -54,6 +62,7 @@ import {
 } from '../utils/autoFillAndAiHelpers';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DigitalQrApprovalStamp } from './DigitalQrApprovalStamp';
 import { SriLankaEmblem } from './SriLankaEmblem';
 import { StaffUpdatePayload } from './BranchAccessManager';
 import { ModuleAccessModal, ModuleAccessScope } from './ModuleAccessModal';
@@ -67,6 +76,15 @@ interface GovernancePlansWorkspaceProps {
   identity: ResolvedIdentity;
   currentUserUid: string;
   lang: AppLanguage;
+  officeName?: string;
+  onSubmitPlanToDistrict?: (params: {
+    moduleId: GovernanceModuleId;
+    year: string;
+    division: string;
+    rowCount: number;
+    summary: string;
+    items: Array<Record<string, string>>;
+  }) => Promise<void>;
   onSwitchModule: (nextModuleId: GovernanceModuleId) => void;
   onSaveColumns: (moduleId: GovernanceModuleId, columns: SectionFieldDefinition[]) => Promise<void>;
   onCreate: (input: GovernancePlanInput) => Promise<void>;
@@ -296,6 +314,8 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
   identity,
   currentUserUid,
   lang,
+  officeName,
+  onSubmitPlanToDistrict,
   onSwitchModule,
   onSaveColumns,
   onCreate,
@@ -1102,6 +1122,8 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     });
   };
 
+  const [aiQuotaInfo, setAiQuotaInfo] = useState<AiUsageQuotaRecord | null>(null);
+
   const openAiGeneratorModal = () => {
     const initialDiv =
       selectedDivision !== 'ALL'
@@ -1120,6 +1142,9 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     setAiSummarySi('');
     setAiDrafts([]);
     setShowAiModal(true);
+    getAiDailyUsageQuota(identity.officeId)
+      .then((q) => setAiQuotaInfo(q))
+      .catch(() => setAiQuotaInfo(null));
   };
 
   const handleGenerateAiPlan = async (e: React.FormEvent) => {
@@ -1127,6 +1152,18 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
     setAiGenerating(true);
     setAiError(null);
     try {
+      const latestQuota = await getAiDailyUsageQuota(identity.officeId);
+      setAiQuotaInfo(latestQuota);
+      if (latestQuota.dailyCount >= latestQuota.dailyLimit) {
+        throw new Error(
+          t(
+            lang,
+            `මෙම කාර්යාලයේ අද දින AI භාවිත සීමාව (${latestQuota.dailyCount}/${latestQuota.dailyLimit}) ඉක්මවා ඇත. හෙට නැවත උත්සාහ කරන්න.`,
+            `Today's AI quota (${latestQuota.dailyCount}/${latestQuota.dailyLimit}) for ${identity.officeId} has been reached. Please try again tomorrow.`,
+            `இன்றைய AI வரம்பு (${latestQuota.dailyCount}/${latestQuota.dailyLimit}) முடிந்தது.`
+          )
+        );
+      }
       const selectedParent = aiModalUpstream.matchedUpstreamRecords.find((r) => r.id === aiLinkedSourceId);
       const hrExtraContextLines: string[] = [];
       if (moduleId === 'hr_plan_cadre' && aiSelectedHrOptions.length > 0) {
@@ -1192,6 +1229,11 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
           _selected: true,
         }))
       );
+      if (auth.currentUser) {
+        incrementAiDailyUsageQuota(identity.officeId, auth.currentUser, DEFAULT_DAILY_AI_LIMIT)
+          .then((nextQ) => setAiQuotaInfo(nextQ))
+          .catch(() => {});
+      }
     } catch (err) {
       setAiError(
         err instanceof Error
@@ -1603,6 +1645,40 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                 <Download className="w-3.5 h-3.5" />
                 <span>Excel (.xlsx)</span>
               </button>
+              {canModifyModule && onSubmitPlanToDistrict && filteredRecords.length > 0 && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await onSubmitPlanToDistrict({
+                        moduleId,
+                        year: selectedYear === 'ALL' ? defaultYear : selectedYear,
+                        division: selectedDivision === 'ALL' ? 'All Divisions' : selectedDivision,
+                        rowCount: filteredRecords.length,
+                        summary: `${template.labelEn} (${filteredRecords.length} rows)`,
+                        items: filteredRecords.slice(0, 60).map((r) => ({
+                          title: r.titleOrItem,
+                          division: r.divisionName,
+                          status: r.status,
+                          ...r.fields,
+                        })),
+                      });
+                      setToast({
+                        type: 'ok',
+                        text: t(lang, 'සැලැස්ම QR මුද්‍රාව සමඟ දිස්ත්‍රික් ලේකම් කාර්යාලයට යොමු කළේය.', 'Plan submitted to District Secretariat with QR stamp.', 'மாவட்ட செயலகத்திற்கு அனுப்பப்பட்டது.'),
+                      });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'දිස්ත්‍රික්කයට යවන්න', 'Send to District', 'மாவட்டத்திற்கு அனுப்பு')}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2851,9 +2927,26 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
               </tbody>
             </table>
 
-            <div className="pt-4 border-t border-slate-300 flex items-center justify-between text-[10px] text-slate-600">
-              <span>MATARA DS e-GOV MANAGER — Digital Governance & Institutional Management System</span>
-              <span>Printed: {new Date().toISOString().slice(0, 10)}</span>
+            <div className="pt-4 border-t border-slate-300 space-y-3">
+              <DigitalQrApprovalStamp
+                verifyCode={`GP-${moduleId.slice(0, 6).toUpperCase()}-${selectedYear}-${(identity.officeId || 'MATARA').slice(0, 6)}`}
+                officeName={officeName || 'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය'}
+                officeId={identity.officeId}
+                districtId={identity.districtId}
+                docType="governance_plan"
+                docRef={`${moduleId.toUpperCase()}/${selectedYear}`}
+                docTitle={`${lang === 'si' ? template.labelSi : template.labelEn} (${selectedYear})`}
+                subjectName={selectedDivision}
+                approvedByName={identity.staffProfile?.displayName || 'Authorized Officer'}
+                approvedByDesignation={identity.staffProfile?.designation || 'Divisional Secretariat'}
+                summaryNote={`${filteredRecords.length} entries · ${selectedPeriodScope}`}
+                lang={lang}
+                compact
+              />
+              <div className="flex items-center justify-between text-[10px] text-slate-600">
+                <span>MATARA DS e-GOV MANAGER — Digital Governance &amp; Institutional Management System</span>
+                <span>Printed: {new Date().toISOString().slice(0, 10)}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -3032,6 +3125,12 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                     'உங்கள் பதவி மற்றும் பிரிவு விவரங்களின் அடிப்படையில் AI திட்டத்தை உருவாக்குங்கள்.'
                   )}
                 </p>
+                {aiQuotaInfo && (
+                  <p className="text-[11px] font-mono font-semibold text-violet-800 dark:text-violet-300 mt-1 tabular-nums">
+                    {t(lang, 'අද දින කාර්යාල AI භාවිතය:', "Today's Office AI Quota:", 'இன்றைய AI பயன்பாடு:')}{' '}
+                    {aiQuotaInfo.dailyCount} / {aiQuotaInfo.dailyLimit}
+                  </p>
+                )}
               </div>
               <button type="button" onClick={() => setShowAiModal(false)} className="p-1 text-slate-500 hover:text-slate-900">
                 <X className="w-4 h-4" />

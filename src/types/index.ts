@@ -36,6 +36,8 @@ export type WorkspaceSectionId = SectionId | BranchId;
 
 export type SubSectionId = string; // e.g. 'main', '11a'..'11m', '12a'..'12d', '13a'..'13e', '14a'..'14j', '15a'..'15b', '16a'..'16b', or custom officer sub-sections
 
+export type OfficeType = 'divisional' | 'district' | 'national';
+
 export type StaffRole =
   | 'officer'
   | 'subject_officer'
@@ -45,6 +47,8 @@ export type StaffRole =
   | 'administrative_officer'
   | 'divisional_secretary'
   | 'assistant_ds'
+  | 'district_secretary'
+  | 'district_admin'
   | 'system_admin';
 
 export type EffectiveRole = StaffRole | 'super_admin';
@@ -73,6 +77,10 @@ export interface StaffMember extends OfficerPermissions {
   displayName: string;
   designation: string;
   staffDivision?: string;
+  officeId?: string;
+  districtId?: string;
+  officeType?: OfficeType;
+  parentDistrictOfficeId?: string;
   photoURL?: string;
   role: StaffRole;
   assignedBranches?: BranchId[];
@@ -113,6 +121,8 @@ export interface Beneficiary {
   gender: GenderOption;
   qrCode: string;
   rehabPlan: string;
+  officeId?: string;
+  districtId?: string;
   createdByUid: string;
   createdByName: string;
   updatedByUid: string;
@@ -238,6 +248,8 @@ export interface SubjectRecord {
   status: SubjectRecordStatus;
   remarks: string;
   dynamicFields: Record<string, string>;
+  officeId?: string;
+  districtId?: string;
   submittedByUid: string;
   submittedByName: string;
   submittedByDesignation?: string;
@@ -284,6 +296,8 @@ export interface AuditLogEntry {
   targetType: string;
   targetId: string;
   details: string;
+  officeId?: string;
+  districtId?: string;
   createdAt?: unknown;
 }
 
@@ -365,6 +379,8 @@ export interface GovernancePlanRecord {
   titleOrItem: string;
   fields: Record<string, string>;
   status: GovernancePlanStatus;
+  officeId?: string;
+  districtId?: string;
   submittedByUid: string;
   submittedByName: string;
   submittedByDesignation?: string;
@@ -399,6 +415,8 @@ export interface AdminReportChapter {
   updatedByName: string;
   updatedByDesignation?: string;
   finalApprovedBy?: string;
+  officeId?: string;
+  districtId?: string;
   updatedAt?: unknown;
 }
 
@@ -412,4 +430,179 @@ export interface AdminReportChapterDef {
   starterNarrativeSi: string;
   starterRows: Array<Record<string, string>>;
 }
+
+export interface OfficeDirectoryEntry {
+  id: string;
+  officeCode: string;
+  officeType: OfficeType;
+  districtId: string;
+  provinceName: string;
+  nameSi: string;
+  nameEn: string;
+  nameTa: string;
+  parentDistrictOfficeId: string;
+  gnDivisions: string[];
+  defaultTempPassword: string;
+  logoUrl?: string;
+  status: 'active' | 'inactive';
+  createdByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type DistrictSubmissionType =
+  | 'admin_report'
+  | 'governance_plan'
+  | 'resource_profile'
+  | 'progress_summary';
+
+export type DistrictSubmissionStatus =
+  | 'submitted_to_district'
+  | 'under_district_review'
+  | 'district_accepted'
+  | 'returned_for_revision';
+
+export interface DistrictSubmissionRecord {
+  id: string;
+  officeId: string;
+  officeName: string;
+  districtId: string;
+  parentDistrictOfficeId: string;
+  submissionType: DistrictSubmissionType;
+  referenceTitle: string;
+  reportYear: string;
+  periodScope: string;
+  divisionName: string;
+  payloadSummary: string;
+  rowCount: number;
+  payloadItems?: Array<Record<string, string>>;
+  status: DistrictSubmissionStatus;
+  submittedByUid: string;
+  submittedByName: string;
+  submittedByDesignation: string;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  reviewRemarks?: string;
+  qrVerifyCode: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type LeaveEscalationStatus =
+  | 'forwarded_to_district'
+  | 'district_approved'
+  | 'district_returned'
+  | 'district_rejected';
+
+export interface LeaveEscalationRecord {
+  id: string;
+  officeId: string;
+  officeName: string;
+  districtId: string;
+  parentDistrictOfficeId: string;
+  officerUid?: string;
+  officerName: string;
+  officerNic: string;
+  officerDesignation: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  workingDays: number;
+  reason: string;
+  dsRecommendationNote: string;
+  recommendedByUid: string;
+  recommendedByName: string;
+  status: LeaveEscalationStatus;
+  reviewedByUid?: string;
+  reviewedByName?: string;
+  districtRemarks?: string;
+  qrVerifyCode: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type InterOfficeTransferCategory = 'staff' | 'official_file' | 'leave_balance';
+export type InterOfficeTransferStatus = 'pending_acceptance' | 'accepted' | 'rejected';
+
+export interface InterOfficeTransferRecord {
+  id: string;
+  transferCategory: InterOfficeTransferCategory;
+  sourceOfficeId: string;
+  sourceOfficeName: string;
+  targetOfficeId: string;
+  targetOfficeName: string;
+  districtId: string;
+  subjectName: string;
+  referenceCode: string;
+  details: string;
+  status: InterOfficeTransferStatus;
+  initiatedByUid: string;
+  initiatedByName: string;
+  actionedByUid?: string;
+  actionedByName?: string;
+  qrVerifyCode: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type QrDocumentType =
+  | 'leave_advice'
+  | 'podu_190'
+  | 'general_177'
+  | 'admin_report'
+  | 'governance_plan'
+  | 'ofms_handover'
+  | 'district_submission'
+  | 'leave_escalation'
+  | 'inter_office_transfer';
+
+export interface QrVerificationRecord {
+  id: string;
+  verifyCode: string;
+  officeId: string;
+  officeName: string;
+  districtId: string;
+  docType: QrDocumentType;
+  docRef: string;
+  docTitle: string;
+  subjectName: string;
+  approvedByUid: string;
+  approvedByName: string;
+  approvedByDesignation: string;
+  approvedAtIso: string;
+  summaryNote: string;
+  status: 'valid' | 'revoked';
+  createdAt?: unknown;
+}
+
+export interface AppNotificationRecord {
+  id: string;
+  targetOfficeId: string;
+  targetDistrictId: string;
+  targetRole?: string;
+  targetUid?: string;
+  category: 'district_submission' | 'leave_escalation' | 'transfer' | 'qr_stamp' | 'system';
+  titleSi: string;
+  titleEn: string;
+  messageSi: string;
+  messageEn: string;
+  linkView?: string;
+  refId?: string;
+  isRead: boolean;
+  readByUids?: string[];
+  createdByUid: string;
+  createdByName: string;
+  createdAt?: unknown;
+}
+
+export interface AiUsageQuotaRecord {
+  id: string;
+  officeId: string;
+  dateKey: string;
+  dailyCount: number;
+  dailyLimit: number;
+  updatedByUid: string;
+  updatedAt?: unknown;
+}
+
 

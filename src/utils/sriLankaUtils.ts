@@ -830,6 +830,16 @@ export const STAFF_ROLE_LABELS: Record<
     en: 'Assistant Divisional Secretary',
     ta: 'உதவிப் பிரதேச செயலாளர் (Asst. DS)',
   },
+  district_secretary: {
+    si: 'දිස්ත්‍රික් ලේකම් / දිසාපති (District Secretary / GA)',
+    en: 'District Secretary / Government Agent',
+    ta: 'மாவட்ட செயலாளர் / அரசாங்க அதிபர்',
+  },
+  district_admin: {
+    si: 'දිස්ත්‍රික් පද්ධති පරිපාලක (District Admin)',
+    en: 'District System Administrator',
+    ta: 'மாவட்ட கணினி நிர்வாகி',
+  },
   system_admin: {
     si: 'පද්ධති පරිපාලක (System Admin)',
     en: 'System Administrator',
@@ -882,9 +892,15 @@ export function isExecutiveRole(role: string | undefined | null): boolean {
     role === 'divisional_secretary' ||
     role === 'assistant_ds' ||
     role === 'administrative_officer' ||
+    role === 'district_secretary' ||
+    role === 'district_admin' ||
     role === 'system_admin' ||
     role === 'super_admin'
   );
+}
+
+export function isDistrictOversightRole(role: string | undefined | null): boolean {
+  return role === 'district_secretary' || role === 'district_admin' || role === 'super_admin';
 }
 
 export const MONTH_OPTIONS = [

@@ -2,14 +2,25 @@ import React from 'react';
 import { X, Printer, ShieldCheck } from 'lucide-react';
 import { trText, type Lang } from '../lib/i18n.ts';
 import type { LeaveRequest } from '../types/leave.ts';
+import { DigitalQrApprovalStamp } from '../../../components/DigitalQrApprovalStamp.tsx';
 
 interface LeaveAdviceModalProps {
   request: LeaveRequest;
   lang?: Lang;
+  officeName?: string;
+  officeId?: string;
+  districtId?: string;
   onClose: () => void;
 }
 
-export const LeaveAdviceModal: React.FC<LeaveAdviceModalProps> = ({ request, lang = 'en', onClose }) => {
+export const LeaveAdviceModal: React.FC<LeaveAdviceModalProps> = ({
+  request,
+  lang = 'en',
+  officeName = 'මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය · Matara Divisional Secretariat',
+  officeId = 'MATARA_KS',
+  districtId = 'MATARA',
+  onClose,
+}) => {
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white border border-slate-200 shadow-2xl rounded-2xl w-full max-w-2xl overflow-hidden print-only-sheet my-8">
@@ -43,7 +54,7 @@ export const LeaveAdviceModal: React.FC<LeaveAdviceModalProps> = ({ request, lan
               ශ්‍රී ලංකා ප්‍රජාතාන්ත්‍රික සමාජවාදී ජනරජය · Democratic Socialist Republic of Sri Lanka
             </p>
             <h2 className="font-display text-xl font-bold mt-1">
-              මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය · Matara Divisional Secretariat
+              {officeName}
             </h2>
             <p className="text-xs text-slate-600 mt-1">
               Paperless Leave Advice (Establishments Code Chapter XII — General 125 Equivalent)
@@ -152,6 +163,25 @@ export const LeaveAdviceModal: React.FC<LeaveAdviceModalProps> = ({ request, lan
               </p>
             )}
           </div>
+
+          {request.status === 'APPROVED' && (
+            <DigitalQrApprovalStamp
+              verifyCode={request.verificationCode || request.refNumber}
+              officeName={officeName}
+              officeId={officeId}
+              districtId={districtId}
+              docType="leave_advice"
+              docRef={request.refNumber}
+              docTitle={`Leave Advice (${request.leaveType})`}
+              subjectName={request.employeeName}
+              approvedByName={request.reviewedBy || request.recommendedBy || 'Authorized Leave Officer'}
+              approvedByDesignation="Authorized Leave Approving Officer"
+              approvedAtIso={request.reviewedAt || request.createdAt}
+              summaryNote={`${request.startDate} to ${request.endDate} (${request.workingDays} working days)`}
+              lang={lang}
+              compact
+            />
+          )}
         </div>
       </div>
     </div>

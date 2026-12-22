@@ -9,6 +9,7 @@ import {
   Plus,
   Printer,
   Search,
+  Send,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -45,6 +46,7 @@ import {
 import { t } from '../utils/i18n';
 import { SriLankaEmblem } from './SriLankaEmblem';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DigitalQrApprovalStamp } from './DigitalQrApprovalStamp';
 import { StaffUpdatePayload } from './BranchAccessManager';
 import { ModuleAccessModal } from './ModuleAccessModal';
 
@@ -54,6 +56,8 @@ interface AdminReportWorkspaceProps {
   identity: ResolvedIdentity;
   currentUserUid: string;
   lang: AppLanguage;
+  officeName?: string;
+  onSendChapterToDistrict?: (chapter: AdminReportChapter) => Promise<void>;
   beneficiaries?: Beneficiary[];
   welfareActivities?: WelfareActivity[];
   voluntaryOrgs?: VoluntaryOrg[];
@@ -204,6 +208,8 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
   identity,
   currentUserUid,
   lang,
+  officeName,
+  onSendChapterToDistrict,
   beneficiaries = [],
   welfareActivities = [],
   voluntaryOrgs = [],
@@ -1245,7 +1251,38 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                         : t(lang, 'වාර්තාව ඉදිරිපත් කරන්න (Submit)', 'Submit Chapter', 'அத்தியாயத்தைச் சமர்ப்பி')}
                     </span>
                   </button>
+                  {canCompileFull && currentResolved.isSaved && onSendChapterToDistrict && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSendChapterToDistrict(currentResolved.doc)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-sky-700 hover:bg-sky-800 text-white cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'දිස්ත්‍රික්කයට යවන්න', 'Send to District', 'மாவட்டத்திற்கு அனுப்பு')}</span>
+                    </button>
+                  )}
                 </div>
+              </div>
+            )}
+
+            {currentResolved.isSaved && (currentResolved.doc.status === 'compiled' || currentResolved.doc.status === 'final') && (
+              <div className="pt-2">
+                <DigitalQrApprovalStamp
+                  verifyCode={`AR${selectedYear}-C${activeChapNo}`}
+                  officeName={officeName || 'Matara Divisional Secretariat'}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  docType="admin_report"
+                  docRef={`AR/${selectedYear}/CH-${activeChapNo}`}
+                  docTitle={`Admin Report Ch ${activeChapNo}: ${currentResolved.doc.chapterTitle}`}
+                  subjectName={currentResolved.doc.divisionName}
+                  approvedByName={currentResolved.doc.finalApprovedBy || identity.staffProfile?.displayName || 'Authorized Compiler'}
+                  approvedByDesignation={identity.staffProfile?.designation || 'Divisional Secretariat'}
+                  summaryNote={`${currentResolved.doc.rows?.length || 0} table rows · ${currentResolved.doc.status.toUpperCase()}`}
+                  lang={lang}
+                  compact
+                />
               </div>
             )}
           </div>
@@ -1387,6 +1424,24 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                   </section>
                 );
               })}
+            </div>
+
+            <div className="pt-4">
+              <DigitalQrApprovalStamp
+                verifyCode={`ARBOOK-${selectedYear}-${(identity.officeId || 'MATARA').slice(0, 8)}`}
+                officeName={officeName || 'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය'}
+                officeId={identity.officeId}
+                districtId={identity.districtId}
+                docType="admin_report"
+                docRef={`ANNUAL-REPORT/${selectedYear}`}
+                docTitle={`Annual Administration Report ${selectedYear} (16 Chapters)`}
+                subjectName={officeName || 'Matara Divisional Secretariat'}
+                approvedByName={identity.staffProfile?.displayName || 'Divisional Secretary'}
+                approvedByDesignation={identity.staffProfile?.designation || 'Divisional Secretariat'}
+                summaryNote={`Compiled ${resolvedChapters.length} chapters for ${selectedYear}`}
+                lang={lang}
+                compact
+              />
             </div>
           </div>
         </div>

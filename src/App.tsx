@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Building2,
   CalendarCheck,
@@ -19,11 +20,13 @@ import {
   HeartHandshake,
   Inbox,
   KeyRound,
+  Landmark,
   Layers,
   LogOut,
   Menu,
   Moon,
   Package,
+  QrCode,
   RefreshCw,
   Shield,
   ShoppingCart,
@@ -38,13 +41,19 @@ import {
 import {
   AdminReportChapter,
   AppLanguage,
+  AppNotificationRecord,
   AuditLogEntry,
   Beneficiary,
   BranchId,
+  DistrictSubmissionRecord,
+  DistrictSubmissionType,
   ExternalAppsConfig,
   GovernanceModuleId,
   GovernancePlanRecord,
+  InterOfficeTransferRecord,
+  LeaveEscalationRecord,
   OfficeBrandingConfig,
+  OfficeDirectoryEntry,
   OfficerProgress,
   ProgressStatus,
   SectionFieldDefinition,
@@ -84,7 +93,9 @@ import {
   batchDeleteStaffMembers,
   batchImportBeneficiaries,
   BeneficiaryInput,
+  createAppNotification,
   createBeneficiary,
+  createDistrictSubmission,
   createDivisionProgram,
   createGovernancePlan,
   createOfficerProgress,
@@ -102,15 +113,22 @@ import {
   deleteVoluntaryOrg,
   deleteWelfareActivity,
   DEFAULT_OFFICE_CONFIG,
+  generateStampVerifyCode,
   getExternalAppsConfig,
   getOfficeConfig,
   GovernancePlanInput,
   handoverSystemAdminRole,
+  issueQrVerification,
   listAdminReportChapters,
   listAllSheetSettings,
+  listAppNotifications,
   listAuditLogs,
   listBeneficiaries,
+  listDistrictSubmissions,
   listGovernancePlans,
+  listInterOfficeTransfers,
+  listLeaveEscalations,
+  listOfficeDirectory,
   listOfficerProgress,
   listSectionSchemas,
   listStaffMembers,
@@ -119,6 +137,7 @@ import {
   listVoluntaryOrgs,
   listWelfareActivities,
   logAuditAction,
+  markNotificationRead,
   OfficerProgressInput,
   removeSuperAdmin,
   ResolvedIdentity,
@@ -188,11 +207,18 @@ import {
   ProvisionOfficerPayload,
   StaffUpdatePayload,
 } from './components/BranchAccessManager';
+import { DistrictConsolidationWorkspace } from './components/DistrictConsolidationWorkspace';
+import { QrVerifyPortalModal } from './components/DigitalQrApprovalStamp';
+import {
+  downloadFullOfficeExcelBackup,
+  downloadFullOfficeJsonBackup,
+} from './components/OfficeOnboardingPanel';
 
 type ActiveView =
   | 'dashboard'
   | 'social_services'
   | DashboardGovernanceView
+  | 'district_hub'
   | 'progress'
   | 'leave_management'
   | 'personal_files'
@@ -243,18 +269,23 @@ function WorkspaceApp() {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS)
+  // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS + ?verify= QR lookup)
   const initialRoute = useMemo(() => {
-    if (typeof window === 'undefined') return { view: 'dashboard' as ActiveView, standalone: false };
+    if (typeof window === 'undefined') {
+      return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: '' };
+    }
     try {
-      const v = new URLSearchParams(window.location.search).get('view');
+      const sp = new URLSearchParams(window.location.search);
+      const v = sp.get('view');
+      const verify = (sp.get('verify') || '').trim();
       if (v === 'leave_management' || v === 'personal_files') {
-        return { view: v as ActiveView, standalone: true };
+        return { view: v as ActiveView, standalone: true, verifyCode: verify };
       }
+      return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: verify };
     } catch {
       // Ignore URL parsing errors
     }
-    return { view: 'dashboard' as ActiveView, standalone: false };
+    return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: '' };
   }, []);
   const isStandaloneTab = initialRoute.standalone;
   const [activeView, setActiveView] = useState<ActiveView>(initialRoute.view);
@@ -282,6 +313,14 @@ function WorkspaceApp() {
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [superAdmins, setSuperAdmins] = useState<SuperAdminRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [officeDirectory, setOfficeDirectory] = useState<OfficeDirectoryEntry[]>([]);
+  const [districtSubmissions, setDistrictSubmissions] = useState<DistrictSubmissionRecord[]>([]);
+  const [leaveEscalations, setLeaveEscalations] = useState<LeaveEscalationRecord[]>([]);
+  const [interOfficeTransfers, setInterOfficeTransfers] = useState<InterOfficeTransferRecord[]>([]);
+  const [appNotifications, setAppNotifications] = useState<AppNotificationRecord[]>([]);
+  const [showNotificationsDrawer, setShowNotificationsDrawer] = useState(false);
+  const [qrVerifyOpen, setQrVerifyOpen] = useState(Boolean(initialRoute.verifyCode));
+  const [qrVerifyInitialCode, setQrVerifyInitialCode] = useState(initialRoute.verifyCode);
   const [externalAppsConfig, setExternalAppsConfig] = useState<ExternalAppsConfig>({
     leaveAppUrl: '',
     leaveAppLabel: 'Leave Management System',
@@ -363,7 +402,20 @@ function WorkspaceApp() {
         setExternalAppsLoaded(true);
       }
 
-      if (resolved.isSystemAdmin || resolved.isSuperAdmin) {
+      const [offDir, distSubs, leaveEscs, interTrfs, notifs] = await Promise.all([
+        listOfficeDirectory().catch(() => []),
+        listDistrictSubmissions(resolved).catch(() => []),
+        listLeaveEscalations(resolved).catch(() => []),
+        listInterOfficeTransfers(resolved).catch(() => []),
+        listAppNotifications(resolved).catch(() => []),
+      ]);
+      setOfficeDirectory(offDir);
+      setDistrictSubmissions(distSubs);
+      setLeaveEscalations(leaveEscs);
+      setInterOfficeTransfers(interTrfs);
+      setAppNotifications(notifs);
+
+      if (resolved.isSystemAdmin || resolved.isSuperAdmin || resolved.isDistrictOversight) {
         const logs = await listAuditLogs(resolved.isSuperAdmin);
         setAuditLogs(logs);
       } else {
@@ -439,6 +491,12 @@ function WorkspaceApp() {
         setStaffMembers([]);
         setSuperAdmins([]);
         setAuditLogs([]);
+        setOfficeDirectory([]);
+        setDistrictSubmissions([]);
+        setLeaveEscalations([]);
+        setInterOfficeTransfers([]);
+        setAppNotifications([]);
+        setShowNotificationsDrawer(false);
         setIsCheckingAuth(false);
       }
     });
@@ -463,9 +521,19 @@ function WorkspaceApp() {
     return uniqueCh.size;
   }, [adminReportChapters]);
 
+  const activeOfficeEntry = useMemo(
+    () => officeDirectory.find((o) => o.id === identity?.officeId) || null,
+    [officeDirectory, identity?.officeId]
+  );
+
   const availableGnDivisions = useMemo(() => {
     const set = new Set<string>();
-    if (Array.isArray(primarySheetSetting?.discoveredTabs)) {
+    if (Array.isArray(activeOfficeEntry?.gnDivisions) && activeOfficeEntry.gnDivisions.length > 0) {
+      for (const g of activeOfficeEntry.gnDivisions) {
+        if (g && g.trim()) set.add(g.trim());
+      }
+    }
+    if (set.size === 0 && Array.isArray(primarySheetSetting?.discoveredTabs)) {
       for (const tab of primarySheetSetting.discoveredTabs) {
         if (tab && tab.trim()) set.add(tab.trim());
       }
@@ -477,7 +545,7 @@ function WorkspaceApp() {
       for (const g of MATARA_GN_DIVISIONS) set.add(g);
     }
     return Array.from(set);
-  }, [primarySheetSetting, beneficiaries]);
+  }, [activeOfficeEntry, primarySheetSetting, beneficiaries]);
 
   // Dynamic Social Services Sections (01–18 + custom added cards)
   const allCombinedSubjectSections = useMemo(
@@ -762,6 +830,8 @@ function WorkspaceApp() {
       displayName: params.displayName,
       designation: params.designation,
       staffDivision: params.staffDivision,
+      officeId: params.officeId || identity.officeId,
+      districtId: params.districtId || identity.districtId,
       photoURL: params.photoURL,
       role: params.role,
       assignedBranches: params.assignedBranches,
@@ -787,6 +857,8 @@ function WorkspaceApp() {
     const cleanBranches = Array.isArray(params.assignedBranches)
       ? params.assignedBranches.filter(Boolean).slice(0, 1)
       : [];
+    const resolvedOfficeId = params.officeId || identity.officeId;
+    const resolvedDistrictId = params.districtId || identity.districtId;
     const optimisticMember: StaffMember = {
       uid: created.uid,
       email: created.email,
@@ -795,6 +867,8 @@ function WorkspaceApp() {
       displayName: params.displayName,
       designation: params.designation || 'Subject Officer',
       staffDivision: params.staffDivision || 'ආයතන අංශය (Establishments)',
+      officeId: resolvedOfficeId,
+      districtId: resolvedDistrictId,
       photoURL: params.photoURL || '',
       role: params.role,
       assignedBranches: isExec ? ALL_BRANCH_IDS : cleanBranches,
@@ -858,7 +932,94 @@ function WorkspaceApp() {
       : lang === 'ta'
       ? officeConfig.officeNameTa
       : officeConfig.officeNameEn) || APP_STRINGS.officeFull[lang];
+  const activeOfficeDisplayName = activeOfficeEntry
+    ? lang === 'si'
+      ? activeOfficeEntry.nameSi || activeOfficeEntry.nameEn
+      : lang === 'ta'
+      ? activeOfficeEntry.nameTa || activeOfficeEntry.nameEn
+      : activeOfficeEntry.nameEn
+    : localizedOfficeName;
+  const unreadNotificationsCount = appNotifications.filter(
+    (n) => !(n.readByUids || []).includes(user.uid)
+  ).length;
   const hasPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+
+  const handleSubmitPayloadToDistrict = async (params: {
+    submissionType: DistrictSubmissionType;
+    referenceTitle: string;
+    reportYear: string;
+    periodScope: string;
+    divisionName: string;
+    payloadSummary: string;
+    rowCount: number;
+    payloadItems?: Array<Record<string, string>>;
+  }) => {
+    const verifyCode = generateStampVerifyCode('DST');
+    const parentDistOfficeId =
+      activeOfficeEntry?.parentDistrictOfficeId ||
+      identity.staffProfile?.parentDistrictOfficeId ||
+      `${identity.districtId}_DIST`;
+    const subId = await createDistrictSubmission(
+      {
+        officeId: identity.officeId,
+        officeName: activeOfficeDisplayName,
+        districtId: identity.districtId,
+        parentDistrictOfficeId: parentDistOfficeId,
+        submissionType: params.submissionType,
+        referenceTitle: params.referenceTitle,
+        reportYear: params.reportYear,
+        periodScope: params.periodScope,
+        divisionName: params.divisionName,
+        payloadSummary: params.payloadSummary,
+        rowCount: params.rowCount,
+        payloadItems: params.payloadItems,
+        qrVerifyCode: verifyCode,
+      },
+      user,
+      currentOfficerName,
+      currentRoleLabel
+    );
+    await issueQrVerification(
+      {
+        verifyCode,
+        officeId: identity.officeId,
+        officeName: activeOfficeDisplayName,
+        districtId: identity.districtId,
+        docType: 'district_submission',
+        docRef: params.referenceTitle,
+        docTitle: params.referenceTitle,
+        subjectName: `${params.divisionName} (${params.reportYear})`,
+        approvedByDesignation: currentRoleLabel,
+        summaryNote: `${params.rowCount} items submitted to District Secretariat`,
+      },
+      user,
+      currentOfficerName
+    );
+    await createAppNotification(
+      {
+        targetOfficeId: parentDistOfficeId,
+        targetDistrictId: identity.districtId,
+        category: 'district_submission',
+        titleSi: `${activeOfficeDisplayName} වෙතින් නව වාර්තාවක්`,
+        titleEn: `New submission from ${activeOfficeDisplayName}`,
+        messageSi: `${params.referenceTitle} (${params.reportYear}) දිස්ත්‍රික් ලේකම් කාර්යාලයට එවන ලදී.`,
+        messageEn: `${params.referenceTitle} (${params.reportYear}) submitted to District Secretariat.`,
+        linkView: 'district_hub',
+        refId: subId,
+      },
+      user,
+      currentOfficerName
+    );
+    await logAuditAction({
+      user,
+      identity,
+      action: 'SUBMIT_TO_DISTRICT_SECRETARIAT',
+      targetType: 'district_submissions',
+      targetId: subId,
+      details: `${params.referenceTitle} (${params.reportYear}) sent to ${parentDistOfficeId}`,
+    });
+    await loadWorkspaceData(identity);
+  };
 
   const navigateToSection = (sectionId: WorkspaceSectionId, subSectionId?: SubSectionId) => {
     const allSubs = getCombinedSubSections(sectionId, sectionSchemas, lang);
@@ -1017,7 +1178,7 @@ function WorkspaceApp() {
               {officeConfig.appTitle || APP_STRINGS.brandMain}
             </p>
             <p className="text-[10px] font-medium text-purple-100 dark:text-cyan-200/80 truncate">
-              {localizedOfficeName}
+              {activeOfficeDisplayName}
             </p>
           </div>
         </button>
@@ -1242,6 +1403,16 @@ function WorkspaceApp() {
                 'වාර්ෂික හා කාර්තු ප්‍රගතිය',
                 'Annual & Quarterly Progress',
                 'வருடாந்திர & காலாண்டு முன்னேற்றம்'
+              ),
+            },
+            {
+              id: 'district_hub',
+              Icon: Landmark,
+              label: t(
+                lang,
+                'දිස්ත්‍රික් හා කාර්යාල අතර මධ්‍යස්ථානය',
+                'District & Inter-Office Hub',
+                'மாவட்ட & அலுவலக மையம்'
               ),
             },
           ] as const
@@ -1543,11 +1714,113 @@ function WorkspaceApp() {
                 <Menu className="w-4 h-4" />
               </button>
               <span className="font-semibold text-xs sm:text-sm text-slate-950 dark:text-white truncate">
-                {localizedOfficeName}
+                {activeOfficeDisplayName}
               </span>
+              {(officeDirectory.length > 0 || identity.isDistrictOversight || identity.officeId !== 'MATARA_KS') && (
+                <span className="hidden md:inline-block font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/50 text-purple-900 dark:text-purple-200 border border-purple-200 dark:border-purple-700 whitespace-nowrap shrink-0">
+                  {identity.officeId}
+                </span>
+              )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setQrVerifyInitialCode('');
+                  setQrVerifyOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg glass-card-subtle text-emerald-800 dark:text-emerald-200 text-xs font-semibold hover:bg-white/80 dark:hover:bg-white/15 whitespace-nowrap cursor-pointer"
+                title={t(lang, 'ඩිජිටල් QR සත්‍යාපනය', 'Verify Digital QR Stamp', 'QR சரிபார்ப்பு')}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">{t(lang, 'QR සත්‍යාපනය', 'QR Verify', 'QR சரிபார்')}</span>
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowNotificationsDrawer((prev) => !prev)}
+                  className="relative inline-flex items-center justify-center p-1.5 rounded-lg glass-card-subtle text-slate-900 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-white/15 cursor-pointer"
+                  aria-label="Notifications"
+                >
+                  <Bell className="w-4 h-4" />
+                  {unreadNotificationsCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                      {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                    </span>
+                  )}
+                </button>
+
+                {showNotificationsDrawer && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        {t(lang, 'දැනුම්දීම් (Notifications)', 'Notifications', 'அறிவிப்புகள்')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowNotificationsDrawer(false)}
+                        className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {appNotifications.length === 0 ? (
+                        <div className="p-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                          {t(lang, 'නව දැනුම්දීම් නොමැත.', 'No notifications yet.', 'அறிவிப்புகள் இல்லை.')}
+                        </div>
+                      ) : (
+                        appNotifications.slice(0, 12).map((ntf) => {
+                          const isRead = (ntf.readByUids || []).includes(user.uid);
+                          return (
+                            <button
+                              key={ntf.id}
+                              type="button"
+                              onClick={async () => {
+                                if (!isRead) {
+                                  setAppNotifications((prev) =>
+                                    prev.map((x) =>
+                                      x.id === ntf.id
+                                        ? { ...x, isRead: true, readByUids: [...(x.readByUids || []), user.uid] }
+                                        : x
+                                    )
+                                  );
+                                  void markNotificationRead(ntf.id, user.uid);
+                                }
+                                if (ntf.linkView === 'district_hub') {
+                                  setActiveView('district_hub');
+                                }
+                                setShowNotificationsDrawer(false);
+                              }}
+                              className={`w-full text-left px-4 py-3 text-xs transition-colors cursor-pointer ${
+                                isRead
+                                  ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                                  : 'bg-purple-50/70 dark:bg-purple-950/30 hover:bg-purple-50 dark:hover:bg-purple-950/50'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="font-bold text-slate-900 dark:text-white leading-snug">
+                                  {lang === 'si' ? ntf.titleSi || ntf.titleEn : ntf.titleEn || ntf.titleSi}
+                                </p>
+                                {!isRead && <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0 mt-1" />}
+                              </div>
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-snug">
+                                {lang === 'si' ? ntf.messageSi || ntf.messageEn : ntf.messageEn || ntf.messageSi}
+                              </p>
+                              <p className="text-[10px] text-slate-400 mt-1">
+                                {ntf.createdByName}
+                              </p>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => loadWorkspaceData(identity)}
@@ -1754,6 +2027,7 @@ function WorkspaceApp() {
                   identity={identity}
                   currentUserUid={user.uid}
                   lang={lang}
+                  officeName={activeOfficeDisplayName}
                   beneficiaries={beneficiaries}
                   welfareActivities={welfareActivities}
                   voluntaryOrgs={voluntaryOrgs}
@@ -1761,6 +2035,18 @@ function WorkspaceApp() {
                   governancePlans={governancePlans}
                   officerProgress={officerProgress}
                   onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
+                  onSendChapterToDistrict={async (chapter) => {
+                    await handleSubmitPayloadToDistrict({
+                      submissionType: 'admin_report',
+                      referenceTitle: `Ch.${chapter.chapterNo}: ${chapter.chapterTitle}`,
+                      reportYear: chapter.reportYear,
+                      periodScope: 'ANNUAL',
+                      divisionName: chapter.divisionName || 'All Divisions',
+                      payloadSummary: chapter.narrativeText || `${chapter.rows?.length || 0} rows`,
+                      rowCount: chapter.rows?.length || 0,
+                      payloadItems: chapter.rows,
+                    });
+                  }}
                   onSaveChapter={async (input) => {
                     const id = await saveAdminReportChapter(
                       input,
@@ -1877,6 +2163,24 @@ function WorkspaceApp() {
                 />
               )}
 
+              {activeView === 'district_hub' && (
+                <DistrictConsolidationWorkspace
+                  identity={identity}
+                  user={user}
+                  lang={lang}
+                  officeDirectory={officeDirectory}
+                  districtSubmissions={districtSubmissions}
+                  leaveEscalations={leaveEscalations}
+                  interOfficeTransfers={interOfficeTransfers}
+                  staffMembers={staffMembers}
+                  adminReportChapters={adminReportChapters}
+                  governancePlans={governancePlans}
+                  currentOfficeName={activeOfficeDisplayName}
+                  onRefresh={() => loadWorkspaceData(identity)}
+                  onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
+                />
+              )}
+
               {(activeView === 'resource_profile' ||
                 activeView === 'hr_plan' ||
                 activeView === 'action_plan' ||
@@ -1897,6 +2201,19 @@ function WorkspaceApp() {
                   identity={identity}
                   currentUserUid={user.uid}
                   lang={lang}
+                  officeName={activeOfficeDisplayName}
+                  onSubmitPlanToDistrict={async (params) => {
+                    await handleSubmitPayloadToDistrict({
+                      submissionType: 'governance_plan',
+                      referenceTitle: `${params.moduleId.toUpperCase()} — ${params.division}`,
+                      reportYear: params.year,
+                      periodScope: 'ANNUAL',
+                      divisionName: params.division,
+                      payloadSummary: params.summary,
+                      rowCount: params.rowCount,
+                      payloadItems: params.items,
+                    });
+                  }}
                   onUpdateStaff={
                     showAdminTab || identity.effectiveRole === 'section_head'
                       ? handleUpdateStaff
@@ -2472,6 +2789,49 @@ function WorkspaceApp() {
                     await loadWorkspaceData(identity);
                   }}
                   officeConfig={officeConfig}
+                  officeDirectory={officeDirectory}
+                  onRefreshOffices={async () => {
+                    const fresh = await listOfficeDirectory();
+                    setOfficeDirectory(fresh);
+                  }}
+                  onExportFullJsonBackup={() => {
+                    downloadFullOfficeJsonBackup(
+                      {
+                        exportedAt: new Date().toISOString(),
+                        officeId: identity.officeId,
+                        districtId: identity.districtId,
+                        officeConfig,
+                        officeDirectory,
+                        staffMembers,
+                        subjectRecords,
+                        governancePlans,
+                        adminReportChapters,
+                        officerProgress,
+                        beneficiaries,
+                        welfareActivities,
+                        voluntaryOrgs,
+                        districtSubmissions,
+                        leaveEscalations,
+                        interOfficeTransfers,
+                      },
+                      identity.officeId
+                    );
+                  }}
+                  onExportFullExcelBackup={() => {
+                    downloadFullOfficeExcelBackup(
+                      [
+                        { name: 'Staff', rows: staffMembers as unknown as Array<Record<string, unknown>> },
+                        { name: 'Subject_Records', rows: subjectRecords as unknown as Array<Record<string, unknown>> },
+                        { name: 'Governance_Plans', rows: governancePlans as unknown as Array<Record<string, unknown>> },
+                        { name: 'Admin_Report_16', rows: adminReportChapters as unknown as Array<Record<string, unknown>> },
+                        { name: 'Beneficiaries', rows: beneficiaries as unknown as Array<Record<string, unknown>> },
+                        { name: 'Welfare_Activities', rows: welfareActivities as unknown as Array<Record<string, unknown>> },
+                        { name: 'District_Submissions', rows: districtSubmissions as unknown as Array<Record<string, unknown>> },
+                        { name: 'Leave_Escalations', rows: leaveEscalations as unknown as Array<Record<string, unknown>> },
+                      ],
+                      identity.officeId
+                    );
+                  }}
                   onSaveOfficeConfig={async (cfg) => {
                     await saveOfficeConfig(cfg, user);
                     setOfficeConfig({
@@ -2494,7 +2854,7 @@ function WorkspaceApp() {
         </main>
 
         <footer className="px-4 sm:px-6 py-4 border-t border-white/50 dark:border-white/12 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800/75 dark:text-slate-300/75 no-print">
-          <span>{localizedOfficeName}</span>
+          <span>{activeOfficeDisplayName}</span>
           <span>{officeConfig.appTitle}</span>
         </footer>
       </div>
@@ -2685,6 +3045,14 @@ function WorkspaceApp() {
           </div>
         </div>
       )}
+
+      <QrVerifyPortalModal
+        open={qrVerifyOpen}
+        onClose={() => setQrVerifyOpen(false)}
+        initialCode={qrVerifyInitialCode}
+        officeId={identity.officeId}
+        lang={lang}
+      />
     </div>
   );
 }
