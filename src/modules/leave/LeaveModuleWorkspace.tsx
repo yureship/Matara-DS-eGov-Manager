@@ -18,10 +18,8 @@ import {
   Globe,
   HardDrive,
   History,
-  KeyRound,
   LayoutDashboard,
   Lock,
-  LogOut,
   Menu,
   Moon,
   Paperclip,
@@ -43,7 +41,6 @@ import {
 import { AdminConsole } from './components/AdminConsole.tsx';
 import { AnnualLeaveChart } from './components/AnnualLeaveChart.tsx';
 import { AppsScriptHub } from './components/AppsScriptHub.tsx';
-import { AuthPortal } from './components/AuthPortal.tsx';
 import { DashboardLeaveCalendar } from './components/DashboardLeaveCalendar.tsx';
 import { FieldDutyPortal } from './components/FieldDutyPortal.tsx';
 import { LeaveAdviceModal } from './components/LeaveAdviceModal.tsx';
@@ -2236,23 +2233,37 @@ export function LeaveModuleWorkspace({
       );
     }
     return (
-      <AuthPortal
-        initialized={authStatus.initialized}
-        hasEnvPasscode={authStatus.hasEnvPasscode}
-        lang={lang}
-        theme={theme}
-        sessionNotice={sessionNotice}
-        needsServerlessConnect={authStatus.needsServerlessConnect}
-        serverlessUrl={authStatus.serverlessUrl}
-        serverlessError={authStatus.serverlessError}
-        isEnvLocked={authStatus.isEnvLocked}
-        prefillIdentifier={prefillIdentifier}
-        onConnectServerless={handleConnectServerless}
-        onDisconnectServerless={handleDisconnectServerless}
-        onSelectLang={setLang}
-        onToggleTheme={toggleTheme}
-        onAuthenticated={handleAuthenticated}
-      />
+      <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 glass-canvas flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+          {pickLang(
+            lang,
+            'Please sign in through the main e-Gov Portal to access Leave Management.',
+            'නිවාඩු කළමනාකරණ පද්ධතියට පිවිසීමට කරුණාකර ප්‍රධාන e-Gov පද්ධතිය හරහා පිවිසෙන්න.',
+            'விடுமுறை முகாமைத்துவ அமைப்பை அணுக பிரதான e-Gov தளத்தின் மூலம் உள்நுழையவும்.'
+          )}
+        </p>
+        {sessionNotice && (
+          <p className="max-w-md text-xs text-amber-800 dark:text-amber-300">{sessionNotice}</p>
+        )}
+        {portalUser && (
+          <button
+            type="button"
+            onClick={() => {
+              manualLogoutRef.current = false;
+              ssoAttemptedRef.current = false;
+              activatePortalLeaveFallback();
+            }}
+            className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            {pickLang(
+              lang,
+              'Open with Portal Account',
+              'ප්‍රධාන ගිණුමෙන් නැවත විවෘත කරන්න',
+              'பிரதான கணக்கின் மூலம் மீண்டும் திறக்கவும்'
+            )}
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -2289,7 +2300,6 @@ export function LeaveModuleWorkspace({
     { id: 'calendar', label: t(lang, 'divisionCalendar'), icon: <CalendarDays className="w-4 h-4" />, show: true },
     { id: 'admin', label: t(lang, 'adminConsole'), icon: <Settings className="w-4 h-4" />, show: isReviewer },
     { id: 'apps-script', label: t(lang, 'appsScriptHub'), icon: <Sheet className="w-4 h-4" />, show: isAdmin },
-    { id: 'security', label: t(lang, 'accountSecurity'), icon: <KeyRound className="w-4 h-4" />, show: true },
   ];
 
   const renderWorkflowTracker = (r: LeaveRequest) => {
@@ -2479,14 +2489,6 @@ export function LeaveModuleWorkspace({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-white/12 hover:bg-white/20 border border-white/15 rounded-lg transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>{t(lang, 'signOut')}</span>
-          </button>
         </div>
       </aside>
 
@@ -2530,16 +2532,6 @@ export function LeaveModuleWorkspace({
                   </button>
                 ))}
             </nav>
-            <div className="p-4 border-t border-white/12">
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-white/12 rounded-lg"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>{t(lang, 'signOut')}</span>
-              </button>
-            </div>
           </aside>
         </div>
       )}
@@ -2671,18 +2663,6 @@ export function LeaveModuleWorkspace({
 
         {/* Main Viewport */}
         <main className="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6 no-print">
-          {currentUser.mustChangePassword && activeView !== 'security' && (
-            <div className="p-4 rounded-xl bg-amber-50/90 dark:bg-amber-950/55 border border-amber-200 dark:border-amber-400/35 flex flex-wrap items-center justify-between gap-4 text-xs text-amber-900 dark:text-amber-200 backdrop-blur-md">
-              <span>{t(lang, 'tempPwWarning')}</span>
-              <button
-                type="button"
-                onClick={() => setActiveView('security')}
-                className="px-3 py-1.5 font-semibold text-amber-950 dark:text-amber-100 bg-amber-200/75 dark:bg-amber-500/25 hover:bg-amber-200 dark:hover:bg-amber-500/35 border border-amber-300/60 dark:border-amber-400/35 rounded-lg whitespace-nowrap"
-              >
-                {t(lang, 'updatePasswordBtn')}
-              </button>
-            </div>
-          )}
 
           {isPortalLocalMode && sessionNotice && (
             <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/55 border border-amber-200 dark:border-amber-400/35 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 backdrop-blur-md">

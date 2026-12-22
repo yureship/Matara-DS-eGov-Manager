@@ -10,8 +10,6 @@ import {
   ClipboardPaste,
   CloudCog,
   FileText,
-  KeyRound,
-  LogOut,
   Menu,
   Moon,
   ShieldAlert,
@@ -20,10 +18,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { DeploymentAndIdeasView } from './components/DeploymentAndIdeasView';
 import { HrAlertsView } from './components/HrAlertsView';
-import { LoginView } from './components/LoginView';
 import { RoleManagementView } from './components/RoleManagementView';
 import { StaffAnalyticsDashboard } from './components/StaffAnalyticsDashboard';
 import { StaffDossierView } from './components/StaffDossierView';
@@ -130,7 +126,6 @@ export function PersonalFilesModuleWorkspace({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('registry');
   const [selectedStaff, setSelectedStaff] = useState<StaffRecord | null>(null);
   const [editingStaff, setEditingStaff] = useState<StaffRecord | null | undefined>(undefined);
-  const [showChangePass, setShowChangePass] = useState(false);
   const [lang, setLang] = useState<TrilingualLang>(mainLang);
   const [theme, setTheme] = useState<ThemeMode>(mainTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -397,13 +392,21 @@ export function PersonalFilesModuleWorkspace({
     setStaffList([]);
     setSelectedStaff(null);
     setEditingStaff(undefined);
-    setShowChangePass(false);
   };
 
   const handleSelfDemoted = () => {
-    handleSignOut();
+    manualLogoutRef.current = false;
+    ssoAttemptedRef.current = false;
+    setSession(null);
+    setStaffList([]);
+    setSelectedStaff(null);
+    setEditingStaff(undefined);
     setGlobalNotice(
-      'System Admin බලය පවරා දෙන ලදී. ඔබේ ගිණුම දැන් සාමාන්‍ය නිලධාරී ගිණුමක් බැවින් කරුණාකර නැවත පිවිසෙන්න.'
+      lang === 'si'
+        ? 'System Admin බලය පවරා දෙන ලදී. ඔබේ ප්‍රධාන පද්ධති ගිණුමෙන් සැසිය යාවත්කාලීන වේ.'
+        : lang === 'ta'
+          ? 'System Admin அதிகாரம் மாற்றப்பட்டது. பிரதான கணக்கின் மூலம் அமர்வு புதுப்பிக்கப்படுகிறது.'
+          : 'System Admin role handed over. Reloading session with your portal account.'
     );
   };
 
@@ -454,20 +457,35 @@ export function PersonalFilesModuleWorkspace({
 
   if (!session) {
     return (
-      <div>
+      <div className="min-h-[420px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+          {lang === 'si'
+            ? 'පුද්ගලික ලිපිගොනු පද්ධතියට පිවිසීමට කරුණාකර ප්‍රධාන e-Gov පද්ධතිය හරහා පිවිසෙන්න.'
+            : lang === 'ta'
+              ? 'தனிப்பட்ட கோப்புகள் அமைப்பை அணுக பிரதான e-Gov தளத்தின் மூலம் உள்நுழையவும்.'
+              : 'Please sign in through the main e-Gov Portal to access Personal Files.'}
+        </p>
         {globalNotice && (
-          <div className="bg-teal-900 text-white text-xs py-2.5 px-4 text-center">
-            {globalNotice}
-          </div>
+          <p className="max-w-md text-xs text-teal-800 dark:text-teal-300">{globalNotice}</p>
         )}
-        <LoginView
-          status={status}
-          theme={theme}
-          prefillNic={prefillNic}
-          onToggleTheme={toggleTheme}
-          onRefreshStatus={refreshStatus}
-          onLoginSuccess={handleLoginSuccess}
-        />
+        {portalUser && (
+          <button
+            type="button"
+            onClick={() => {
+              manualLogoutRef.current = false;
+              ssoAttemptedRef.current = false;
+              setStatusLoaded(false);
+              void refreshStatus();
+            }}
+            className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            {lang === 'si'
+              ? 'ප්‍රධාන ගිණුමෙන් නැවත විවෘත කරන්න'
+              : lang === 'ta'
+                ? 'பிரதான கணக்கின் மூலம் மீண்டும் திறக்கவும்'
+                : 'Open with Portal Account'}
+          </button>
+        )}
       </div>
     );
   }
@@ -600,25 +618,6 @@ export function PersonalFilesModuleWorkspace({
               {user.roles.map((r) => formatRoleLabel(r)[lang]).join(' · ')}
             </p>
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowChangePass(true)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white/70 dark:bg-white/10 border border-slate-200/80 dark:border-white/10 hover:bg-white dark:hover:bg-white/15 rounded-lg whitespace-nowrap transition-colors"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              {ui.common.password}
-            </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50/80 dark:hover:bg-red-950/50 rounded-lg whitespace-nowrap transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              {ui.common.exit}
-            </button>
-          </div>
         </div>
       </aside>
 
@@ -681,7 +680,7 @@ export function PersonalFilesModuleWorkspace({
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200/80 dark:border-white/10 space-y-3">
+            <div className="p-4 border-t border-slate-200/80 dark:border-white/10">
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -690,25 +689,6 @@ export function PersonalFilesModuleWorkspace({
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
                 {theme === 'dark' ? ui.common.lightMode : ui.common.darkMode}
               </button>
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setShowChangePass(true);
-                  }}
-                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
-                >
-                  {ui.common.changePassword}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="text-xs font-medium text-red-700 dark:text-red-400"
-                >
-                  {ui.common.signOut}
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -933,8 +913,10 @@ export function PersonalFilesModuleWorkspace({
               session={session}
               lang={lang}
               onReconnect={async () => {
+                manualLogoutRef.current = false;
+                ssoAttemptedRef.current = false;
+                setSession(null);
                 await refreshStatus();
-                handleSignOut();
               }}
             />
           )}
@@ -1002,23 +984,6 @@ export function PersonalFilesModuleWorkspace({
           availableDesignations={availableDesignations}
           onSave={handleSaveStaff}
           onClose={() => setEditingStaff(undefined)}
-        />
-      )}
-
-      {/* Mandatory First-Login or Optional Password Update */}
-      {(user.mustChangePassword || showChangePass) && (
-        <ChangePasswordModal
-          session={session}
-          lang={lang}
-          forced={user.mustChangePassword}
-          onSuccess={() => {
-            setSession({
-              ...session,
-              user: { ...session.user, mustChangePassword: false },
-            });
-            setShowChangePass(false);
-          }}
-          onClose={() => setShowChangePass(false)}
         />
       )}
     </div>
