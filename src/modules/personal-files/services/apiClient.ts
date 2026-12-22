@@ -8,7 +8,7 @@ import {
   SystemStatusInfo,
   UserAccount,
 } from '../types/staff';
-import { sandboxApi } from './sandboxEngine';
+import { PortalStaffSyncInput, sandboxApi } from './sandboxEngine';
 
 const GAS_URL_STORAGE_KEY = 'matara_pfms_gas_webapp_url';
 let injectedGasUrl = '';
@@ -122,19 +122,22 @@ export const pfmsApi = {
     };
   },
 
-  async launchPortalSandbox(portalUser: {
-    uid: string;
-    email?: string;
-    nic?: string;
-    displayName: string;
-    designation?: string;
-    division?: string;
-    role: string;
-    isSuperAdmin?: boolean;
-    isSystemAdmin?: boolean;
-    isExecutiveOversight?: boolean;
-  }): Promise<{ ok: boolean; session?: AuthSession; message?: string }> {
-    const res = await sandboxApi.launchPortalUser(portalUser);
+  async launchPortalSandbox(
+    portalUser: {
+      uid: string;
+      email?: string;
+      nic?: string;
+      displayName: string;
+      designation?: string;
+      division?: string;
+      role: string;
+      isSuperAdmin?: boolean;
+      isSystemAdmin?: boolean;
+      isExecutiveOversight?: boolean;
+    },
+    portalStaffMembers: PortalStaffSyncInput[] = []
+  ): Promise<{ ok: boolean; session?: AuthSession; message?: string }> {
+    const res = await sandboxApi.launchPortalUser(portalUser, portalStaffMembers);
     if (!res.ok || !res.token || !res.user) {
       return { ok: false, message: 'Unable to initialize portal workspace session.' };
     }
@@ -142,6 +145,10 @@ export const pfmsApi = {
       ok: true,
       session: { token: res.token, user: res.user, mode: 'sandbox' },
     };
+  },
+
+  syncPortalStaff(portalStaffMembers: PortalStaffSyncInput[] = []): StaffRecord[] {
+    return sandboxApi.syncPortalStaff(portalStaffMembers);
   },
 
   async login(nicNo: string, password: string): Promise<{ ok: boolean; session?: AuthSession; message?: string }> {
@@ -183,7 +190,7 @@ export const pfmsApi = {
     return { ok: true, session: { token: res.token, user: res.user, mode: 'gas' } };
   },
 
-  async getStaff(session: AuthSession): Promise<{ ok: boolean; records?: StaffRecord[]; message?: string }> {
+  async getStaff(session: AuthSession): Promise<{ ok: boolean; records?: StaffRecord[]; error?: string; message?: string }> {
     if (session.mode === 'gas') {
       return callGas(getConfiguredGasUrl(), { action: 'getStaff', token: session.token });
     }

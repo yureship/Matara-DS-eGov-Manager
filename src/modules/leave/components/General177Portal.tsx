@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api.ts';
+import { apiRequest, getAuthToken } from '../lib/api.ts';
 import {
   cleanTimeDisplay,
   downloadGeneral177Docx,
@@ -25,6 +25,11 @@ import {
   formatHrsMinsText,
 } from '../lib/claimFormExport.ts';
 import { pickLang, t, trText, type Lang } from '../lib/i18n.ts';
+import {
+  applyPortalClaimWorkflowAction,
+  deletePortalClaim,
+  upsertPortalClaim,
+} from '../lib/portalLocalStore.ts';
 import type {
   AttendanceRecord,
   ClaimFormType,
@@ -46,6 +51,7 @@ interface General177PortalProps {
   attendanceRecords: AttendanceRecord[];
   staffDirectory?: StaffDirectoryEntry[];
   lang: Lang;
+  isPortalLocalMode?: boolean;
   onRefresh: () => void;
 }
 
@@ -118,6 +124,126 @@ function fmtMoney(val?: number): string {
   return Number(val || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+interface DecimalNumberInputProps {
+  value: number | string | undefined;
+  onChangeValue?: (num: number) => void;
+  onChangeText?: (text: string) => void;
+  onBlurSave?: () => void;
+  maxDecimals?: number;
+  placeholder?: string;
+  title?: string;
+  className?: string;
+  disabled?: boolean;
+  allowEmptyZero?: boolean;
+}
+
+const DecimalNumberInput: React.FC<DecimalNumberInputProps> = ({
+  value,
+  onChangeValue,
+  onChangeText,
+  onBlurSave,
+  maxDecimals = 2,
+  placeholder = '0',
+  title,
+  className = '',
+  disabled = false,
+  allowEmptyZero = false,
+}) => {
+  const formatPropValue = (v: number | string | undefined): string => {
+    if (v === undefined || v === null || v === '') return '';
+    const str = String(v).trim();
+    if (allowEmptyZero && (str === '0' || str === '0.0' || str === '0.00')) return '';
+    return str;
+  };
+
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState<string>(() => formatPropValue(value));
+
+  useEffect(() => {
+    if (!focused) {
+      setText(formatPropValue(value));
+    }
+  }, [value, focused]);
+
+  const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    setFocused(true);
+    const cur = formatPropValue(value);
+    if (cur === '' || Number(cur) === 0) {
+      setText('');
+    } else {
+      setText(cur);
+      requestAnimationFrame(() => {
+        try {
+          e.target.select();
+        } catch {
+          // Ignore selection errors
+        }
+      });
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value.replace(/,/g, '').replace(/\s+/g, '');
+    if (raw === '') {
+      setText('');
+      onChangeText?.('');
+      onChangeValue?.(0);
+      return;
+    }
+    // Strip leading zeros before integer digits (e.g. "0500" -> "500"), while allowing "0."
+    let cleaned = raw.replace(/^0+(?=\d)/, '');
+    if (cleaned.startsWith('.')) {
+      cleaned = `0${cleaned}`;
+    }
+    const regex = new RegExp(`^\\d*(?:\\.\\d{0,${maxDecimals}})?$`);
+    if (!regex.test(cleaned)) {
+      return;
+    }
+    setText(cleaned);
+    onChangeText?.(cleaned);
+    const num = Number(cleaned);
+    if (Number.isFinite(num)) {
+      onChangeValue?.(num);
+    }
+  };
+
+  const handleBlur = () => {
+    setFocused(false);
+    let finalStr = text.trim();
+    if (finalStr.endsWith('.')) {
+      finalStr = finalStr.slice(0, -1);
+    }
+    if (!finalStr) {
+      setText(allowEmptyZero ? '' : '0');
+      onChangeText?.('');
+      onChangeValue?.(0);
+    } else {
+      const num = Number(finalStr);
+      const safeNum = Number.isFinite(num) ? num : 0;
+      const normalized = safeNum === 0 && allowEmptyZero ? '' : String(safeNum);
+      setText(normalized);
+      onChangeText?.(normalized);
+      onChangeValue?.(safeNum);
+    }
+    onBlurSave?.();
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={text}
+      placeholder={placeholder}
+      title={title}
+      disabled={disabled}
+      onFocus={handleFocus}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      className={className}
+    />
+  );
+};
+
 export const General177Portal: React.FC<General177PortalProps> = ({
   mode,
   currentUser,
@@ -126,6 +252,7 @@ export const General177Portal: React.FC<General177PortalProps> = ({
   attendanceRecords,
   staffDirectory = [],
   lang,
+  isPortalLocalMode = false,
   onRefresh,
 }) => {
   const isAdmin = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'SYSTEM_ADMIN';
@@ -347,9 +474,31 @@ export const General177Portal: React.FC<General177PortalProps> = ({
     setClaimMonth(currentMonth);
     setClaimKind(targetForm === 'GEN_35A' ? 'OVERTIME' : 'FIELD_DUTY');
     setHeadquarters('Matara Divisional Secretariat');
-    setSalaryScale('');
-    setBasicSalary('');
-    setCombinedAllowanceRate('');
+    try {
+      const profileKey = `matara_ds_salary_profile_${currentUser.id}`;
+      const saved = localStorage.getItem(profileKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setSalaryScale(parsed.salaryScale || '');
+        setBasicSalary(parsed.basicSalary || '');
+        setCombinedAllowanceRate(parsed.combinedAllowanceRate || '');
+      } else {
+        const prevClaim = claims.find(
+          (c) =>
+            c.userId === currentUser.id &&
+            Boolean(c.salaryScale || c.basicSalary || c.combinedAllowanceRate)
+        );
+        setSalaryScale(prevClaim?.salaryScale || '');
+        setBasicSalary(prevClaim?.basicSalary ? String(prevClaim.basicSalary) : '');
+        setCombinedAllowanceRate(
+          prevClaim?.combinedAllowanceRate ? String(prevClaim.combinedAllowanceRate) : ''
+        );
+      }
+    } catch {
+      setSalaryScale('');
+      setBasicSalary('');
+      setCombinedAllowanceRate('');
+    }
     setOvertimeHourlyRate('');
     setVehicleType(targetForm === 'GEN_35A' ? 'Overtime / General Voucher' : 'Public Transport');
     setVehicleRegNo('');
@@ -481,25 +630,39 @@ export const General177Portal: React.FC<General177PortalProps> = ({
     }
     setEditorBusy(true);
     try {
-      const payload = {
-        formType,
-        claimKind: formType === 'GEN_35A' ? 'OVERTIME' : 'FIELD_DUTY',
-        claimMonth,
-        headquarters: headquarters.trim() || 'Matara Divisional Secretariat',
-        salaryScale: salaryScale.trim() || undefined,
-        basicSalary: basicSalary ? Number(basicSalary) : undefined,
-        combinedAllowanceRate: combinedAllowanceRate ? Number(combinedAllowanceRate) : undefined,
-        overtimeHourlyRate: overtimeHourlyRate ? Number(overtimeHourlyRate) : undefined,
-        vehicleType: vehicleType.trim() || (formType === 'GEN_35A' ? 'Overtime / General Voucher' : 'Public Transport'),
-        vehicleRegNo: vehicleRegNo.trim() || undefined,
-        mileageRate: mileageRate ? Number(mileageRate) : undefined,
-        voteHead: editorVoteHead.trim() || undefined,
-        declarationNote: declarationNote.trim() || undefined,
-        items: activeFd,
-        overtimeItems: activeOt,
-        submitNow,
-      };
-      if (editingClaimId) {
+      const profileKey = `matara_ds_salary_profile_${currentUser.id}`;
+      localStorage.setItem(
+        profileKey,
+        JSON.stringify({
+          salaryScale: salaryScale.trim(),
+          basicSalary: basicSalary.trim(),
+          combinedAllowanceRate: combinedAllowanceRate.trim(),
+        })
+      );
+    } catch {}
+    const payload = {
+      formType,
+      claimKind: (formType === 'GEN_35A' ? 'OVERTIME' : 'FIELD_DUTY') as 'OVERTIME' | 'FIELD_DUTY',
+      claimMonth,
+      headquarters: headquarters.trim() || 'Matara Divisional Secretariat',
+      salaryScale: salaryScale.trim() || undefined,
+      basicSalary: basicSalary ? Number(basicSalary) : undefined,
+      combinedAllowanceRate: combinedAllowanceRate ? Number(combinedAllowanceRate) : undefined,
+      overtimeHourlyRate: overtimeHourlyRate ? Number(overtimeHourlyRate) : undefined,
+      vehicleType: vehicleType.trim() || (formType === 'GEN_35A' ? 'Overtime / General Voucher' : 'Public Transport'),
+      vehicleRegNo: vehicleRegNo.trim() || undefined,
+      mileageRate: mileageRate ? Number(mileageRate) : undefined,
+      voteHead: editorVoteHead.trim() || undefined,
+      declarationNote: declarationNote.trim() || undefined,
+      items: activeFd,
+      overtimeItems: activeOt,
+      submitNow,
+    };
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
+    try {
+      if (usePortalFallback) {
+        upsertPortalClaim(payload, currentUser, editingClaimId);
+      } else if (editingClaimId) {
         await apiRequest(`/api/general-177/${editingClaimId}`, { method: 'PATCH', body: payload });
       } else {
         await apiRequest('/api/general-177', { method: 'POST', body: payload });
@@ -521,9 +684,30 @@ export const General177Portal: React.FC<General177PortalProps> = ({
       });
       onRefresh();
     } catch (err) {
-      setEditorError(
-        err instanceof Error ? err.message : pickLang(lang, 'Unable to save claim form.', 'ආකෘති පත්‍රය සුරැකීමට නොහැකි විය.')
-      );
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        upsertPortalClaim(payload, currentUser, editingClaimId);
+        setEditorOpen(false);
+        const label =
+          formType === 'GEN_35A'
+            ? pickLang(lang, 'General 35A (Overtime)', 'පොදු 35අ (අතිකාල)')
+            : pickLang(lang, 'General 177 (Travelling)', 'පොදු 177 (ගමන් වියදම්)');
+        setFeedback({
+          type: 'ok',
+          text: submitNow
+            ? pickLang(
+                lang,
+                `${label} saved and submitted locally (Google Sheet sync unavailable without active GAS session).`,
+                `${label} සාර්ථකව සුරැකී ඉදිරිපත් කරන ලදී (ප්‍රාදේශීය ගිණුම හරහා සුරැකිණි).`
+              )
+            : pickLang(lang, `${label} saved locally as draft.`, `${label} කෙටුම්පතක් ලෙස සුරැකිණි.`),
+        });
+        onRefresh();
+      } else {
+        setEditorError(
+          msg || pickLang(lang, 'Unable to save claim form.', 'ආකෘති පත්‍රය සුරැකීමට නොහැකි විය.')
+        );
+      }
     } finally {
       setEditorBusy(false);
     }
@@ -634,44 +818,50 @@ export const General177Portal: React.FC<General177PortalProps> = ({
     if (!accModal) return;
     setAccBusy(true);
     setAccError('');
+    const actionBody = {
+      action: 'ACCOUNTS_PREPARE',
+      voucherNo: accVoucherNo.trim(),
+      voucherDate: accVoucherDate,
+      voteHead: accVoteHead.trim(),
+      items: accItems.map((it) => ({
+        adjustedDate: it.adjustedDate || undefined,
+        adjustedArrivalTime: it.adjustedArrivalTime || undefined,
+        adjustedOutTime: it.adjustedOutTime || undefined,
+        adjustedInTime: it.adjustedInTime || undefined,
+        adjustedServiceEndTime: it.adjustedServiceEndTime || undefined,
+        adjustedFieldHours: it.adjustedFieldHours !== undefined ? Number(it.adjustedFieldHours) : undefined,
+        passedFareAmount: it.passedFareAmount !== undefined ? Number(it.passedFareAmount) : undefined,
+        passedSubsistenceAmount: it.passedSubsistenceAmount !== undefined ? Number(it.passedSubsistenceAmount) : undefined,
+        passedLodgingAmount: it.passedLodgingAmount !== undefined ? Number(it.passedLodgingAmount) : undefined,
+        passedOtherExpenses: it.passedOtherExpenses !== undefined ? Number(it.passedOtherExpenses) : undefined,
+        passedAmount: Number(it.passedAmount ?? it.rowTotal),
+        accountsRemark: it.accountsRemark,
+      })),
+      overtimeItems: accOtItems.map((ot) => ({
+        adjustedDate: ot.adjustedDate || undefined,
+        adjustedInTime: ot.adjustedInTime || undefined,
+        adjustedOutTime: ot.adjustedOutTime || undefined,
+        adjustedHours: ot.adjustedHours !== undefined ? Number(ot.adjustedHours) : undefined,
+        adjustedHourlyRate: ot.adjustedHourlyRate !== undefined ? Number(ot.adjustedHourlyRate) : undefined,
+        passedAmount: Number(ot.passedAmount ?? ot.claimedAmount),
+        accountsRemark: ot.accountsRemark,
+      })),
+      passedAmount: accTotals.gross,
+      deductionsAmount: accTotals.ded,
+      accountsCheckNote: accCheckNote.trim(),
+      accountBranchNote: accBranchNote.trim(),
+      note: accCheckNote.trim() || accBranchNote.trim(),
+    };
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      await apiRequest(`/api/general-177/${accModal.id}/action`, {
-        method: 'POST',
-        body: {
-          action: 'ACCOUNTS_PREPARE',
-          voucherNo: accVoucherNo.trim(),
-          voucherDate: accVoucherDate,
-          voteHead: accVoteHead.trim(),
-          items: accItems.map((it) => ({
-            adjustedDate: it.adjustedDate || undefined,
-            adjustedArrivalTime: it.adjustedArrivalTime || undefined,
-            adjustedOutTime: it.adjustedOutTime || undefined,
-            adjustedInTime: it.adjustedInTime || undefined,
-            adjustedServiceEndTime: it.adjustedServiceEndTime || undefined,
-            adjustedFieldHours: it.adjustedFieldHours !== undefined ? Number(it.adjustedFieldHours) : undefined,
-            passedFareAmount: it.passedFareAmount !== undefined ? Number(it.passedFareAmount) : undefined,
-            passedSubsistenceAmount: it.passedSubsistenceAmount !== undefined ? Number(it.passedSubsistenceAmount) : undefined,
-            passedLodgingAmount: it.passedLodgingAmount !== undefined ? Number(it.passedLodgingAmount) : undefined,
-            passedOtherExpenses: it.passedOtherExpenses !== undefined ? Number(it.passedOtherExpenses) : undefined,
-            passedAmount: Number(it.passedAmount ?? it.rowTotal),
-            accountsRemark: it.accountsRemark,
-          })),
-          overtimeItems: accOtItems.map((ot) => ({
-            adjustedDate: ot.adjustedDate || undefined,
-            adjustedInTime: ot.adjustedInTime || undefined,
-            adjustedOutTime: ot.adjustedOutTime || undefined,
-            adjustedHours: ot.adjustedHours !== undefined ? Number(ot.adjustedHours) : undefined,
-            adjustedHourlyRate: ot.adjustedHourlyRate !== undefined ? Number(ot.adjustedHourlyRate) : undefined,
-            passedAmount: Number(ot.passedAmount ?? ot.claimedAmount),
-            accountsRemark: ot.accountsRemark,
-          })),
-          passedAmount: accTotals.gross,
-          deductionsAmount: accTotals.ded,
-          accountsCheckNote: accCheckNote.trim(),
-          accountBranchNote: accBranchNote.trim(),
-          note: accCheckNote.trim() || accBranchNote.trim(),
-        },
-      });
+      if (usePortalFallback) {
+        applyPortalClaimWorkflowAction(accModal.id, 'ACCOUNTS_PREPARE', currentUser, actionBody);
+      } else {
+        await apiRequest(`/api/general-177/${accModal.id}/action`, {
+          method: 'POST',
+          body: actionBody,
+        });
+      }
       setAccModal(null);
       setFeedback({
         type: 'ok',
@@ -683,11 +873,24 @@ export const General177Portal: React.FC<General177PortalProps> = ({
       });
       onRefresh();
     } catch (err) {
-      setAccError(
-        err instanceof Error
-          ? err.message
-          : pickLang(lang, 'Unable to save Accounts Branch Check By changes.', 'ගිණුම් අංශ Check By වෙනස්කම් සුරැකීමට නොහැකි විය.')
-      );
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        applyPortalClaimWorkflowAction(accModal.id, 'ACCOUNTS_PREPARE', currentUser, actionBody);
+        setAccModal(null);
+        setFeedback({
+          type: 'ok',
+          text: pickLang(
+            lang,
+            `Accounts Branch Check By verified locally (${accVoucherNo.trim()}).`,
+            `ගිණුම් අංශය Check By සනාථ කරන ලදී (${accVoucherNo.trim()}).`
+          ),
+        });
+        onRefresh();
+      } else {
+        setAccError(
+          msg || pickLang(lang, 'Unable to save Accounts Branch Check By changes.', 'ගිණුම් අංශ Check By වෙනස්කම් සුරැකීමට නොහැකි විය.')
+        );
+      }
     } finally {
       setAccBusy(false);
     }
@@ -697,11 +900,16 @@ export const General177Portal: React.FC<General177PortalProps> = ({
     e.preventDefault();
     if (!wfModal) return;
     setWfBusy(true);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      await apiRequest(`/api/general-177/${wfModal.claim.id}/action`, {
-        method: 'POST',
-        body: { action: wfModal.action, note: wfNote.trim() },
-      });
+      if (usePortalFallback) {
+        applyPortalClaimWorkflowAction(wfModal.claim.id, wfModal.action, currentUser, { note: wfNote.trim() });
+      } else {
+        await apiRequest(`/api/general-177/${wfModal.claim.id}/action`, {
+          method: 'POST',
+          body: { action: wfModal.action, note: wfNote.trim() },
+        });
+      }
       setFeedback({
         type: 'ok',
         text:
@@ -721,7 +929,23 @@ export const General177Portal: React.FC<General177PortalProps> = ({
       setWfNote('');
       onRefresh();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : pickLang(lang, 'Workflow action failed.', 'ක්‍රියාව අසාර්ථක විය.') });
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        applyPortalClaimWorkflowAction(wfModal.claim.id, wfModal.action, currentUser, { note: wfNote.trim() });
+        setFeedback({
+          type: 'ok',
+          text: pickLang(
+            lang,
+            `${wfModal.action.replace(/_/g, ' ')} completed locally on ${wfModal.claim.refNumber}.`,
+            `${wfModal.claim.refNumber} සඳහා ක්‍රියාව සාර්ථකව සිදු කරන ලදී.`
+          ),
+        });
+        setWfModal(null);
+        setWfNote('');
+        onRefresh();
+      } else {
+        setFeedback({ type: 'err', text: msg || pickLang(lang, 'Workflow action failed.', 'ක්‍රියාව අසාර්ථක විය.') });
+      }
     } finally {
       setWfBusy(false);
     }
@@ -729,8 +953,13 @@ export const General177Portal: React.FC<General177PortalProps> = ({
 
   const handleAckPaymentReady = async (claim: General177Claim) => {
     setAckBusyId(claim.id);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      await apiRequest(`/api/general-177/${claim.id}/ack-payment-ready`, { method: 'POST' });
+      if (usePortalFallback) {
+        applyPortalClaimWorkflowAction(claim.id, 'ACK_PAYMENT_READY', currentUser);
+      } else {
+        await apiRequest(`/api/general-177/${claim.id}/ack-payment-ready`, { method: 'POST' });
+      }
       setFeedback({
         type: 'ok',
         text: pickLang(
@@ -741,10 +970,24 @@ export const General177Portal: React.FC<General177PortalProps> = ({
       });
       onRefresh();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : pickLang(lang, 'Unable to acknowledge notification.', 'දැනුම්දීම සනිටුහන් කිරීමට නොහැකි විය.'),
-      });
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        applyPortalClaimWorkflowAction(claim.id, 'ACK_PAYMENT_READY', currentUser);
+        setFeedback({
+          type: 'ok',
+          text: pickLang(
+            lang,
+            `Payment Ready notice acknowledged for ${claim.refNumber}.`,
+            `${claim.refNumber} ගෙවීම සූදානම් බව දැක්කා ලෙස සනිටුහන් කළා.`
+          ),
+        });
+        onRefresh();
+      } else {
+        setFeedback({
+          type: 'err',
+          text: msg || pickLang(lang, 'Unable to acknowledge notification.', 'දැනුම්දීම සනිටුහන් කිරීමට නොහැකි විය.'),
+        });
+      }
     } finally {
       setAckBusyId(null);
     }
@@ -753,8 +996,13 @@ export const General177Portal: React.FC<General177PortalProps> = ({
   const handleDeleteClaim = async () => {
     if (!deleteTarget) return;
     setDeleteBusy(true);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      await apiRequest(`/api/general-177/${deleteTarget.id}`, { method: 'DELETE' });
+      if (usePortalFallback) {
+        deletePortalClaim(deleteTarget.id);
+      } else {
+        await apiRequest(`/api/general-177/${deleteTarget.id}`, { method: 'DELETE' });
+      }
       setFeedback({
         type: 'ok',
         text: pickLang(lang, `Deleted draft claim ${deleteTarget.refNumber}.`, `${deleteTarget.refNumber} කෙටුම්පත මකා දමන ලදී.`),
@@ -762,10 +1010,21 @@ export const General177Portal: React.FC<General177PortalProps> = ({
       setDeleteTarget(null);
       onRefresh();
     } catch (err) {
-      setFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : pickLang(lang, 'Failed to delete claim.', 'ඉල්ලීම මකා දැමීම අසාර්ථක විය.'),
-      });
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        deletePortalClaim(deleteTarget.id);
+        setFeedback({
+          type: 'ok',
+          text: pickLang(lang, `Deleted draft claim ${deleteTarget.refNumber}.`, `${deleteTarget.refNumber} කෙටුම්පත මකා දමන ලදී.`),
+        });
+        setDeleteTarget(null);
+        onRefresh();
+      } else {
+        setFeedback({
+          type: 'err',
+          text: msg || pickLang(lang, 'Failed to delete claim.', 'ඉල්ලීම මකා දැමීම අසාර්ථක විය.'),
+        });
+      }
     } finally {
       setDeleteBusy(false);
     }
@@ -1491,13 +1750,37 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                     placeholder={pickLang(lang, 'e.g. MN-2', 'උදා: MN-2')}
                     value={salaryScale}
                     onChange={(e) => setSalaryScale(e.target.value)}
+                    onBlur={() => {
+                      try {
+                        localStorage.setItem(
+                          `matara_ds_salary_profile_${currentUser.id}`,
+                          JSON.stringify({
+                            salaryScale: salaryScale.trim(),
+                            basicSalary: basicSalary.trim(),
+                            combinedAllowanceRate: combinedAllowanceRate.trim(),
+                          })
+                        );
+                      } catch {}
+                    }}
                     className="w-1/2 min-w-0 px-2.5 py-2 rounded-lg glass-input"
                   />
-                  <input
-                    type="number"
-                    placeholder={pickLang(lang, 'Basic', 'මූලික වැටුප')}
+                  <DecimalNumberInput
                     value={basicSalary}
-                    onChange={(e) => setBasicSalary(e.target.value)}
+                    allowEmptyZero
+                    placeholder={pickLang(lang, 'Basic', 'මූලික වැටුප')}
+                    onChangeText={(txt) => setBasicSalary(txt)}
+                    onBlurSave={() => {
+                      try {
+                        localStorage.setItem(
+                          `matara_ds_salary_profile_${currentUser.id}`,
+                          JSON.stringify({
+                            salaryScale: salaryScale.trim(),
+                            basicSalary: basicSalary.trim(),
+                            combinedAllowanceRate: combinedAllowanceRate.trim(),
+                          })
+                        );
+                      } catch {}
+                    }}
                     className="w-1/2 min-w-0 px-2.5 py-2 font-mono rounded-lg glass-input"
                   />
                 </div>
@@ -1509,11 +1792,23 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                     <label className="block font-medium text-slate-700 dark:text-slate-200 mb-1">
                       {pickLang(lang, 'Combined Allowance (Rs.)', 'සංයුක්ත දීමනා ගාස්තුව (රු.)')}
                     </label>
-                    <input
-                      type="number"
-                      step="0.01"
+                    <DecimalNumberInput
                       value={combinedAllowanceRate}
-                      onChange={(e) => setCombinedAllowanceRate(e.target.value)}
+                      allowEmptyZero
+                      placeholder="0.00"
+                      onChangeText={(txt) => setCombinedAllowanceRate(txt)}
+                      onBlurSave={() => {
+                        try {
+                          localStorage.setItem(
+                            `matara_ds_salary_profile_${currentUser.id}`,
+                            JSON.stringify({
+                              salaryScale: salaryScale.trim(),
+                              basicSalary: basicSalary.trim(),
+                              combinedAllowanceRate: combinedAllowanceRate.trim(),
+                            })
+                          );
+                        } catch {}
+                      }}
                       className="w-full px-3 py-2 font-mono rounded-lg glass-input"
                     />
                   </div>
@@ -1541,12 +1836,11 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                         onChange={(e) => setVehicleRegNo(e.target.value)}
                         className="w-1/2 min-w-0 px-2.5 py-2 font-mono rounded-lg glass-input"
                       />
-                      <input
-                        type="number"
-                        step="0.01"
-                        placeholder={pickLang(lang, 'Rs/km', 'රු/km')}
+                      <DecimalNumberInput
                         value={mileageRate}
-                        onChange={(e) => setMileageRate(e.target.value)}
+                        allowEmptyZero
+                        placeholder={pickLang(lang, 'Rs/km', 'රු/km')}
+                        onChangeText={(txt) => setMileageRate(txt)}
                         className="w-1/2 min-w-0 px-2.5 py-2 font-mono rounded-lg glass-input"
                       />
                     </div>
@@ -1570,12 +1864,11 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                     <label className="block font-medium text-slate-700 dark:text-slate-200 mb-1">
                       {pickLang(lang, 'OT / Voucher Hourly Rate (Rs.)', 'පැයකට අතිකාල ගාස්තුව (රු.)')}
                     </label>
-                    <input
-                      type="number"
-                      step="0.01"
+                    <DecimalNumberInput
                       value={overtimeHourlyRate}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      allowEmptyZero
+                      placeholder="0.00"
+                      onChangeText={(val) => {
                         const prevHeaderRate = Number(overtimeHourlyRate) || 0;
                         const nextRate = Number(val) || 0;
                         setOvertimeHourlyRate(val);
@@ -1797,52 +2090,42 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
-                                step="0.1"
-                                min="0"
+                              <DecimalNumberInput
                                 value={it.distanceKm}
-                                onChange={(e) => updateDraftItem(idx, { distanceKm: Number(e.target.value) })}
+                                maxDecimals={2}
+                                onChangeValue={(num) => updateDraftItem(idx, { distanceKm: num })}
                                 className="w-16 px-1.5 py-1 font-mono rounded glass-input"
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                              <DecimalNumberInput
                                 value={it.fareAmount}
-                                onChange={(e) => updateDraftItem(idx, { fareAmount: Number(e.target.value) })}
+                                maxDecimals={2}
+                                onChangeValue={(num) => updateDraftItem(idx, { fareAmount: num })}
                                 className="w-20 px-1.5 py-1 font-mono rounded glass-input"
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                              <DecimalNumberInput
                                 value={it.subsistenceAmount}
-                                onChange={(e) => updateDraftItem(idx, { subsistenceAmount: Number(e.target.value) })}
+                                maxDecimals={2}
+                                onChangeValue={(num) => updateDraftItem(idx, { subsistenceAmount: num })}
                                 className="w-20 px-1.5 py-1 font-mono rounded glass-input"
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                              <DecimalNumberInput
                                 value={it.lodgingAmount}
-                                onChange={(e) => updateDraftItem(idx, { lodgingAmount: Number(e.target.value) })}
+                                maxDecimals={2}
+                                onChangeValue={(num) => updateDraftItem(idx, { lodgingAmount: num })}
                                 className="w-20 px-1.5 py-1 font-mono rounded glass-input"
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                              <DecimalNumberInput
                                 value={it.otherExpenses}
-                                onChange={(e) => updateDraftItem(idx, { otherExpenses: Number(e.target.value) })}
+                                maxDecimals={2}
+                                onChangeValue={(num) => updateDraftItem(idx, { otherExpenses: num })}
                                 className="w-20 px-1.5 py-1 font-mono rounded glass-input"
                               />
                             </td>
@@ -1974,12 +2257,10 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                             <td className="py-1.5 px-2 font-mono">
                               {canEditAsOfficer ? (
                                 <>
-                                  <input
-                                    type="number"
-                                    step="0.25"
-                                    min="0"
+                                  <DecimalNumberInput
                                     value={ot.overtimeHours}
-                                    onChange={(e) => updateDraftOtItem(idx, { overtimeHours: Number(e.target.value) })}
+                                    maxDecimals={2}
+                                    onChangeValue={(num) => updateDraftOtItem(idx, { overtimeHours: num })}
                                     className="w-20 px-1.5 py-1 font-mono rounded glass-input"
                                   />
                                   <div className="text-[10px] text-slate-500 font-mono mt-0.5">
@@ -1995,12 +2276,10 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                             </td>
                             <td className="py-1.5 px-2 font-mono">
                               {canEditAsOfficer ? (
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                <DecimalNumberInput
                                   value={ot.hourlyRate}
-                                  onChange={(e) => updateDraftOtItem(idx, { hourlyRate: Number(e.target.value) })}
+                                  maxDecimals={2}
+                                  onChangeValue={(num) => updateDraftOtItem(idx, { hourlyRate: num })}
                                   className="w-24 px-1.5 py-1 font-mono rounded glass-input"
                                 />
                               ) : (
@@ -2021,12 +2300,10 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                             </td>
                             <td className="py-1.5 px-2 text-right font-mono font-bold whitespace-nowrap">
                               {canEditAsOfficer ? (
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                <DecimalNumberInput
                                   value={ot.claimedAmount}
-                                  onChange={(e) => updateDraftOtItem(idx, { claimedAmount: Number(e.target.value) })}
+                                  maxDecimals={2}
+                                  onChangeValue={(num) => updateDraftOtItem(idx, { claimedAmount: num })}
                                   className="w-24 px-1.5 py-1 font-mono text-right rounded glass-input"
                                 />
                               ) : (
@@ -2272,13 +2549,10 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                             </div>
                             <div className="flex items-center gap-1">
                               <span className="text-[10px]">{pickLang(lang, 'Hrs:', 'පැය:')}</span>
-                              <input
-                                type="number"
-                                step="0.25"
-                                min="0"
-                                max="24"
+                              <DecimalNumberInput
                                 value={it.adjustedFieldHours ?? it.fieldHours}
-                                onChange={(e) => updateAccItem(idx, { adjustedFieldHours: Number(e.target.value) })}
+                                maxDecimals={2}
+                                onChangeValue={(num) => updateAccItem(idx, { adjustedFieldHours: num })}
                                 className="w-16 px-1.5 py-0.5 font-mono rounded glass-input"
                               />
                             </div>
@@ -2296,57 +2570,47 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                             <div className="grid grid-cols-2 gap-1 min-w-[165px]">
                               <label className="text-[10px]">
                                 {pickLang(lang, 'Fare', 'ගාස්තු')}
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                <DecimalNumberInput
                                   value={it.passedFareAmount ?? it.fareAmount}
-                                  onChange={(e) => updateAccItem(idx, { passedFareAmount: Number(e.target.value) }, true)}
+                                  maxDecimals={2}
+                                  onChangeValue={(num) => updateAccItem(idx, { passedFareAmount: num }, true)}
                                   className="w-full px-1.5 py-0.5 rounded glass-input"
                                 />
                               </label>
                               <label className="text-[10px]">
                                 {pickLang(lang, 'Subsist.', 'සංයුක්ත')}
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                <DecimalNumberInput
                                   value={it.passedSubsistenceAmount ?? it.subsistenceAmount}
-                                  onChange={(e) => updateAccItem(idx, { passedSubsistenceAmount: Number(e.target.value) }, true)}
+                                  maxDecimals={2}
+                                  onChangeValue={(num) => updateAccItem(idx, { passedSubsistenceAmount: num }, true)}
                                   className="w-full px-1.5 py-0.5 rounded glass-input"
                                 />
                               </label>
                               <label className="text-[10px]">
                                 {pickLang(lang, 'Lodging', 'නවාතැන්')}
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                <DecimalNumberInput
                                   value={it.passedLodgingAmount ?? it.lodgingAmount}
-                                  onChange={(e) => updateAccItem(idx, { passedLodgingAmount: Number(e.target.value) }, true)}
+                                  maxDecimals={2}
+                                  onChangeValue={(num) => updateAccItem(idx, { passedLodgingAmount: num }, true)}
                                   className="w-full px-1.5 py-0.5 rounded glass-input"
                                 />
                               </label>
                               <label className="text-[10px]">
                                 {pickLang(lang, 'Other', 'වෙනත්')}
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
+                                <DecimalNumberInput
                                   value={it.passedOtherExpenses ?? it.otherExpenses}
-                                  onChange={(e) => updateAccItem(idx, { passedOtherExpenses: Number(e.target.value) }, true)}
+                                  maxDecimals={2}
+                                  onChangeValue={(num) => updateAccItem(idx, { passedOtherExpenses: num }, true)}
                                   className="w-full px-1.5 py-0.5 rounded glass-input"
                                 />
                               </label>
                             </div>
                           </td>
                           <td className="py-1.5 px-2 text-right font-mono">
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                            <DecimalNumberInput
                               value={it.passedAmount ?? it.rowTotal}
-                              onChange={(e) => updateAccItem(idx, { passedAmount: Number(e.target.value) })}
+                              maxDecimals={2}
+                              onChangeValue={(num) => updateAccItem(idx, { passedAmount: num })}
                               className="w-24 px-2 py-1 font-mono font-bold text-right rounded glass-input"
                             />
                           </td>
@@ -2424,24 +2688,19 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                               {pickLang(lang, 'Orig:', 'මුල්:')} {ot.overtimeHours}h × Rs.{fmtMoney(ot.hourlyRate)}
                             </div>
                             <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                step="0.25"
-                                min="0"
-                                max="24"
-                                title={pickLang(lang, 'Hours', 'පැය ගණන')}
+                              <DecimalNumberInput
                                 value={ot.adjustedHours ?? ot.overtimeHours}
-                                onChange={(e) => updateAccOtItem(idx, { adjustedHours: Number(e.target.value) }, true)}
+                                maxDecimals={2}
+                                title={pickLang(lang, 'Hours', 'පැය ගණන')}
+                                onChangeValue={(num) => updateAccOtItem(idx, { adjustedHours: num }, true)}
                                 className="w-16 px-1.5 py-0.5 font-mono rounded glass-input"
                               />
                               <span>h ×</span>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                title={pickLang(lang, 'Hourly Rate', 'පැය ගාස්තුව')}
+                              <DecimalNumberInput
                                 value={ot.adjustedHourlyRate ?? ot.hourlyRate}
-                                onChange={(e) => updateAccOtItem(idx, { adjustedHourlyRate: Number(e.target.value) }, true)}
+                                maxDecimals={2}
+                                title={pickLang(lang, 'Hourly Rate', 'පැය ගාස්තුව')}
+                                onChangeValue={(num) => updateAccOtItem(idx, { adjustedHourlyRate: num }, true)}
                                 className="w-20 px-1.5 py-0.5 font-mono rounded glass-input"
                               />
                             </div>
@@ -2453,12 +2712,10 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                             </div>
                           </td>
                           <td className="py-1.5 px-2 text-right">
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
+                            <DecimalNumberInput
                               value={ot.passedAmount ?? ot.claimedAmount}
-                              onChange={(e) => updateAccOtItem(idx, { passedAmount: Number(e.target.value) })}
+                              maxDecimals={2}
+                              onChangeValue={(num) => updateAccOtItem(idx, { passedAmount: num })}
                               className="w-28 px-2 py-1 font-mono font-bold text-right rounded glass-input"
                             />
                           </td>
@@ -2484,12 +2741,10 @@ export const General177Portal: React.FC<General177PortalProps> = ({
                 <label className="block font-medium text-slate-700 dark:text-slate-200 mb-1">
                   {pickLang(lang, 'Deductions / Recoveries (Rs.)', 'අඩු කිරීම් (රු.)')}
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
+                <DecimalNumberInput
                   value={accDeductions}
-                  onChange={(e) => setAccDeductions(e.target.value)}
+                  maxDecimals={2}
+                  onChangeText={(txt) => setAccDeductions(txt || '0')}
                   className="w-full px-3 py-2 font-mono rounded-lg glass-input"
                 />
               </div>

@@ -31,6 +31,7 @@ import { StaffEditorModal } from './components/StaffEditorModal';
 import { StaffRegistryView } from './components/StaffRegistryView';
 import { TsvSyncView } from './components/TsvSyncView';
 import { pfmsApi, setInjectedGasUrl } from './services/apiClient';
+import type { PortalStaffSyncInput } from './services/sandboxEngine';
 import {
   AuthSession,
   StaffRecord,
@@ -77,6 +78,7 @@ export interface PersonalFilesModuleWorkspaceProps {
   mainTheme: 'light' | 'dark';
   prefillNic?: string;
   portalUser?: PersonalFilesPortalUser;
+  portalStaffMembers?: PortalStaffSyncInput[];
   getFirebaseIdToken?: () => Promise<string | null>;
 }
 
@@ -86,6 +88,7 @@ export function PersonalFilesModuleWorkspace({
   mainTheme,
   prefillNic = '',
   portalUser,
+  portalStaffMembers = [],
   getFirebaseIdToken,
 }: PersonalFilesModuleWorkspaceProps) {
   const [status, setStatus] = useState<SystemStatusInfo>({
@@ -98,7 +101,13 @@ export function PersonalFilesModuleWorkspace({
   const [session, setSession] = useState<AuthSession | null>(() => {
     try {
       const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as AuthSession) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as AuthSession;
+      // Never reuse in-memory sandbox tokens across full page reloads
+      if (parsed && parsed.mode === 'gas' && parsed.token) {
+        return parsed;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -117,6 +126,9 @@ export function PersonalFilesModuleWorkspace({
   const [ssoBusy, setSsoBusy] = useState(false);
   const ssoAttemptedRef = useRef(false);
   const manualLogoutRef = useRef(false);
+  const lastSyncedStaffSigRef = useRef('');
+  const portalStaffRef = useRef<PortalStaffSyncInput[]>(portalStaffMembers);
+  portalStaffRef.current = portalStaffMembers;
   const [vaultDesigFilter, setVaultDesigFilter] = useState('ALL');
   const [vaultDivisionFilter, setVaultDivisionFilter] = useState('ALL');
 
@@ -171,24 +183,72 @@ export function PersonalFilesModuleWorkspace({
     setStaffLoadError('');
     try {
       const res = await pfmsApi.getStaff(activeSession);
+      const currentPortalStaff = portalStaffRef.current || [];
       if (res.ok && res.records) {
-        setStaffList(res.records);
+        if (
+          activeSession.mode === 'gas' &&
+          canViewStaffDirectory(activeSession.user) &&
+          currentPortalStaff.length > 0
+        ) {
+          const syncedFromPortal = pfmsApi.syncPortalStaff(currentPortalStaff);
+          const merged = [...res.records];
+          const existingNics = new Set(merged.map((r) => normalizeNic(r.NIC_NO)).filter(Boolean));
+          const existingEmails = new Set(
+            merged.map((r) => String(r.EMAIL || '').trim().toLowerCase()).filter(Boolean)
+          );
+          for (const p of syncedFromPortal) {
+            const pNic = normalizeNic(p.NIC_NO);
+            const pEmail = String(p.EMAIL || '').trim().toLowerCase();
+            if ((pNic && existingNics.has(pNic)) || (pEmail && existingEmails.has(pEmail))) {
+              continue;
+            }
+            merged.push(p);
+          }
+          setStaffList(merged);
+        } else {
+          setStaffList(res.records);
+        }
       } else {
         const maybeErr = (res as { error?: string }).error;
-        if (maybeErr === 'SESSION_EXPIRED' || maybeErr === 'ACCOUNT_DISABLED') {
+        const msg = String(res.message || '');
+        if (
+          maybeErr === 'SESSION_EXPIRED' ||
+          maybeErr === 'ACCOUNT_DISABLED' ||
+          /session expired|invalid token|unauthorized|sign in/i.test(msg)
+        ) {
           setSession(null);
           setStaffList([]);
           ssoAttemptedRef.current = false;
           return;
         }
-        setStaffLoadError(res.message || 'Unable to load staff records.');
+        setStaffLoadError(msg || 'Unable to load staff records.');
       }
     } catch (err) {
-      setStaffLoadError(err instanceof Error ? err.message : 'Unable to load staff records.');
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid token|unauthorized|sign in/i.test(msg)) {
+        setSession(null);
+        setStaffList([]);
+        ssoAttemptedRef.current = false;
+        return;
+      }
+      setStaffLoadError(msg || 'Unable to load staff records.');
     } finally {
       setLoadingStaff(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!portalStaffMembers || portalStaffMembers.length === 0) return;
+    const sig = portalStaffMembers
+      .map((m) => `${m.uid}:${m.nic || ''}:${m.displayName}:${m.designation || ''}:${m.staffDivision || ''}:${m.status || ''}`)
+      .join('|');
+    if (sig === lastSyncedStaffSigRef.current) return;
+    lastSyncedStaffSigRef.current = sig;
+    pfmsApi.syncPortalStaff(portalStaffMembers);
+    if (session) {
+      void loadStaffRecords(session);
+    }
+  }, [portalStaffMembers, session, loadStaffRecords]);
 
   useEffect(() => {
     if (session && staffList.length === 0 && !loadingStaff) {
@@ -223,7 +283,7 @@ export function PersonalFilesModuleWorkspace({
       try {
         if (status.mode === 'sandbox') {
           if (!portalUser) return;
-          const sbRes = await pfmsApi.launchPortalSandbox(portalUser);
+          const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
           if (cancelled) return;
           if (sbRes.ok && sbRes.session) {
             await handleLoginSuccess(sbRes.session);
@@ -244,7 +304,7 @@ export function PersonalFilesModuleWorkspace({
 
         // Bypass standalone Login page: launch directly into Personal Files Dashboard with Portal identity
         if (!cancelled && portalUser) {
-          const sbRes = await pfmsApi.launchPortalSandbox(portalUser);
+          const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
           if (!cancelled && sbRes.ok && sbRes.session) {
             await handleLoginSuccess(sbRes.session);
             setGlobalNotice(
@@ -260,7 +320,7 @@ export function PersonalFilesModuleWorkspace({
         // Fallback directly into Dashboard instead of showing a blocking login page
         if (!cancelled && portalUser) {
           try {
-            const sbRes = await pfmsApi.launchPortalSandbox(portalUser);
+            const sbRes = await pfmsApi.launchPortalSandbox(portalUser, portalStaffMembers);
             if (!cancelled && sbRes.ok && sbRes.session) {
               await handleLoginSuccess(sbRes.session);
               setGlobalNotice(
@@ -281,7 +341,7 @@ export function PersonalFilesModuleWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [statusLoaded, status.mode, session, getFirebaseIdToken, portalUser, handleLoginSuccess, lang]);
+  }, [statusLoaded, status.mode, session, getFirebaseIdToken, portalUser, portalStaffMembers, handleLoginSuccess, lang]);
 
   const handleSignOut = () => {
     manualLogoutRef.current = true;

@@ -88,6 +88,7 @@ import {
   isStorageAlertDismissedToday,
 } from './lib/excelBackup.ts';
 import { dataUrlToObjectUrl, formatFileSize, prepareDutyLetterFile } from './lib/fileAttachment.ts';
+import { loadPortalClaims, loadPortalFieldDuties } from './lib/portalLocalStore.ts';
 import { saveOfficersForUser } from './lib/savedOfficers.ts';
 import {
   LANG_OPTIONS,
@@ -506,6 +507,21 @@ export function LeaveModuleWorkspace({
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      setAuthToken(null);
+      if (portalUser) {
+        ssoAttemptedRef.current = true;
+        setIsPortalLocalMode(true);
+        setGeneral177Claims(loadPortalClaims());
+        setFieldDuties(loadPortalFieldDuties());
+        setSessionNotice(
+          lang === 'si'
+            ? 'Google Sheet සැසිය කල් ඉකුත් වූ බැවින් ප්‍රධාන පද්ධති ගිණුමෙන් සෘජුවම ක්‍රියාත්මක වේ.'
+            : lang === 'ta'
+              ? 'Google Sheet அமர்வு காலாவதியானதால் பிரதான கணக்கின் மூலம் நேரடியாக இயங்குகிறது.'
+              : 'Switched to direct portal session because the Google Sheet session expired.'
+        );
+        return;
+      }
       setCurrentUser(null);
       setRequests([]);
       setFieldDuties([]);
@@ -524,7 +540,7 @@ export function LeaveModuleWorkspace({
       checkBootstrapStatus();
     });
     return () => setUnauthorizedHandler(null);
-  }, [lang, checkBootstrapStatus]);
+  }, [lang, checkBootstrapStatus, portalUser]);
 
   useEffect(() => {
     const onBackupRecorded = () => setBackupRefreshTick((n) => n + 1);
@@ -608,6 +624,11 @@ export function LeaveModuleWorkspace({
   }, [currentUser, lang, backupRefreshTick]);
 
   const loadWorkspaceData = useCallback(async (userProfile?: StaffUser) => {
+    if (isPortalLocalMode || !getAuthToken()) {
+      setGeneral177Claims(loadPortalClaims());
+      setFieldDuties(loadPortalFieldDuties());
+      return;
+    }
     if (getBackendMode() === 'serverless') {
       try {
         const bundle = await apiRequest<{
@@ -751,7 +772,7 @@ export function LeaveModuleWorkspace({
       setAuditLogs([]);
       setStorageStatus(null);
     }
-  }, []);
+  }, [isPortalLocalMode]);
 
   useEffect(() => {
     if (!authStatus.checked || authStatus.needsServerlessConnect || currentUser) return;
@@ -770,6 +791,7 @@ export function LeaveModuleWorkspace({
   const activatePortalLeaveFallback = useCallback(
     (customNotice?: string) => {
       if (!portalUser) return;
+      setAuthToken(null);
       const year = new Date().getFullYear();
       const mappedPortalUser = buildPortalLeaveUser(portalUser);
       const activeMembers = portalStaffMembers.filter(
@@ -821,6 +843,8 @@ export function LeaveModuleWorkspace({
       setIsPortalLocalMode(true);
       setCurrentUser(mappedPortalUser);
       setRules(DEFAULT_PORTAL_LEAVE_RULES);
+      setGeneral177Claims(loadPortalClaims());
+      setFieldDuties(loadPortalFieldDuties());
       setAllUsers(mappedUsers.length > 0 ? mappedUsers : [mappedPortalUser]);
       setCoveringOptions(
         mappedDirectory.length > 0
@@ -4171,6 +4195,7 @@ export function LeaveModuleWorkspace({
               coveringOptions={coveringOptions}
               allUsers={allUsers}
               lang={lang}
+              isPortalLocalMode={isPortalLocalMode || !getAuthToken()}
               onRefresh={() => loadWorkspaceData()}
             />
           )}

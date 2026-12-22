@@ -21,7 +21,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiRequest } from '../lib/api.ts';
+import { apiRequest, getAuthToken } from '../lib/api.ts';
 import { cleanTimeDisplay, formatHrsMinsText } from '../lib/claimFormExport.ts';
 import {
   dismissPaymentBackupReminderToday,
@@ -33,6 +33,12 @@ import {
 } from '../lib/excelBackup.ts';
 import { pickLang, t, trText, type Lang } from '../lib/i18n.ts';
 import { getNonFieldLeaveDatesMap, matchesAssignedDesignation } from '../lib/leaveRules.ts';
+import {
+  actionPortalFieldDuty,
+  checkPortalFieldDuties,
+  deletePortalFieldDuty,
+  upsertPortalFieldDuty,
+} from '../lib/portalLocalStore.ts';
 import type {
   AttendanceRecord,
   CircularRules,
@@ -61,6 +67,7 @@ interface FieldDutyPortalProps {
   coveringOptions: StaffDirectoryEntry[];
   allUsers: StaffUser[];
   lang: Lang;
+  isPortalLocalMode?: boolean;
   onRefresh: () => void;
 }
 
@@ -139,6 +146,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
   coveringOptions,
   allUsers,
   lang,
+  isPortalLocalMode = false,
   onRefresh,
 }) => {
   const isSubjectOfficer =
@@ -532,46 +540,65 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
       return;
     }
     setFdBusy(true);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
+    const createBody = {
+      dutyDate: fdDate,
+      officeArrivalTime: fdOfficeArrivalTime.trim() || undefined,
+      outTime: fdOutTime,
+      inTime: fdInTime,
+      serviceEndTime: fdServiceEndTime || fdInTime,
+      fieldHours: hrs,
+      purpose: fdPurpose.trim(),
+      location: fdLocation.trim(),
+      approveOfficerId: fdApproverId,
+    };
+    const patchBody = {
+      dutyDate: fdDate,
+      officeArrivalTime: fdOfficeArrivalTime.trim(),
+      outTime: fdOutTime,
+      inTime: fdInTime,
+      serviceEndTime: fdServiceEndTime || fdInTime,
+      fieldHours: hrs,
+      purpose: fdPurpose.trim(),
+      location: fdLocation.trim(),
+      approveOfficerId: fdApproverId,
+      editNote: fdEditNote.trim() || undefined,
+    };
     try {
       if (entryModal.mode === 'CREATE') {
-        await apiRequest('/api/field-duties', {
-          method: 'POST',
-          body: {
-            dutyDate: fdDate,
-            officeArrivalTime: fdOfficeArrivalTime.trim() || undefined,
-            outTime: fdOutTime,
-            inTime: fdInTime,
-            serviceEndTime: fdServiceEndTime || fdInTime,
-            fieldHours: hrs,
-            purpose: fdPurpose.trim(),
-            location: fdLocation.trim(),
-            approveOfficerId: fdApproverId,
-          },
-        });
+        if (usePortalFallback) {
+          upsertPortalFieldDuty(createBody, currentUser, approverOptions);
+        } else {
+          await apiRequest('/api/field-duties', { method: 'POST', body: createBody });
+        }
         saveFdApprover(currentUser.id, fdApproverId);
         setFeedback({ type: 'ok', text: `Field Duty recorded for ${fdDate} (${hrs} hrs).` });
       } else if (entryModal.existing) {
-        await apiRequest(`/api/field-duties/${entryModal.existing.id}`, {
-          method: 'PATCH',
-          body: {
-            dutyDate: fdDate,
-            officeArrivalTime: fdOfficeArrivalTime.trim(),
-            outTime: fdOutTime,
-            inTime: fdInTime,
-            serviceEndTime: fdServiceEndTime || fdInTime,
-            fieldHours: hrs,
-            purpose: fdPurpose.trim(),
-            location: fdLocation.trim(),
-            approveOfficerId: fdApproverId,
-            editNote: fdEditNote.trim() || undefined,
-          },
-        });
+        if (usePortalFallback) {
+          upsertPortalFieldDuty(patchBody, currentUser, approverOptions, entryModal.existing.id);
+        } else {
+          await apiRequest(`/api/field-duties/${entryModal.existing.id}`, { method: 'PATCH', body: patchBody });
+        }
         setFeedback({ type: 'ok', text: `Field Duty ${entryModal.existing.refNumber} updated.` });
       }
       setEntryModal(null);
       onRefresh();
     } catch (err) {
-      setFdError(err instanceof Error ? err.message : 'Unable to save Field Duty entry.');
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        if (entryModal.mode === 'CREATE') {
+          upsertPortalFieldDuty(createBody, currentUser, approverOptions);
+          saveFdApprover(currentUser.id, fdApproverId);
+          setFeedback({ type: 'ok', text: `Field Duty recorded locally for ${fdDate} (${hrs} hrs).` });
+        } else if (entryModal.existing) {
+          upsertPortalFieldDuty(patchBody, currentUser, approverOptions, entryModal.existing.id);
+          setFeedback({ type: 'ok', text: `Field Duty ${entryModal.existing.refNumber} updated locally.` });
+        }
+        setEntryModal(null);
+        onRefresh();
+      } else {
+        setFdError(msg || 'Unable to save Field Duty entry.');
+      }
     } finally {
       setFdBusy(false);
     }
@@ -580,10 +607,15 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleteBusy(true);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
       const deletedDate = deleteTarget.dutyDate;
       const hadFpRecord = attendanceRecords.some((a) => a.userId === currentUser.id && a.date === deletedDate);
-      await apiRequest(`/api/field-duties/${deleteTarget.id}`, { method: 'DELETE' });
+      if (usePortalFallback) {
+        deletePortalFieldDuty(deleteTarget.id);
+      } else {
+        await apiRequest(`/api/field-duties/${deleteTarget.id}`, { method: 'DELETE' });
+      }
       if (hadFpRecord && !dismissedFpDates.includes(deletedDate)) {
         const nextDismissed = [...dismissedFpDates, deletedDate];
         setDismissedFpDates(nextDismissed);
@@ -593,8 +625,16 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
       setDeleteTarget(null);
       onRefresh();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Delete failed.' });
-      setDeleteTarget(null);
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        deletePortalFieldDuty(deleteTarget.id);
+        setFeedback({ type: 'ok', text: `Deleted pending Field Duty ${deleteTarget.refNumber}.` });
+        setDeleteTarget(null);
+        onRefresh();
+      } else {
+        setFeedback({ type: 'err', text: msg || 'Delete failed.' });
+        setDeleteTarget(null);
+      }
     } finally {
       setDeleteBusy(false);
     }
@@ -629,14 +669,19 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     e.preventDefault();
     if (!actionTarget) return;
     setActionBusy(true);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      await apiRequest(`/api/field-duties/${actionTarget.entry.id}/action`, {
-        method: 'POST',
-        body: {
-          action: actionTarget.action,
-          note: actionNote.trim(),
-        },
-      });
+      if (usePortalFallback) {
+        actionPortalFieldDuty(actionTarget.entry.id, actionTarget.action, currentUser, actionNote.trim());
+      } else {
+        await apiRequest(`/api/field-duties/${actionTarget.entry.id}/action`, {
+          method: 'POST',
+          body: {
+            action: actionTarget.action,
+            note: actionNote.trim(),
+          },
+        });
+      }
       setFeedback({
         type: 'ok',
         text: `${actionTarget.action === 'APPROVE' ? 'Approved' : 'Rejected'} ${actionTarget.entry.refNumber}.`,
@@ -645,7 +690,19 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
       setActionNote('');
       onRefresh();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Action failed.' });
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        actionPortalFieldDuty(actionTarget.entry.id, actionTarget.action, currentUser, actionNote.trim());
+        setFeedback({
+          type: 'ok',
+          text: `${actionTarget.action === 'APPROVE' ? 'Approved' : 'Rejected'} ${actionTarget.entry.refNumber} locally.`,
+        });
+        setActionTarget(null);
+        setActionNote('');
+        onRefresh();
+      } else {
+        setFeedback({ type: 'err', text: msg || 'Action failed.' });
+      }
     } finally {
       setActionBusy(false);
     }
@@ -655,14 +712,19 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     e.preventDefault();
     if (!checkRowTarget) return;
     setCheckBusy(true);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      await apiRequest('/api/field-duties/check', {
-        method: 'POST',
-        body: {
-          id: checkRowTarget.id,
-          checkNote: checkRowNote.trim(),
-        },
-      });
+      if (usePortalFallback) {
+        checkPortalFieldDuties({ id: checkRowTarget.id, checkNote: checkRowNote.trim() }, currentUser);
+      } else {
+        await apiRequest('/api/field-duties/check', {
+          method: 'POST',
+          body: {
+            id: checkRowTarget.id,
+            checkNote: checkRowNote.trim(),
+          },
+        });
+      }
       setFeedback({
         type: 'ok',
         text: `Marked Checked By on ${checkRowTarget.refNumber}.`,
@@ -671,7 +733,19 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
       setCheckRowNote('');
       onRefresh();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Check By failed.' });
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        checkPortalFieldDuties({ id: checkRowTarget.id, checkNote: checkRowNote.trim() }, currentUser);
+        setFeedback({
+          type: 'ok',
+          text: `Marked Checked By locally on ${checkRowTarget.refNumber}.`,
+        });
+        setCheckRowTarget(null);
+        setCheckRowNote('');
+        onRefresh();
+      } else {
+        setFeedback({ type: 'err', text: msg || 'Check By failed.' });
+      }
     } finally {
       setCheckBusy(false);
     }
@@ -681,23 +755,47 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     if (!claimOfficerId || !/^\d{4}-\d{2}$/.test(claimMonth)) return;
     setCheckBusy(true);
     setFeedback(null);
+    const usePortalFallback = Boolean(isPortalLocalMode) || !getAuthToken();
     try {
-      const res = await apiRequest<{ updatedCount: number }>('/api/field-duties/check', {
-        method: 'POST',
-        body: {
-          userId: claimOfficerId,
-          month: claimMonth,
-          checkNote: claimBatchNote.trim(),
-        },
-      });
+      let updatedCount = 0;
+      if (usePortalFallback) {
+        updatedCount = checkPortalFieldDuties(
+          { userId: claimOfficerId, month: claimMonth, checkNote: claimBatchNote.trim() },
+          currentUser
+        ).updatedCount;
+      } else {
+        const res = await apiRequest<{ updatedCount: number }>('/api/field-duties/check', {
+          method: 'POST',
+          body: {
+            userId: claimOfficerId,
+            month: claimMonth,
+            checkNote: claimBatchNote.trim(),
+          },
+        });
+        updatedCount = res.updatedCount;
+      }
       setFeedback({
         type: 'ok',
-        text: `Claim Officer Checked By applied to ${res.updatedCount} approved field duty record(s) for ${claimMonth}.`,
+        text: `Claim Officer Checked By applied to ${updatedCount} approved field duty record(s) for ${claimMonth}.`,
       });
       setClaimBatchNote('');
       onRefresh();
     } catch (err) {
-      setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Monthly Checked By failed.' });
+      const msg = err instanceof Error ? err.message : '';
+      if (/session expired|invalid|sign in/i.test(msg)) {
+        const updatedCount = checkPortalFieldDuties(
+          { userId: claimOfficerId, month: claimMonth, checkNote: claimBatchNote.trim() },
+          currentUser
+        ).updatedCount;
+        setFeedback({
+          type: 'ok',
+          text: `Claim Officer Checked By applied locally to ${updatedCount} approved field duty record(s) for ${claimMonth}.`,
+        });
+        setClaimBatchNote('');
+        onRefresh();
+      } else {
+        setFeedback({ type: 'err', text: msg || 'Monthly Checked By failed.' });
+      }
     } finally {
       setCheckBusy(false);
     }
@@ -1918,6 +2016,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
           attendanceRecords={attendanceRecords}
           staffDirectory={staffDirectory}
           lang={lang}
+          isPortalLocalMode={isPortalLocalMode}
           onRefresh={onRefresh}
         />
       )}
@@ -1931,6 +2030,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
           attendanceRecords={attendanceRecords}
           staffDirectory={staffDirectory}
           lang={lang}
+          isPortalLocalMode={isPortalLocalMode}
           onRefresh={onRefresh}
         />
       )}
@@ -1944,6 +2044,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
           attendanceRecords={attendanceRecords}
           staffDirectory={staffDirectory}
           lang={lang}
+          isPortalLocalMode={isPortalLocalMode}
           onRefresh={onRefresh}
         />
       )}

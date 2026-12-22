@@ -15,6 +15,20 @@ const STORAGE_CONFIG_KEY = 'matara_pfms_sandbox_config_v1';
 const STORAGE_AUDIT_KEY = 'matara_pfms_sandbox_audit_v1';
 const STORAGE_DOCS_KEY = 'matara_pfms_sandbox_docs_v1';
 
+export interface PortalStaffSyncInput {
+  uid: string;
+  email?: string;
+  nic?: string;
+  displayName: string;
+  designation?: string;
+  staffDivision?: string;
+  division?: string;
+  role?: string;
+  status?: string;
+}
+
+const SAMPLE_NICS = new Set(INITIAL_SAMPLE_STAFF.map((s) => normalizeNic(s.NIC_NO)));
+
 interface SandboxAuthRecord {
   nicNo: string;
   passwordHash: string;
@@ -322,21 +336,124 @@ export const sandboxApi = {
     };
   },
 
-  async launchPortalUser(portalUser: {
-    uid: string;
-    email?: string;
-    nic?: string;
-    displayName: string;
-    designation?: string;
-    division?: string;
-    role: string;
-    isSuperAdmin?: boolean;
-    isSystemAdmin?: boolean;
-    isExecutiveOversight?: boolean;
-  }) {
+  syncPortalStaff(portalStaffMembers: PortalStaffSyncInput[] = []): StaffRecord[] {
+    const existing = readStaffStore();
+    const activeMembers = (portalStaffMembers || []).filter(
+      (m) => m && m.uid && m.status !== 'suspended'
+    );
+    if (activeMembers.length === 0) {
+      return existing;
+    }
+
+    const portalNics = new Set(
+      activeMembers.map((m) => normalizeNic(m.nic || '')).filter(Boolean)
+    );
+    const portalEmails = new Set(
+      activeMembers.map((m) => String(m.email || '').trim().toLowerCase()).filter(Boolean)
+    );
+
+    // Drop untouched mock sample rows once real Firestore staff are synced
+    const nextStaff: StaffRecord[] = existing
+      .filter((r) => {
+        const nic = normalizeNic(r.NIC_NO);
+        const email = String(r.EMAIL || '').trim().toLowerCase();
+        if (SAMPLE_NICS.has(nic) && !portalNics.has(nic) && (!email || !portalEmails.has(email))) {
+          return false;
+        }
+        return true;
+      })
+      .map((r) => ({ ...r }));
+
+    for (const m of activeMembers) {
+      const mNicRaw = String(m.nic || '').trim();
+      const mNicNorm = normalizeNic(mNicRaw);
+      const mEmail = String(m.email || '').trim().toLowerCase();
+      const portalFallbackNic = `PORTAL-${m.uid.slice(0, 10)}`;
+      const portalFallbackStaffId = m.nic ? m.nic : m.uid.slice(0, 8).toUpperCase();
+      const divName = m.staffDivision || m.division || 'Divisional Secretariat - Matara';
+
+      const idx = nextStaff.findIndex((r) => {
+        if (mNicNorm && normalizeNic(r.NIC_NO) === mNicNorm) return true;
+        if (mEmail && String(r.EMAIL || '').trim().toLowerCase() === mEmail) return true;
+        if (r.NIC_NO === portalFallbackNic) return true;
+        if (r.STAFF_ID === portalFallbackStaffId || r.STAFF_ID === m.uid) return true;
+        return false;
+      });
+
+      if (idx >= 0) {
+        const cur = nextStaff[idx];
+        const curName = String(cur.FULL_NAME || '').trim();
+        const curNameEn = String(cur.FULL_NAME_ENGLISH || '').trim();
+        const curDesig = String(cur.DESIGNATION || '').trim();
+        const curDiv = String(cur.DIVISION || '').trim();
+        const curNic = String(cur.NIC_NO || '').trim();
+
+        nextStaff[idx] = {
+          ...cur,
+          STAFF_ID: cur.STAFF_ID || portalFallbackStaffId,
+          NIC_NO:
+            mNicRaw && (!curNic || curNic.startsWith('PORTAL-') || curNic.startsWith('NIC-'))
+              ? mNicRaw
+              : cur.NIC_NO || portalFallbackNic,
+          FULL_NAME: !curName || curName === 'Officer' ? m.displayName || cur.FULL_NAME : cur.FULL_NAME,
+          FULL_NAME_ENGLISH:
+            !curNameEn || curNameEn === 'Officer'
+              ? m.displayName || cur.FULL_NAME_ENGLISH
+              : cur.FULL_NAME_ENGLISH,
+          DESIGNATION:
+            !curDesig || curDesig === 'Officer' || curDesig === 'Development Officer'
+              ? m.designation || curDesig || 'Officer'
+              : cur.DESIGNATION,
+          DIVISION:
+            !curDiv || curDiv === 'Divisional Secretariat - Matara'
+              ? divName
+              : cur.DIVISION,
+          DIVISION_ENGLISH: cur.DIVISION_ENGLISH || divName,
+          EMAIL: cur.EMAIL || m.email || '',
+          STATUS: cur.STATUS || 'Active',
+        };
+      } else {
+        const rec = createEmptyStaffRecord();
+        rec.STAFF_ID = portalFallbackStaffId;
+        rec.NIC_NO = mNicRaw || portalFallbackNic;
+        rec.FULL_NAME = m.displayName || m.email || 'Officer';
+        rec.FULL_NAME_ENGLISH = m.displayName || m.email || 'Officer';
+        rec.DESIGNATION = m.designation || 'Officer';
+        rec.DIVISION = divName;
+        rec.DIVISION_ENGLISH = divName;
+        rec.EMAIL = m.email || '';
+        rec.EMPLOYMENT_STATUS = 'ස්ථිර';
+        rec.EMPLOYMENT_STATUS_ENGLISH = 'Permanent';
+        rec.STATUS = 'Active';
+        nextStaff.push(rec);
+      }
+    }
+
+    writeStaffStore(nextStaff);
+    return nextStaff;
+  },
+
+  async launchPortalUser(
+    portalUser: {
+      uid: string;
+      email?: string;
+      nic?: string;
+      displayName: string;
+      designation?: string;
+      division?: string;
+      role: string;
+      isSuperAdmin?: boolean;
+      isSystemAdmin?: boolean;
+      isExecutiveOversight?: boolean;
+    },
+    portalStaffMembers: PortalStaffSyncInput[] = []
+  ) {
     const cfg = readConfigStore();
     let authMap = readAuthStore();
-    const staff = readStaffStore();
+    const staff =
+      portalStaffMembers && portalStaffMembers.length > 0
+        ? this.syncPortalStaff(portalStaffMembers)
+        : readStaffStore();
 
     if (!cfg.initialized) {
       const ephemeralSalt = randomToken();
@@ -395,7 +512,8 @@ export const sandboxApi = {
     } else if (
       portalUser.role === 'section_head' ||
       portalUser.role === 'branch_staff_officer' ||
-      portalUser.role === 'subject_officer'
+      portalUser.role === 'subject_officer' ||
+      portalUser.role === 'records_officer'
     ) {
       roles = ['SUBJECT_OFFICER', 'OFFICER'];
       assignedDesignations = ['*'];
@@ -506,7 +624,7 @@ export const sandboxApi = {
 
   getStaff(token: string) {
     const caller = getCaller(token);
-    if (!caller) return { ok: false, message: 'Session expired.' };
+    if (!caller) return { ok: false, error: 'SESSION_EXPIRED', message: 'Session expired.' };
     const all = readStaffStore();
     const roles = caller.auth.roles;
     if (roles.includes('SUPER_ADMIN') || roles.includes('SYSTEM_ADMIN') || roles.includes('ADMIN_VIEWER')) {
@@ -526,7 +644,7 @@ export const sandboxApi = {
 
   upsertStaff(token: string, record: StaffRecord) {
     const caller = getCaller(token);
-    if (!caller) return { ok: false, message: 'Session expired.' };
+    if (!caller) return { ok: false, error: 'SESSION_EXPIRED', message: 'Session expired.' };
     const nic = normalizeNic(record.NIC_NO);
     const staffId = String(record.STAFF_ID || '').trim();
     const fullName = String(record.FULL_NAME || record.FULL_NAME_ENGLISH || '').trim();

@@ -1449,6 +1449,7 @@ function WorkspaceApp() {
                   mainTheme={theme}
                   prefillNic={identity.staffProfile?.nic || ''}
                   portalUser={pfmsPortalUser}
+                  portalStaffMembers={staffMembers}
                   getFirebaseIdToken={getPortalFirebaseIdToken}
                 />
               )}
@@ -2037,6 +2038,7 @@ function WorkspaceApp() {
                     mainTheme={theme}
                     prefillNic={identity.staffProfile?.nic || ''}
                     portalUser={pfmsPortalUser}
+                    portalStaffMembers={staffMembers}
                     getFirebaseIdToken={getPortalFirebaseIdToken}
                   />
                   {showAdminTab && (
