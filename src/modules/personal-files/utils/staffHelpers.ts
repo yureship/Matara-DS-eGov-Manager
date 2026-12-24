@@ -11,6 +11,7 @@ import {
   TrilingualLang,
   UserAccount,
 } from '../types/staff';
+import { matchesAssignedScopeLabel } from './branchScope';
 
 export function createEmptyStaffRecord(): StaffRecord {
   const rec = {} as StaffRecord;
@@ -908,8 +909,7 @@ export function isStaffUnderSubjectScope(user: UserAccount, staff: StaffRecord):
   if (!hasRole(user, 'SUBJECT_OFFICER')) return false;
   const assigned = user.assignedDesignations || [];
   if (assigned.includes('*')) return true;
-  const staffDesig = staff.DESIGNATION.trim().toLowerCase();
-  return assigned.some((d) => d.trim().toLowerCase() === staffDesig);
+  return matchesAssignedScopeLabel(assigned, staff);
 }
 
 export function canEditStaffRecord(user: UserAccount | null | undefined, staff: StaffRecord): boolean {
@@ -958,7 +958,11 @@ export function formatRoleLabel(role: RoleType): Record<TrilingualLang, string> 
     case 'ADMIN_VIEWER':
       return { si: 'පරිපාලන නිලධාරී', ta: 'நிர்வாக அதிகாரி', en: 'Administrative Officer' };
     case 'SUBJECT_OFFICER':
-      return { si: 'විෂය නිලධාරී', ta: 'விடய உத்தியோகத்தர்', en: 'Subject Officer' };
+      return {
+        si: 'අංශ ප්‍රධානී / විෂය නිලධාරී',
+        ta: 'பிரிவுத் தலைவர் / விடய உத்தியோகத்தர்',
+        en: 'Branch Head / Subject Officer',
+      };
     case 'OFFICER':
     default:
       return { si: 'කාර්යාල නිලධාරී', ta: 'அலுவலக உத்தியோகத்தர்', en: 'Office Officer' };

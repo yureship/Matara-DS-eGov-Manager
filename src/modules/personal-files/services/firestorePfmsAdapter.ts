@@ -22,6 +22,11 @@ import {
   UserAccount,
 } from '../types/staff';
 import { createEmptyStaffRecord, normalizeNic } from '../utils/staffHelpers';
+import {
+  matchesAssignedScopeLabel,
+  matchesBranchScope,
+  resolveBranchScope,
+} from '../utils/branchScope';
 import type { PortalStaffSyncInput } from './sandboxEngine';
 
 export interface PfmsPortalUserInput {
@@ -35,6 +40,8 @@ export interface PfmsPortalUserInput {
   isSuperAdmin?: boolean;
   isSystemAdmin?: boolean;
   isExecutiveOversight?: boolean;
+  assignedBranches?: string[];
+  assignedSections?: string[];
 }
 
 export interface PfmsFirestoreContext {
@@ -86,8 +93,11 @@ function mapPortalRoleToPfmsRoles(p: {
   ) {
     return ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
   }
-  if (p.role === 'administrative_officer' || p.role === 'section_head' || p.role === 'branch_staff_officer') {
-    return ['SUBJECT_OFFICER', 'ADMIN_VIEWER', 'OFFICER'];
+  if (p.role === 'administrative_officer') {
+    return ['ADMIN_VIEWER', 'OFFICER'];
+  }
+  if (p.role === 'section_head' || p.role === 'branch_staff_officer') {
+    return ['SUBJECT_OFFICER', 'OFFICER'];
   }
   return ['OFFICER'];
 }
@@ -172,15 +182,38 @@ export const firestorePfmsAdapter = {
     const p = ctx.portalUser;
     const nicNo = normalizeNic(p.nic || '') || `PORTAL-${p.uid.slice(0, 10)}`;
     const roles = mapPortalRoleToPfmsRoles(p);
+    const hasFullOfficeRole =
+      roles.includes('SUPER_ADMIN') ||
+      roles.includes('SYSTEM_ADMIN') ||
+      roles.includes('ADMIN_VIEWER');
+    const isBranchHead = !hasFullOfficeRole && roles.includes('SUBJECT_OFFICER');
+    const branchScope = isBranchHead
+      ? resolveBranchScope({
+          division: p.division,
+          designation: p.designation,
+          assignedBranches: p.assignedBranches,
+          assignedSections: p.assignedSections,
+        })
+      : null;
+    const assignedDesignations = hasFullOfficeRole
+      ? ['*']
+      : isBranchHead
+        ? branchScope?.scopeLabels || []
+        : [];
+    const displayDivision =
+      p.division ||
+      (branchScope && branchScope.scopeLabels.length > 0 ? branchScope.scopeLabels[0] : '') ||
+      ctx.officeName ||
+      'Divisional Secretariat';
     const user: UserAccount = {
       nicNo,
       staffId: p.nic || p.uid.slice(0, 8).toUpperCase(),
       fullName: p.displayName || p.email || 'Officer',
       fullNameEnglish: p.displayName || '',
       designation: p.designation || 'Officer',
-      division: p.division || ctx.officeName || 'Divisional Secretariat',
+      division: displayDivision,
       roles,
-      assignedDesignations: roles.includes('SUBJECT_OFFICER') ? ['*'] : [],
+      assignedDesignations,
       mustChangePassword: false,
       isActive: true,
       lastLoginAt: new Date().toISOString(),
@@ -230,19 +263,45 @@ export const firestorePfmsAdapter = {
       merged.push(staffMemberToFallbackRecord(m, ctx.officeName));
     }
 
-    const canSeeAll =
+    const hasFullOfficeAccess =
       session.user.roles.includes('SUPER_ADMIN') ||
       session.user.roles.includes('SYSTEM_ADMIN') ||
-      session.user.roles.includes('ADMIN_VIEWER') ||
-      session.user.roles.includes('SUBJECT_OFFICER');
+      session.user.roles.includes('ADMIN_VIEWER');
 
-    if (!canSeeAll) {
-      const myNic = normalizeNic(session.user.nicNo);
-      const mine = merged.filter((r) => normalizeNic(r.NIC_NO) === myNic);
-      return { ok: true, records: mine };
+    if (hasFullOfficeAccess) {
+      return { ok: true, records: merged };
     }
 
-    return { ok: true, records: merged };
+    const myNic = normalizeNic(session.user.nicNo);
+    const myEmail = String(ctx.portalUser?.email || '').trim().toLowerCase();
+    const isMyRecord = (r: StaffRecord) => {
+      const rNic = normalizeNic(r.NIC_NO);
+      if (myNic && rNic && rNic === myNic) return true;
+      const rEmail = String(r.EMAIL || '').trim().toLowerCase();
+      return Boolean(myEmail && rEmail && rEmail === myEmail);
+    };
+
+    if (session.user.roles.includes('SUBJECT_OFFICER')) {
+      const scope = resolveBranchScope({
+        division: ctx.portalUser?.division || session.user.division,
+        designation: ctx.portalUser?.designation || session.user.designation,
+        assignedBranches: ctx.portalUser?.assignedBranches,
+        assignedSections: ctx.portalUser?.assignedSections,
+      });
+      const assignedLabels = session.user.assignedDesignations || [];
+      const hasWildcard = assignedLabels.includes('*');
+      const scopedRecords = merged.filter((r) => {
+        if (isMyRecord(r)) return true;
+        if (scope.hasScope) return matchesBranchScope(r, scope);
+        if (!hasWildcard && assignedLabels.length > 0) {
+          return matchesAssignedScopeLabel(assignedLabels, r);
+        }
+        return false;
+      });
+      return { ok: true, records: scopedRecords };
+    }
+
+    return { ok: true, records: merged.filter(isMyRecord) };
   },
 
   async upsertStaff(
@@ -253,6 +312,28 @@ export const firestorePfmsAdapter = {
     const uid = auth.currentUser?.uid || ctx.portalUser?.uid || '';
     if (!uid) return { ok: false, message: 'Authentication required.' };
     const nicNorm = normalizeNic(record.NIC_NO) || normalizeNic(record.STAFF_ID) || `STAFF-${Date.now()}`;
+    const myNic = normalizeNic(session.user.nicNo);
+    const isAdmin =
+      session.user.roles.includes('SUPER_ADMIN') ||
+      session.user.roles.includes('SYSTEM_ADMIN');
+    if (!isAdmin && nicNorm !== myNic) {
+      if (!session.user.roles.includes('SUBJECT_OFFICER')) {
+        return { ok: false, message: 'Permission denied: you can only edit your own record.' };
+      }
+      const scope = resolveBranchScope({
+        division: ctx.portalUser?.division || session.user.division,
+        designation: ctx.portalUser?.designation || session.user.designation,
+        assignedBranches: ctx.portalUser?.assignedBranches,
+        assignedSections: ctx.portalUser?.assignedSections,
+      });
+      const allowedByScope = scope.hasScope
+        ? matchesBranchScope(record, scope)
+        : !session.user.assignedDesignations?.includes('*') &&
+          matchesAssignedScopeLabel(session.user.assignedDesignations || [], record);
+      if (!allowedByScope) {
+        return { ok: false, message: 'Permission denied: record is outside your assigned branch scope.' };
+      }
+    }
     const docId = buildRecordDocId(ctx.officeId, nicNorm);
     const ref = doc(db, 'pfms_records', docId);
     const existingSnap = await getDoc(ref);
@@ -346,15 +427,27 @@ export const firestorePfmsAdapter = {
       .map((m) => {
         const nicNo = normalizeNic(m.nic || '') || `PORTAL-${m.uid.slice(0, 10)}`;
         const roles = mapPortalRoleToPfmsRoles({ role: m.role });
+        const hasFullOfficeRole =
+          roles.includes('SUPER_ADMIN') ||
+          roles.includes('SYSTEM_ADMIN') ||
+          roles.includes('ADMIN_VIEWER');
+        const userDivision = m.staffDivision || m.division || ctx.officeName || 'Divisional Secretariat';
+        const branchScope =
+          !hasFullOfficeRole && roles.includes('SUBJECT_OFFICER')
+            ? resolveBranchScope({
+                division: m.staffDivision || m.division,
+                designation: m.designation,
+              })
+            : null;
         return {
           nicNo,
           staffId: m.nic || m.uid.slice(0, 8).toUpperCase(),
           fullName: m.displayName || m.email || 'Officer',
           fullNameEnglish: m.displayName || '',
           designation: m.designation || 'Officer',
-          division: m.staffDivision || m.division || ctx.officeName || 'Divisional Secretariat',
+          division: userDivision,
           roles,
-          assignedDesignations: roles.includes('SUBJECT_OFFICER') ? ['*'] : [],
+          assignedDesignations: hasFullOfficeRole ? ['*'] : branchScope?.scopeLabels || [],
           mustChangePassword: false,
           isActive: true,
         };

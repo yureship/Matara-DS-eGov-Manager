@@ -8,6 +8,7 @@ import {
   UserAccount,
 } from '../types/staff';
 import { createEmptyStaffRecord, normalizeNic } from '../utils/staffHelpers';
+import { matchesAssignedScopeLabel, resolveBranchScope } from '../utils/branchScope';
 
 const STORAGE_STAFF_KEY = 'matara_pfms_sandbox_staff_v1';
 const STORAGE_AUTH_KEY = 'matara_pfms_sandbox_auth_v1';
@@ -164,16 +165,16 @@ function getCaller(token: string): { auth: SandboxAuthRecord; staff?: StaffRecor
   return { auth, staff };
 }
 
-function isSubjectOfficerForDesig(auth: SandboxAuthRecord, designation: string): boolean {
+function isSubjectOfficerForRecord(auth: SandboxAuthRecord, record: StaffRecord): boolean {
   if (!auth.roles.includes('SUBJECT_OFFICER')) return false;
-  const assigned = (auth.assignedDesignations || []).map((d) => d.trim().toLowerCase());
+  const assigned = auth.assignedDesignations || [];
   if (assigned.includes('*')) return true;
-  return assigned.includes(String(designation || '').trim().toLowerCase());
+  return matchesAssignedScopeLabel(assigned, record);
 }
 
-function canManageDesig(auth: SandboxAuthRecord, designation: string): boolean {
+function canManageRecord(auth: SandboxAuthRecord, record: StaffRecord): boolean {
   if (auth.roles.includes('SUPER_ADMIN') || auth.roles.includes('SYSTEM_ADMIN')) return true;
-  return isSubjectOfficerForDesig(auth, designation);
+  return isSubjectOfficerForRecord(auth, record);
 }
 
 export const sandboxApi = {
@@ -445,6 +446,8 @@ export const sandboxApi = {
       isSuperAdmin?: boolean;
       isSystemAdmin?: boolean;
       isExecutiveOversight?: boolean;
+      assignedBranches?: string[];
+      assignedSections?: string[];
     },
     portalStaffMembers: PortalStaffSyncInput[] = []
   ) {
@@ -495,28 +498,35 @@ export const sandboxApi = {
 
     let roles: RoleType[] = ['OFFICER'];
     let assignedDesignations: string[] = [];
-    if (portalUser.isSuperAdmin) {
-      roles = ['SUPER_ADMIN'];
-      assignedDesignations = ['*'];
-    } else if (portalUser.isSystemAdmin || portalUser.role === 'system_admin') {
-      roles = ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
+    if (portalUser.isSuperAdmin || portalUser.role === 'super_admin') {
+      roles = ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
       assignedDesignations = ['*'];
     } else if (
+      portalUser.isSystemAdmin ||
+      portalUser.role === 'system_admin' ||
+      portalUser.role === 'district_admin' ||
       portalUser.isExecutiveOversight ||
       portalUser.role === 'divisional_secretary' ||
       portalUser.role === 'assistant_ds' ||
-      portalUser.role === 'administrative_officer'
+      portalUser.role === 'district_secretary'
     ) {
+      roles = ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
+      assignedDesignations = ['*'];
+    } else if (portalUser.role === 'administrative_officer') {
       roles = ['ADMIN_VIEWER', 'OFFICER'];
       assignedDesignations = ['*'];
     } else if (
       portalUser.role === 'section_head' ||
-      portalUser.role === 'branch_staff_officer' ||
-      portalUser.role === 'subject_officer' ||
-      portalUser.role === 'records_officer'
+      portalUser.role === 'branch_staff_officer'
     ) {
       roles = ['SUBJECT_OFFICER', 'OFFICER'];
-      assignedDesignations = ['*'];
+      const scope = resolveBranchScope({
+        division: portalUser.division,
+        designation: portalUser.designation,
+        assignedBranches: portalUser.assignedBranches,
+        assignedSections: portalUser.assignedSections,
+      });
+      assignedDesignations = scope.scopeLabels;
     }
 
     const existingAuth = authMap[key];
@@ -632,7 +642,7 @@ export const sandboxApi = {
     }
     if (roles.includes('SUBJECT_OFFICER')) {
       const filtered = all.filter(
-        (s) => normalizeNic(s.NIC_NO) === caller.auth.nicNo || canManageDesig(caller.auth, s.DESIGNATION)
+        (s) => normalizeNic(s.NIC_NO) === caller.auth.nicNo || isSubjectOfficerForRecord(caller.auth, s)
       );
       return { ok: true, records: filtered };
     }
@@ -653,10 +663,10 @@ export const sandboxApi = {
     }
     const cleanRecord = { ...record, NIC_NO: nic };
 
-    if (!canManageDesig(caller.auth, cleanRecord.DESIGNATION)) {
+    if (!canManageRecord(caller.auth, cleanRecord)) {
       return {
         ok: false,
-        message: `Designation "${cleanRecord.DESIGNATION || '(blank)'}" is outside your scope.`,
+        message: `Record "${cleanRecord.DIVISION || cleanRecord.DESIGNATION || '(blank)'}" is outside your scope.`,
       };
     }
 
@@ -670,8 +680,8 @@ export const sandboxApi = {
       idx = list.findIndex((s) => String(s.STAFF_ID || '').trim().toUpperCase() === normId);
     }
     if (idx >= 0) {
-      if (!canManageDesig(caller.auth, list[idx].DESIGNATION)) {
-        return { ok: false, message: 'Officer belongs to another designation scope.' };
+      if (!canManageRecord(caller.auth, list[idx])) {
+        return { ok: false, message: 'Officer belongs to another branch/designation scope.' };
       }
       list[idx] = cleanRecord;
     } else {
@@ -875,7 +885,7 @@ export const sandboxApi = {
     const staff = readStaffStore().find((s) => normalizeNic(s.NIC_NO) === nic);
     const isSuper = caller.auth.roles.includes('SUPER_ADMIN');
     const isSysAdmin = caller.auth.roles.includes('SYSTEM_ADMIN');
-    const canSubj = staff ? canManageDesig(caller.auth, staff.DESIGNATION) : false;
+    const canSubj = staff ? canManageRecord(caller.auth, staff) : false;
 
     if (!isSuper && !isSysAdmin && !canSubj) return { ok: false, message: 'Forbidden.' };
 
@@ -942,7 +952,7 @@ export const sandboxApi = {
       caller.auth.roles.includes('SUPER_ADMIN') ||
       caller.auth.roles.includes('SYSTEM_ADMIN') ||
       caller.auth.roles.includes('ADMIN_VIEWER') ||
-      (staff ? canManageDesig(caller.auth, staff.DESIGNATION) : false);
+      (staff ? canManageRecord(caller.auth, staff) : false);
 
     if (!isOwner && !isPrivileged) return { ok: false, message: 'Forbidden.' };
 
@@ -996,7 +1006,7 @@ export const sandboxApi = {
     const nic = normalizeNic(targetNic);
     const staff = readStaffStore().find((s) => normalizeNic(s.NIC_NO) === nic);
     const isOwner = caller.auth.nicNo === nic;
-    const isManager = staff ? canManageDesig(caller.auth, staff.DESIGNATION) : false;
+    const isManager = staff ? canManageRecord(caller.auth, staff) : false;
     if (!isOwner && !isManager) {
       return { ok: false, message: 'Only the officer or authorized Subject Officers / Administrators can attach documents.' };
     }
@@ -1032,8 +1042,8 @@ export const sandboxApi = {
     if (!caller) return { ok: false, message: 'Session expired.' };
     const nic = normalizeNic(targetNic);
     const staff = readStaffStore().find((s) => normalizeNic(s.NIC_NO) === nic);
-    if (!staff || !isSubjectOfficerForDesig(caller.auth, staff.DESIGNATION)) {
-      return { ok: false, message: 'Only the assigned Subject Officer can delete document links.' };
+    if (!staff || !isSubjectOfficerForRecord(caller.auth, staff)) {
+      return { ok: false, message: 'Only the assigned Branch Head / Subject Officer can delete document links.' };
     }
     const raw = localStorage.getItem(STORAGE_DOCS_KEY);
     const allDocs: StaffDocumentLink[] = raw ? (JSON.parse(raw) as StaffDocumentLink[]) : [];

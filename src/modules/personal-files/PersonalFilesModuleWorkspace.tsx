@@ -70,6 +70,8 @@ export interface PersonalFilesPortalUser {
   isSuperAdmin?: boolean;
   isSystemAdmin?: boolean;
   isExecutiveOversight?: boolean;
+  assignedBranches?: string[];
+  assignedSections?: string[];
 }
 
 export interface PersonalFilesModuleWorkspaceProps {
@@ -169,6 +171,40 @@ export function PersonalFilesModuleWorkspace({
         : null
     );
   }, [officeId, districtId, officeName, portalUser, portalStaffMembers]);
+
+  // Re-validate cached sessionStorage session against the authoritative portal role/scope
+  // so stale ADMIN_VIEWER / ['*'] scopes from earlier builds never persist across logins.
+  useEffect(() => {
+    if (!statusLoaded || status.mode !== 'firestore' || !portalUser || !session) return;
+    if (session.mode !== 'firestore') return;
+    let cancelled = false;
+    (async () => {
+      const res = await pfmsApi.launchPortalFirestore();
+      if (cancelled || !res.ok || !res.session) return;
+      const expected = res.session.user;
+      const current = session.user;
+      const rolesMatch =
+        JSON.stringify([...(current.roles || [])].sort()) ===
+        JSON.stringify([...(expected.roles || [])].sort());
+      const scopeMatch =
+        JSON.stringify([...(current.assignedDesignations || [])].sort()) ===
+        JSON.stringify([...(expected.assignedDesignations || [])].sort());
+      const identityMatch =
+        normalizeNic(current.nicNo) === normalizeNic(expected.nicNo) &&
+        String(current.division || '') === String(expected.division || '');
+      if (!rolesMatch || !scopeMatch || !identityMatch) {
+        setSession(res.session);
+        setSelectedStaff(null);
+        setStaffList([]);
+        if (!canViewStaffDirectory(expected)) {
+          setActiveTab('my_profile');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [statusLoaded, status.mode, portalUser, session, officeId, districtId, officeName]);
 
   useEffect(() => {
     try {
@@ -560,7 +596,9 @@ export function PersonalFilesModuleWorkspace({
   ];
 
   const activeNav = navItems.filter((n) => n.visible);
-  const currentTabTitle = activeNav.find((n) => n.id === activeTab)?.label || ui.common.workspace;
+  const effectiveTab: WorkspaceTab =
+    activeTab === 'registry' && !canViewAll ? 'my_profile' : activeTab;
+  const currentTabTitle = activeNav.find((n) => n.id === effectiveTab)?.label || ui.common.workspace;
 
   return (
     <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex relative transition-colors duration-200 shadow-sm">
@@ -780,7 +818,7 @@ export function PersonalFilesModuleWorkspace({
         )}
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {activeTab === 'my_profile' && (
+          {effectiveTab === 'my_profile' && (
             myStaffRecord ? (
               <StaffDossierView
                 session={session}
@@ -852,7 +890,7 @@ export function PersonalFilesModuleWorkspace({
             )
           )}
 
-          {activeTab === 'registry' && (
+          {effectiveTab === 'registry' && canViewAll && (
             selectedStaff ? (
               <StaffDossierView
                 session={session}

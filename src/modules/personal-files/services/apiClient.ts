@@ -161,6 +161,8 @@ export const pfmsApi = {
       isSuperAdmin?: boolean;
       isSystemAdmin?: boolean;
       isExecutiveOversight?: boolean;
+      assignedBranches?: string[];
+      assignedSections?: string[];
     },
     portalStaffMembers: PortalStaffSyncInput[] = []
   ): Promise<{ ok: boolean; session?: AuthSession; message?: string }> {

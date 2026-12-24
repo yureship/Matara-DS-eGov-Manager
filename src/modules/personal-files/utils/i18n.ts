@@ -348,9 +348,9 @@ const SI: UiStrings = {
   },
   dashboard: {
     titleAll: 'මුළු නිලධාරී සංඛ්‍යාලේඛන පුවරුව',
-    titleScoped: 'විෂය නිලධාරී නිලධාරී සංඛ්‍යාලේඛන පුවරුව',
+    titleScoped: 'අංශ / විෂය නිලධාරී සංඛ්‍යාලේඛන පුවරුව',
     subtitleAll: (roleLabel) => `${roleLabel} · මාතර ප්‍රාදේශීය ලේකම් කාර්යාලයේ සමස්ත නිලධාරී තොරතුරු`,
-    subtitleScoped: (scopeText) => `ඔබට අදාළ තනතුරු විෂය පථය: ${scopeText}`,
+    subtitleScoped: (scopeText) => `ඔබට අදාළ අංශය / විෂය පථය: ${scopeText}`,
     showCharts: 'ප්‍රස්තාර පෙන්වන්න',
     hideCharts: 'ප්‍රස්තාර හකුළන්න',
     kpiTotalOfficers: 'මුළු නිලධාරී සංඛ්‍යාව',
@@ -380,7 +380,7 @@ const SI: UiStrings = {
   },
   registry: {
     title: 'නිලධාරී පුද්ගලික ලිපිගොනු ලේඛනය',
-    subtitleScope: 'ඔබට වෙන් කළ තනතුරු විෂය පථය:',
+    subtitleScope: 'ඔබට අදාළ අංශය / විෂය පථය:',
     subtitleCount: (shown, total) => `නිලධාරී ලිපිගොනු ${total} කින් ${shown} ක් පෙන්වයි`,
     printRegister: 'ලේඛනය මුද්‍රණය',
     addNewOfficer: 'නව නිලධාරියෙකු එක් කරන්න',
@@ -674,9 +674,9 @@ const TA: UiStrings = {
   },
   dashboard: {
     titleAll: 'மொத்த உத்தியோகத்தர் புள்ளிவிவரப் பலகம்',
-    titleScoped: 'விடய உத்தியோகத்தர் புள்ளிவிவரப் பலகம்',
+    titleScoped: 'பிரிவு / விடய உத்தியோகத்தர் புள்ளிவிவரப் பலகம்',
     subtitleAll: (roleLabel) => `${roleLabel} · மாத்தறை பிரதேச செயலகத்தின் அனைத்து உத்தியோகத்தர்களின் விபரம்`,
-    subtitleScoped: (scopeText) => `ஒதுக்கப்பட்ட பதவி வரம்பு: ${scopeText}`,
+    subtitleScoped: (scopeText) => `ஒதுக்கப்பட்ட பிரிவு / வரம்பு: ${scopeText}`,
     showCharts: 'வரைபடங்களைக் காட்டு',
     hideCharts: 'வரைபடங்களை மறை',
     kpiTotalOfficers: 'மொத்த உத்தியோகத்தர்கள்',
@@ -706,7 +706,7 @@ const TA: UiStrings = {
   },
   registry: {
     title: 'உத்தியோகத்தர் தனிப்பட்ட கோப்பு பதிவேடு',
-    subtitleScope: 'உங்களுக்கு ஒதுக்கப்பட்ட பதவி வரம்பு:',
+    subtitleScope: 'ஒதுக்கப்பட்ட பிரிவு / வரம்பு:',
     subtitleCount: (shown, total) => `${total} கோப்புகளில் ${shown} காட்டப்படுகின்றன`,
     printRegister: 'பதிவேட்டை அச்சிடு',
     addNewOfficer: 'புதிய உத்தியோகத்தரை சேர்',
@@ -997,9 +997,9 @@ const EN: UiStrings = {
   },
   dashboard: {
     titleAll: 'All Office Staff Analytics Dashboard',
-    titleScoped: 'Subject Officer Scope Analytics',
+    titleScoped: 'Branch / Subject Officer Analytics',
     subtitleAll: (roleLabel) => `${roleLabel} · Complete Matara Divisional Secretariat staff overview`,
-    subtitleScoped: (scopeText) => `Assigned Designation Scope: ${scopeText}`,
+    subtitleScoped: (scopeText) => `Assigned Branch / Scope: ${scopeText}`,
     showCharts: 'Show Charts',
     hideCharts: 'Hide Charts',
     kpiTotalOfficers: 'Total Officers',
@@ -1029,7 +1029,7 @@ const EN: UiStrings = {
   },
   registry: {
     title: 'Staff Personal File Registry',
-    subtitleScope: 'Assigned Designation Scope:',
+    subtitleScope: 'Assigned Branch / Scope:',
     subtitleCount: (shown, total) => `Showing ${shown} of ${total} officer personal files`,
     printRegister: 'Print Register',
     addNewOfficer: 'Add New Officer',

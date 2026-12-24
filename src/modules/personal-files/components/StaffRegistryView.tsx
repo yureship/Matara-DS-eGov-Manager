@@ -157,7 +157,7 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {isSubjectScoped
-              ? `${t.subtitleScope} ${(currentUser.assignedDesignations || []).join(', ') || ui.common.noData}`
+              ? `${t.subtitleScope} ${(currentUser.assignedDesignations || []).join(', ') || ui.common.noData} · ${t.subtitleCount(filtered.length, staffList.length)}`
               : t.subtitleCount(filtered.length, staffList.length)}
           </p>
         </div>
