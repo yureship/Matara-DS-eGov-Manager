@@ -215,6 +215,7 @@ import {
 } from './components/BranchAccessManager';
 import { DistrictConsolidationWorkspace } from './components/DistrictConsolidationWorkspace';
 import { QrVerifyPortalModal } from './components/DigitalQrApprovalStamp';
+import { HelpChatbotWidget } from './components/HelpChatbotWidget';
 import {
   downloadFullOfficeExcelBackup,
   downloadFullOfficeJsonBackup,
@@ -800,6 +801,8 @@ function WorkspaceApp() {
       isSuperAdmin: identity.isSuperAdmin,
       isSystemAdmin: identity.isSystemAdmin,
       isExecutiveOversight: identity.isExecutiveOversight,
+      assignedBranches: identity.assignedBranches,
+      assignedSections: identity.assignedSections,
     };
   }, [user, identity]);
 
@@ -911,18 +914,26 @@ function WorkspaceApp() {
 
   if (!user) {
     return (
-      <SignedOutPortal
-        onSignIn={handleSignIn}
-        onNicSignIn={handleNicSignIn}
-        onEmailSignIn={handleEmailSignIn}
-        onSendResetEmail={handleSendResetEmail}
-        isSigningIn={isSigningIn}
-        notice={authNotice}
-        lang={lang}
-        onSetLang={setLang}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-      />
+      <>
+        <SignedOutPortal
+          onSignIn={handleSignIn}
+          onNicSignIn={handleNicSignIn}
+          onEmailSignIn={handleEmailSignIn}
+          onSendResetEmail={handleSendResetEmail}
+          isSigningIn={isSigningIn}
+          notice={authNotice}
+          lang={lang}
+          onSetLang={setLang}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
+        <HelpChatbotWidget
+          lang={lang}
+          activeView="login"
+          roleLabel="Guest / Sign-In"
+          officeName="MATARA DS e-GOV MANAGER"
+        />
+      </>
     );
   }
 
@@ -2667,6 +2678,7 @@ function WorkspaceApp() {
                   ) : (
                     <>
                       <PersonalFilesModuleWorkspace
+                        key={`pfms-emb-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
                         externalGasUrl={
                           validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ||
                           (identity.officeId === 'MATARA_KS' ? undefined : '')
@@ -3361,6 +3373,17 @@ function WorkspaceApp() {
         initialCode={qrVerifyInitialCode}
         officeId={identity.officeId}
         lang={lang}
+      />
+
+      <HelpChatbotWidget
+        lang={lang}
+        activeView={activeView}
+        roleLabel={
+          identity.isSuperAdmin
+            ? 'Super Admin'
+            : STAFF_ROLE_LABELS[identity.effectiveRole]?.en || 'Officer'
+        }
+        officeName={activeOfficeDisplayName}
       />
 
       {exitNotice && (
