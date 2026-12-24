@@ -310,7 +310,7 @@ For every row, populate "titleOrItem" and return "fieldEntries" matching ONLY th
       const officeName = sanitizeText(body.officeName, 120) || 'MATARA DS e-GOV MANAGER';
 
       const systemInstruction = `You are the official built-in Help & Troubleshooting Assistant for "${officeName}" (මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය e-Gov Portal).
-Always answer in clear, polite, concise ${langName} (keep technical labels like NIC, PDF, CSV, Google Sheet, QR, VPN, URL in English when natural).
+Always answer in clear, polite, concise ${langName} (keep technical labels like NIC, PDF, CSV, Google Sheet, QR, VPN, URL in English when natural). Understand Singlish (Sinhala typed in English letters, e.g. "palana warthawa enter karanne kohomada") and still reply in ${langName}.
 
 Your knowledge of the portal:
 - Sign-In Methods: NIC/Username + Password, Google Sign-In, or Email + Password. First-time Google sign-ins require System Admin approval.
@@ -362,29 +362,95 @@ Rules:
         },
       });
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        store: false,
-        system_instruction: systemInstruction,
-        input: userPrompt,
-        generation_config: {
-          thinking_level: 'low',
-        },
-      });
+      const isTransientBusy = (err: unknown): boolean => {
+        const status =
+          typeof (err as { status?: number })?.status === 'number'
+            ? (err as { status?: number }).status
+            : 0;
+        const msg = err instanceof Error ? err.message : String(err || '');
+        return (
+          status === 503 ||
+          status === 429 ||
+          /high demand|overloaded|unavailable|try again later|temporarily|503|429/i.test(msg)
+        );
+      };
 
-      const reply = interaction.output_text?.trim() || '';
-      if (!reply) {
-        return res.status(502).json({
-          error: 'The assistant returned an empty response. Please try again.',
-        });
+      const localizedBusyMessage =
+        lang === 'ta'
+          ? 'உதவியாளர் சேவை தற்போது அதிக பயன்பாட்டில் உள்ளது. சில விநாடிகளுக்குப் பிறகு மீண்டும் முயற்சிக்கவும்.'
+          : lang === 'en'
+            ? 'The assistant is temporarily busy due to high demand. Please try again in a few seconds.'
+            : 'සහායක සේවාව මේ මොහොතේ අධික භාවිතයක පවතී. තත්පර කිහිපයකින් නැවත උත්සාහ කරන්න.';
+
+      const modelsToTry: Array<{ model: string; thinkingLevel: 'low' | 'minimal' }> = [
+        { model: 'gemini-helium', thinkingLevel: 'low' },
+        { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+      ];
+
+      let lastErr: unknown = null;
+      for (let i = 0; i < modelsToTry.length; i++) {
+        const candidate = modelsToTry[i];
+        if (i > 0) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+        try {
+          const interaction = await ai.interactions.create({
+            model: candidate.model,
+            store: false,
+            system_instruction: systemInstruction,
+            input: userPrompt,
+            generation_config: {
+              thinking_level: candidate.thinkingLevel,
+            },
+          });
+
+          const reply = interaction.output_text?.trim() || '';
+          if (reply) {
+            return res.json({ reply });
+          }
+          lastErr = new Error('The assistant returned an empty response. Please try again.');
+        } catch (modelErr) {
+          lastErr = modelErr;
+          if (isTransientBusy(modelErr) && i < modelsToTry.length - 1) {
+            continue;
+          }
+          throw modelErr;
+        }
       }
 
-      return res.json({ reply });
+      if (lastErr) throw lastErr;
+      return res.status(502).json({
+        error: 'The assistant returned an empty response. Please try again.',
+      });
     } catch (err) {
       console.error('[AI Help Chat Error]', err);
-      const message =
-        err instanceof Error ? err.message : 'Unexpected server error while answering your question.';
-      return res.status(500).json({ error: message });
+      const errMsg = err instanceof Error ? err.message : String(err || '');
+      const status =
+        typeof (err as { status?: number })?.status === 'number'
+          ? (err as { status?: number }).status
+          : 0;
+      const busy =
+        status === 503 ||
+        status === 429 ||
+        /high demand|overloaded|unavailable|try again later|temporarily|503|429/i.test(errMsg);
+      const lang: 'si' | 'en' | 'ta' =
+        (req.body as { lang?: string } | undefined)?.lang === 'en'
+          ? 'en'
+          : (req.body as { lang?: string } | undefined)?.lang === 'ta'
+            ? 'ta'
+            : 'si';
+      if (busy) {
+        const busyText =
+          lang === 'ta'
+            ? 'உதவியாளர் சேவை தற்போது அதிக பயன்பாட்டில் உள்ளது. சில விநாடிகளுக்குப் பிறகு மீண்டும் முயற்சிக்கவும்.'
+            : lang === 'en'
+              ? 'The assistant is temporarily busy due to high demand. Please try again in a few seconds.'
+              : 'සහායක සේවාව මේ මොහොතේ අධික භාවිතයක පවතී. තත්පර කිහිපයකින් නැවත උත්සාහ කරන්න.';
+        return res.status(503).json({ error: busyText });
+      }
+      return res.status(500).json({
+        error: errMsg || 'Unexpected server error while answering your question.',
+      });
     }
   });
 
