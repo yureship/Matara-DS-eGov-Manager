@@ -70,7 +70,7 @@ function buildSystemInstruction(lang: 'si' | 'en' | 'ta', officeName: string): s
   const langName =
     lang === 'si' ? 'Sinhala (සිංහල)' : lang === 'ta' ? 'Tamil (தமிழ்)' : 'English';
   return `You are the official built-in Help & Troubleshooting Assistant for "${officeName || 'MATARA DS e-GOV MANAGER'}" (මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය e-Gov Portal).
-Always answer in clear, polite, concise ${langName} (keep technical labels like NIC, PDF, CSV, Google Sheet, QR, VPN, URL in English when natural).
+Always answer in clear, polite, concise ${langName} (keep technical labels like NIC, PDF, CSV, Google Sheet, QR, VPN, URL in English when natural). Understand Singlish (Sinhala typed in English letters, e.g. "palana warthawa enter karanne kohomada") and still reply in ${langName}.
 
 Your knowledge of the portal:
 - Sign-In Methods: NIC/Username + Password, Google Sign-In, or Email + Password. First-time Google sign-ins require System Admin approval.
@@ -141,49 +141,91 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       `User question:\n${message}`,
     ].filter(Boolean);
 
-    const geminiRes = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/interactions',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-          'User-Agent': 'aistudio-build',
-        },
-        body: JSON.stringify({
-          model: 'gemini-helium',
-          store: false,
-          system_instruction: buildSystemInstruction(lang, officeName),
-          input: promptParts.join('\n\n'),
-          generation_config: {
-            thinking_level: 'low',
+    const systemInstruction = buildSystemInstruction(lang, officeName);
+    const inputPrompt = promptParts.join('\n\n');
+
+    const isTransientBusy = (status: number, msg: string) =>
+      status === 503 ||
+      status === 429 ||
+      /high demand|overloaded|unavailable|try again later|temporarily/i.test(msg);
+
+    const localizedBusyMessage =
+      lang === 'ta'
+        ? 'உதவியாளர் சேவை தற்போது அதிக பயன்பாட்டில் உள்ளது. சில விநாடிகளுக்குப் பிறகு மீண்டும் முயற்சிக்கவும்.'
+        : lang === 'en'
+          ? 'The assistant is temporarily busy due to high demand. Please try again in a few seconds.'
+          : 'සහායක සේවාව මේ මොහොතේ අධික භාවිතයක පවතී. තත්පර කිහිපයකින් නැවත උත්සාහ කරන්න.';
+
+    const modelsToTry: Array<{ model: string; thinkingLevel: 'low' | 'minimal' }> = [
+      { model: 'gemini-helium', thinkingLevel: 'low' },
+      { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+    ];
+
+    let lastStatus = 500;
+    let lastErrorMsg = 'Assistant service error';
+    let lastWasBusy = false;
+
+    for (let i = 0; i < modelsToTry.length; i++) {
+      const candidate = modelsToTry[i];
+      if (i > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+
+      const geminiRes = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/interactions',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+            'User-Agent': 'aistudio-build',
           },
-        }),
-      }
-    );
-
-    const rawText = await geminiRes.text();
-    if (!geminiRes.ok) {
-      let errMsg = `Assistant service error (${geminiRes.status})`;
-      try {
-        const errJson = JSON.parse(rawText) as { error?: { message?: string } };
-        if (errJson?.error?.message) errMsg = errJson.error.message;
-      } catch {
-        if (rawText) errMsg = rawText.slice(0, 200);
-      }
-      return jsonResponse({ error: errMsg }, geminiRes.status);
-    }
-
-    const interactionData = JSON.parse(rawText) as Record<string, unknown>;
-    const reply = extractInteractionText(interactionData);
-    if (!reply) {
-      return jsonResponse(
-        { error: 'The assistant returned an empty response. Please try again.' },
-        502
+          body: JSON.stringify({
+            model: candidate.model,
+            store: false,
+            system_instruction: systemInstruction,
+            input: inputPrompt,
+            generation_config: {
+              thinking_level: candidate.thinkingLevel,
+            },
+          }),
+        }
       );
+
+      const rawText = await geminiRes.text();
+      if (!geminiRes.ok) {
+        let errMsg = `Assistant service error (${geminiRes.status})`;
+        try {
+          const errJson = JSON.parse(rawText) as { error?: { message?: string } };
+          if (errJson?.error?.message) errMsg = errJson.error.message;
+        } catch {
+          if (rawText) errMsg = rawText.slice(0, 200);
+        }
+        lastStatus = geminiRes.status;
+        lastErrorMsg = errMsg;
+        lastWasBusy = isTransientBusy(geminiRes.status, errMsg);
+        if (lastWasBusy && i < modelsToTry.length - 1) {
+          continue;
+        }
+        return jsonResponse(
+          { error: lastWasBusy ? localizedBusyMessage : errMsg },
+          lastWasBusy ? 503 : geminiRes.status
+        );
+      }
+
+      const interactionData = JSON.parse(rawText) as Record<string, unknown>;
+      const reply = extractInteractionText(interactionData);
+      if (reply) {
+        return jsonResponse({ reply });
+      }
+      lastStatus = 502;
+      lastErrorMsg = 'The assistant returned an empty response. Please try again.';
     }
 
-    return jsonResponse({ reply });
+    return jsonResponse(
+      { error: lastWasBusy ? localizedBusyMessage : lastErrorMsg },
+      lastWasBusy ? 503 : lastStatus
+    );
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Unexpected server error while answering your question.';
