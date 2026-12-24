@@ -108,8 +108,9 @@ export const StaffDossierView: React.FC<StaffDossierViewProps> = ({
       return;
     }
     setLoadingSubjectOfficers(true);
+    const targetDivision = staff.DIVISION || staff.DIVISION_ENGLISH || '';
     pfmsApi
-      .getSubjectOfficers(session, staff.DESIGNATION)
+      .getSubjectOfficers(session, staff.DESIGNATION, targetDivision)
       .then((res) => {
         if (!cancelled && res.ok && res.subjectOfficers) {
           setSubjectOfficers(res.subjectOfficers);
@@ -124,7 +125,7 @@ export const StaffDossierView: React.FC<StaffDossierViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [session.token, isOwnProfile, staff.DESIGNATION]);
+  }, [session.token, isOwnProfile, staff.DESIGNATION, staff.DIVISION, staff.DIVISION_ENGLISH]);
 
   const handleAddDoc = async (e: React.FormEvent) => {
     e.preventDefault();

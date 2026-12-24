@@ -26,6 +26,8 @@ export interface PortalStaffSyncInput {
   division?: string;
   role?: string;
   status?: string;
+  assignedBranches?: string[];
+  assignedSections?: string[];
 }
 
 const SAMPLE_NICS = new Set(INITIAL_SAMPLE_STAFF.map((s) => normalizeNic(s.NIC_NO)));
@@ -175,6 +177,58 @@ function isSubjectOfficerForRecord(auth: SandboxAuthRecord, record: StaffRecord)
 function canManageRecord(auth: SandboxAuthRecord, record: StaffRecord): boolean {
   if (auth.roles.includes('SUPER_ADMIN') || auth.roles.includes('SYSTEM_ADMIN')) return true;
   return isSubjectOfficerForRecord(auth, record);
+}
+
+function resolveSandboxRoleAndScope(input: {
+  role?: string;
+  division?: string;
+  designation?: string;
+  isSuperAdmin?: boolean;
+  isSystemAdmin?: boolean;
+  isExecutiveOversight?: boolean;
+  assignedBranches?: string[];
+  assignedSections?: string[];
+}): { roles: RoleType[]; assignedDesignations: string[] } {
+  if (input.isSuperAdmin || input.role === 'super_admin') {
+    return {
+      roles: ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'],
+      assignedDesignations: ['*'],
+    };
+  }
+  if (input.isSystemAdmin || input.role === 'system_admin' || input.role === 'district_admin') {
+    return {
+      roles: ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'],
+      assignedDesignations: ['*'],
+    };
+  }
+  if (
+    input.isExecutiveOversight ||
+    input.role === 'divisional_secretary' ||
+    input.role === 'assistant_ds' ||
+    input.role === 'district_secretary' ||
+    input.role === 'administrative_officer'
+  ) {
+    return {
+      roles: ['ADMIN_VIEWER', 'OFFICER'],
+      assignedDesignations: ['*'],
+    };
+  }
+  if (input.role === 'section_head' || input.role === 'branch_staff_officer') {
+    const scope = resolveBranchScope({
+      division: input.division,
+      designation: input.designation,
+      assignedBranches: input.assignedBranches,
+      assignedSections: input.assignedSections,
+    });
+    return {
+      roles: ['SUBJECT_OFFICER', 'OFFICER'],
+      assignedDesignations: scope.scopeLabels,
+    };
+  }
+  return {
+    roles: ['OFFICER'],
+    assignedDesignations: [],
+  };
 }
 
 export const sandboxApi = {
@@ -431,6 +485,40 @@ export const sandboxApi = {
     }
 
     writeStaffStore(nextStaff);
+
+    // Keep cached sandbox auth roles strictly synchronized with the portal's live staff roles
+    // so stale SUBJECT_OFFICER / ['*'] / SYSTEM_ADMIN entries from earlier builds are purged immediately.
+    const authMap = readAuthStore();
+    let authChanged = false;
+    for (const m of portalStaffMembers) {
+      if (!m || !m.uid) continue;
+      const mNic = normalizeNic(m.nic || '');
+      const key = mNic || `PORTAL_${normalizeNic(m.uid).slice(0, 14)}`;
+      if (key === 'SA-HIDDEN-01') continue;
+      const existing = authMap[key];
+      const { roles, assignedDesignations } = resolveSandboxRoleAndScope({
+        role: m.role,
+        division: m.staffDivision || m.division,
+        designation: m.designation,
+        assignedBranches: m.assignedBranches,
+        assignedSections: m.assignedSections,
+      });
+      authMap[key] = {
+        nicNo: key,
+        passwordHash: existing?.passwordHash || '',
+        salt: existing?.salt || '',
+        roles,
+        assignedDesignations,
+        mustChangePassword: false,
+        isActive: m.status !== 'suspended',
+        lastLoginAt: existing?.lastLoginAt || '',
+      };
+      authChanged = true;
+    }
+    if (authChanged) {
+      writeAuthStore(authMap);
+    }
+
     return nextStaff;
   },
 
@@ -496,38 +584,16 @@ export const sandboxApi = {
     const cleanNic = normalizeNic(portalUser.nic || '');
     const key = cleanNic || `PORTAL_${normalizeNic(portalUser.uid).slice(0, 14)}`;
 
-    let roles: RoleType[] = ['OFFICER'];
-    let assignedDesignations: string[] = [];
-    if (portalUser.isSuperAdmin || portalUser.role === 'super_admin') {
-      roles = ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
-      assignedDesignations = ['*'];
-    } else if (
-      portalUser.isSystemAdmin ||
-      portalUser.role === 'system_admin' ||
-      portalUser.role === 'district_admin' ||
-      portalUser.isExecutiveOversight ||
-      portalUser.role === 'divisional_secretary' ||
-      portalUser.role === 'assistant_ds' ||
-      portalUser.role === 'district_secretary'
-    ) {
-      roles = ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
-      assignedDesignations = ['*'];
-    } else if (portalUser.role === 'administrative_officer') {
-      roles = ['ADMIN_VIEWER', 'OFFICER'];
-      assignedDesignations = ['*'];
-    } else if (
-      portalUser.role === 'section_head' ||
-      portalUser.role === 'branch_staff_officer'
-    ) {
-      roles = ['SUBJECT_OFFICER', 'OFFICER'];
-      const scope = resolveBranchScope({
-        division: portalUser.division,
-        designation: portalUser.designation,
-        assignedBranches: portalUser.assignedBranches,
-        assignedSections: portalUser.assignedSections,
-      });
-      assignedDesignations = scope.scopeLabels;
-    }
+    const { roles, assignedDesignations } = resolveSandboxRoleAndScope({
+      role: portalUser.role,
+      division: portalUser.division,
+      designation: portalUser.designation,
+      isSuperAdmin: portalUser.isSuperAdmin,
+      isSystemAdmin: portalUser.isSystemAdmin,
+      isExecutiveOversight: portalUser.isExecutiveOversight,
+      assignedBranches: portalUser.assignedBranches,
+      assignedSections: portalUser.assignedSections,
+    });
 
     const existingAuth = authMap[key];
     const authRec: SandboxAuthRecord = {
@@ -1052,7 +1118,7 @@ export const sandboxApi = {
     return { ok: true };
   },
 
-  getSubjectOfficers(token: string, requestedDesignation?: string) {
+  getSubjectOfficers(token: string, requestedDesignation?: string, requestedDivision?: string) {
     const caller = getCaller(token);
     if (!caller) return { ok: false, message: 'Session expired.' };
     const isPrivileged =
@@ -1060,30 +1126,54 @@ export const sandboxApi = {
       caller.auth.roles.includes('SYSTEM_ADMIN') ||
       caller.auth.roles.includes('ADMIN_VIEWER');
 
+    const targetDivision = (
+      isPrivileged && requestedDivision
+        ? requestedDivision
+        : requestedDivision || caller.staff?.DIVISION || caller.staff?.DIVISION_ENGLISH || ''
+    ).trim();
     const targetDesig = (
       isPrivileged && requestedDesignation
         ? requestedDesignation
         : caller.staff?.DESIGNATION || ''
     ).trim();
 
-    if (!targetDesig) {
+    const targetScope = resolveBranchScope({
+      division: targetDivision,
+      designation: targetDesig,
+    });
+
+    if (!targetScope.hasScope) {
       return { ok: true, subjectOfficers: [] as SubjectOfficerContact[] };
     }
 
-    const targetLower = targetDesig.toLowerCase();
     const authMap = readAuthStore();
     const staff = readStaffStore();
     const subjectOfficers: SubjectOfficerContact[] = [];
 
     for (const [nic, auth] of Object.entries(authMap)) {
       if (!auth || !auth.isActive) continue;
+      if (nic === caller.auth.nicNo) continue;
       if (auth.roles.includes('SUPER_ADMIN')) continue;
       if (!auth.roles.includes('SUBJECT_OFFICER')) continue;
 
-      const assigned = (auth.assignedDesignations || []).map((d) => d.trim().toLowerCase());
-      if (!assigned.includes('*') && !assigned.includes(targetLower)) continue;
+      const assigned = (auth.assignedDesignations || []).filter(Boolean);
+      // Ignore stale wildcard or empty scopes so unrelated branch officers never appear.
+      if (assigned.length === 0 || assigned.includes('*')) continue;
 
       const profile = staff.find((s) => normalizeNic(s.NIC_NO) === nic);
+      const candScope = resolveBranchScope({
+        division: profile?.DIVISION || profile?.DIVISION_ENGLISH || assigned.join(', '),
+        designation: profile?.DESIGNATION || '',
+      });
+      const keyHit =
+        candScope.hasScope && targetScope.scopeKeys.some((k) => candScope.scopeKeys.includes(k));
+      const customHit =
+        candScope.hasScope &&
+        targetScope.customKeywords.some((kw) =>
+          candScope.customKeywords.some((ck) => ck.includes(kw) || kw.includes(ck))
+        );
+      if (!keyHit && !customHit) continue;
+
       subjectOfficers.push({
         nicNo: nic,
         staffId: profile?.STAFF_ID || '',

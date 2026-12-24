@@ -542,7 +542,7 @@ export function PersonalFilesModuleWorkspace({
   const user = session.user;
   const isSuperAdmin = hasRole(user, 'SUPER_ADMIN');
   const isSysAdmin = hasRole(user, 'SYSTEM_ADMIN');
-  const isSubjectOfficer = hasRole(user, 'SUBJECT_OFFICER');
+  const canManageSystem = isSuperAdmin || isSysAdmin;
   const canViewAll = canViewStaffDirectory(user);
 
   const navItems: Array<{
@@ -573,19 +573,19 @@ export function PersonalFilesModuleWorkspace({
       id: 'tsv_sync',
       label: ui.nav.tsv_sync,
       icon: ClipboardPaste,
-      visible: isSuperAdmin || isSysAdmin || isSubjectOfficer,
+      visible: canManageSystem,
     },
     {
       id: 'role_admin',
       label: ui.nav.role_admin,
       icon: ShieldAlert,
-      visible: isSuperAdmin || isSysAdmin,
+      visible: canManageSystem,
     },
     {
       id: 'deploy_ideas',
       label: ui.nav.deploy_ideas,
       icon: CloudCog,
-      visible: isSuperAdmin || isSysAdmin,
+      visible: canManageSystem,
     },
     {
       id: 'super_vault',
@@ -596,8 +596,19 @@ export function PersonalFilesModuleWorkspace({
   ];
 
   const activeNav = navItems.filter((n) => n.visible);
-  const effectiveTab: WorkspaceTab =
-    activeTab === 'registry' && !canViewAll ? 'my_profile' : activeTab;
+  const effectiveTab: WorkspaceTab = (() => {
+    if (activeTab === 'registry' && !canViewAll) return 'my_profile';
+    if (
+      (activeTab === 'tsv_sync' || activeTab === 'role_admin' || activeTab === 'deploy_ideas') &&
+      !canManageSystem
+    ) {
+      return canViewAll ? 'registry' : 'my_profile';
+    }
+    if (activeTab === 'super_vault' && !isSuperAdmin) {
+      return canViewAll ? 'registry' : 'my_profile';
+    }
+    return activeTab;
+  })();
   const currentTabTitle = activeNav.find((n) => n.id === effectiveTab)?.label || ui.common.workspace;
 
   return (
@@ -918,7 +929,7 @@ export function PersonalFilesModuleWorkspace({
             )
           )}
 
-          {activeTab === 'hr_alerts' && (
+          {effectiveTab === 'hr_alerts' && (
             <HrAlertsView
               staffList={staffList}
               lang={lang}
@@ -926,7 +937,7 @@ export function PersonalFilesModuleWorkspace({
             />
           )}
 
-          {activeTab === 'tsv_sync' && (
+          {effectiveTab === 'tsv_sync' && canManageSystem && (
             <TsvSyncView
               session={session}
               staffList={staffList}
@@ -939,7 +950,7 @@ export function PersonalFilesModuleWorkspace({
             />
           )}
 
-          {activeTab === 'role_admin' && (
+          {effectiveTab === 'role_admin' && canManageSystem && (
             <RoleManagementView
               session={session}
               staffList={staffList}
@@ -948,7 +959,7 @@ export function PersonalFilesModuleWorkspace({
             />
           )}
 
-          {activeTab === 'deploy_ideas' && (
+          {effectiveTab === 'deploy_ideas' && canManageSystem && (
             <DeploymentAndIdeasView
               session={session}
               lang={lang}
@@ -961,7 +972,7 @@ export function PersonalFilesModuleWorkspace({
             />
           )}
 
-          {activeTab === 'super_vault' && isSuperAdmin && (
+          {effectiveTab === 'super_vault' && isSuperAdmin && (
             <div className="space-y-6">
               <div className="glass-panel rounded-2xl p-6 space-y-4">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">

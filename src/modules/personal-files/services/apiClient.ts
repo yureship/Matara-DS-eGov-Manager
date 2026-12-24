@@ -455,19 +455,21 @@ export const pfmsApi = {
 
   async getSubjectOfficers(
     session: AuthSession,
-    designation?: string
+    designation?: string,
+    division?: string
   ): Promise<{ ok: boolean; subjectOfficers?: SubjectOfficerContact[]; message?: string }> {
     if (session.mode === 'gas') {
       return callGas(getConfiguredGasUrl(), {
         action: 'getSubjectOfficers',
         token: session.token,
         designation,
+        division,
       });
     }
     if (session.mode === 'firestore' && pfmsFirestoreContext) {
-      return firestorePfmsAdapter.getSubjectOfficers(pfmsFirestoreContext);
+      return firestorePfmsAdapter.getSubjectOfficers(pfmsFirestoreContext, designation, division);
     }
-    return sandboxApi.getSubjectOfficers(session.token, designation);
+    return sandboxApi.getSubjectOfficers(session.token, designation, division);
   },
 };
 

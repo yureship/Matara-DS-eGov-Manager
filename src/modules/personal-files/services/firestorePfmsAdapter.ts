@@ -81,19 +81,19 @@ function mapPortalRoleToPfmsRoles(p: {
   isSystemAdmin?: boolean;
   isExecutiveOversight?: boolean;
 }): RoleType[] {
-  if (p.isSuperAdmin || p.role === 'super_admin') return ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
+  if (p.isSuperAdmin || p.role === 'super_admin') {
+    return ['SUPER_ADMIN', 'SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
+  }
+  if (p.isSystemAdmin || p.role === 'system_admin' || p.role === 'district_admin') {
+    return ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
+  }
   if (
-    p.isSystemAdmin ||
-    p.role === 'system_admin' ||
-    p.role === 'district_admin' ||
     p.isExecutiveOversight ||
     p.role === 'divisional_secretary' ||
     p.role === 'assistant_ds' ||
-    p.role === 'district_secretary'
+    p.role === 'district_secretary' ||
+    p.role === 'administrative_officer'
   ) {
-    return ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
-  }
-  if (p.role === 'administrative_officer') {
     return ['ADMIN_VIEWER', 'OFFICER'];
   }
   if (p.role === 'section_head' || p.role === 'branch_staff_officer') {
@@ -551,24 +551,59 @@ export const firestorePfmsAdapter = {
   },
 
   async getSubjectOfficers(
-    ctx: PfmsFirestoreContext
+    ctx: PfmsFirestoreContext,
+    requestedDesignation?: string,
+    requestedDivision?: string
   ): Promise<{ ok: boolean; subjectOfficers?: SubjectOfficerContact[] }> {
-    const officers: SubjectOfficerContact[] = (ctx.portalStaffMembers || [])
-      .filter(
-        (m) =>
-          m &&
-          m.status !== 'suspended' &&
-          (m.role === 'administrative_officer' || m.role === 'system_admin' || m.role === 'section_head')
-      )
-      .map((m) => ({
-        nicNo: normalizeNic(m.nic || '') || m.uid.slice(0, 10),
-        staffId: m.nic || m.uid.slice(0, 8).toUpperCase(),
-        fullName: m.displayName || 'Subject Officer',
-        designation: m.designation || 'Subject Officer',
-        division: m.staffDivision || m.division || ctx.officeName || '',
-        phoneNo: '',
-        whatsappNo: '',
-      }));
+    const myUid = ctx.portalUser?.uid || '';
+    const myNic = normalizeNic(ctx.portalUser?.nic || '');
+    const targetScope = resolveBranchScope({
+      division: requestedDivision || ctx.portalUser?.division,
+      designation: requestedDesignation,
+      assignedBranches: requestedDivision ? undefined : ctx.portalUser?.assignedBranches,
+      assignedSections: requestedDivision ? undefined : ctx.portalUser?.assignedSections,
+    });
+
+    const isSelf = (m: PortalStaffSyncInput) => {
+      if (myUid && m.uid === myUid) return true;
+      const mNic = normalizeNic(m.nic || '');
+      return Boolean(myNic && mNic && mNic === myNic);
+    };
+
+    const branchHeads = (ctx.portalStaffMembers || []).filter((m) => {
+      if (!m || m.status === 'suspended' || isSelf(m)) return false;
+      if (m.role !== 'section_head' && m.role !== 'branch_staff_officer') return false;
+      if (!targetScope.hasScope) return false;
+      const candScope = resolveBranchScope({
+        division: m.staffDivision || m.division,
+        designation: m.designation,
+        assignedBranches: m.assignedBranches,
+        assignedSections: m.assignedSections,
+      });
+      if (!candScope.hasScope) return false;
+      const keyHit = targetScope.scopeKeys.some((k) => candScope.scopeKeys.includes(k));
+      const customHit = targetScope.customKeywords.some((kw) =>
+        candScope.customKeywords.some((ck) => ck.includes(kw) || kw.includes(ck))
+      );
+      return keyHit || customHit;
+    });
+
+    const selected =
+      branchHeads.length > 0
+        ? branchHeads
+        : (ctx.portalStaffMembers || []).filter(
+            (m) => m && m.status !== 'suspended' && !isSelf(m) && m.role === 'administrative_officer'
+          );
+
+    const officers: SubjectOfficerContact[] = selected.map((m) => ({
+      nicNo: normalizeNic(m.nic || '') || m.uid.slice(0, 10),
+      staffId: m.nic || m.uid.slice(0, 8).toUpperCase(),
+      fullName: m.displayName || 'Branch Head',
+      designation: m.designation || 'Branch Head',
+      division: m.staffDivision || m.division || ctx.officeName || '',
+      phoneNo: '',
+      whatsappNo: '',
+    }));
     return { ok: true, subjectOfficers: officers };
   },
 };
