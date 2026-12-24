@@ -20,7 +20,6 @@ import {
 } from 'firebase/auth';
 import {
   doc,
-  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
@@ -34,8 +33,7 @@ function createDb() {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 20 },
+        experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -289,19 +287,12 @@ export const subscribeToAuth = (
 
 // Startup Firestore connection check
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      try {
-        await enableNetwork(db);
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (retryError) {
-        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
-          console.error('Firestore connection offline: please verify Firebase configuration.');
-        }
-      }
+      console.warn('Firestore backend temporarily unreachable; client will reconnect automatically when network is healthy.');
     }
   }
 }
