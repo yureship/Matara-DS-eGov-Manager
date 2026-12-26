@@ -180,6 +180,9 @@ async function callAppsScriptServerless<T>(
   body?: unknown
 ): Promise<T> {
   let res: Response;
+  const controller = new AbortController();
+  const timeoutMs = path === '/api/auth/status' ? 15000 : 60000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     // Use text/plain simple request to avoid CORS preflight (OPTIONS) rejected by Google Apps Script
     res = await fetch(scriptUrl, {
@@ -188,6 +191,7 @@ async function callAppsScriptServerless<T>(
         'Content-Type': 'text/plain;charset=utf-8',
       },
       redirect: 'follow',
+      signal: controller.signal,
       body: JSON.stringify({
         action: 'API',
         route: path,
@@ -197,10 +201,17 @@ async function callAppsScriptServerless<T>(
       }),
     });
   } catch (err) {
-    const reason = err instanceof Error ? err.message : 'Network error';
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    const reason = isAbort
+      ? `Request timed out after ${Math.round(timeoutMs / 1000)}s`
+      : err instanceof Error
+        ? err.message
+        : 'Network error';
     throw new Error(
       `Unable to reach Google Apps Script Web App (${reason}). Check internet connectivity and Web App deployment.`
     );
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const text = await res.text();

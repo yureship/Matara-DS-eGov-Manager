@@ -9,6 +9,7 @@ import {
   addCalendarDays,
   getLastLeaveDateBeforeReturn,
   isDivisionalSecretaryAccount,
+  isWeekendHolidayLeaveEligible,
   splitMonthsAndDays,
   supportsHalfDayEdge,
   validateLeaveAgainstCode,
@@ -173,6 +174,7 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
     ? startDate
     : getLastLeaveDateBeforeReturn(startDate, returnToServiceDate, leaveType, effectiveHalfDayEdge);
   const effectiveReturnDate = isSingleDaySlot ? startDate : returnToServiceDate;
+  const allowWeekendHolidayLeave = isWeekendHolidayLeaveEligible(user);
 
   const prioritizedReviewers = useMemo(() => {
     const rank = (role: StaffDirectoryEntry['role']) =>
@@ -301,7 +303,9 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
               {t(lang, 'applyLeave')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {user.fullName}{user.employeeCode ? ` · ${user.employeeCode}` : ''} · {trText(user.division, lang)}
+              {user.fullName}
+              {user.employeeCode ? ` · ${user.employeeCode}` : ''}
+              {user.designation ? ` · ${trText(user.designation, lang)}` : ''} · {trText(user.division, lang)}
             </p>
           </div>
           <button
@@ -455,7 +459,15 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
                 Establishments Code Compliance Check
               </span>
               <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                {previewValidation.workingDays} Working Day(s)
+                {previewValidation.workingDays}{' '}
+                {allowWeekendHolidayLeave
+                  ? pickLang(
+                      lang,
+                      'Leave Day(s) (Weekends/Holidays included)',
+                      'නිවාඩු දින (සති අන්ත/රජයේ නිවාඩු ඇතුළත්)',
+                      'விடுப்பு நாள்(கள்) (வார இறுதி/விடுமுறை உட்பட)'
+                    )
+                  : 'Working Day(s)'}
                 {effectiveHalfDayEdge === 'START_AFTERNOON' && ' (Starts Afternoon · -0.5d)'}
                 {effectiveHalfDayEdge === 'END_MORNING' && ' (Reports Afternoon on Return Date · -0.5d)'}
                 {(leaveType === 'HALF_PAY' ||
@@ -467,6 +479,17 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
                   })()}
               </span>
             </div>
+
+            {allowWeekendHolidayLeave && (
+              <p className="text-[11px] text-teal-800 dark:text-teal-200 bg-teal-50/85 dark:bg-teal-950/45 border border-teal-200/80 dark:border-teal-500/30 rounded-lg px-2.5 py-1.5">
+                {pickLang(
+                  lang,
+                  'Staff Officer / Grama Niladhari schedule: You may apply for leave on Saturdays, Sundays, and public holidays.',
+                  'මාණ්ඩලික / ග්‍රාම නිලධාරී පහසුකම: සෙනසුරාදා, ඉරිදා සහ රජයේ නිවාඩු දින සඳහාද නිවාඩු අයදුම් කළ හැක.',
+                  'அலுவலக உயர் அதிகாரி / கிராம உத்தியோகத்தர்: சனி, ஞாயிறு மற்றும் அரச விடுமுறை நாட்களிலும் விடுப்பு விண்ணப்பிக்கலாம்.'
+                )}
+              </p>
+            )}
 
             {previewValidation.errors.length > 0 ? (
               <ul className="space-y-1 text-xs text-red-700 dark:text-red-300">

@@ -406,6 +406,85 @@ export function isDivisionalSecretaryAccount(
   return /divisional\s*secretary/i.test(d) && !/assistant/i.test(d);
 }
 
+function normalizeLeaveEligibilityText(raw: string): string {
+  return (raw || '')
+    .toLowerCase()
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/ළ/g, 'ල')
+    .replace(/ී/g, 'ි')
+    .replace(/ේ/g, 'ෙ')
+    .replace(/ෝ/g, 'ො')
+    .replace(/ූ/g, 'ු')
+    .replace(/ෑ/g, 'ැ')
+    .replace(/[.:,/\\()\-–—]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Staff / Executive Officers (මාණ්ඩලික නිලධාරීන්) and Grama Niladharis
+ * (ග්‍රාම නිලධාරීන්, including Administrative GN) perform 7-day / on-call
+ * / Saturday office duty and may apply for leave on weekends and public holidays.
+ */
+export function isWeekendHolidayLeaveEligible(
+  user?: Pick<StaffUser, 'designation' | 'division' | 'role'> | null
+): boolean {
+  if (!user) return false;
+  if (user.role === 'SUPER_ADMIN') return true;
+  const des = normalizeLeaveEligibilityText(user.designation || '');
+  if (!des) return false;
+
+  const isGramaNiladhari =
+    des.includes('grama') ||
+    des.includes('ග්රාම') ||
+    des.includes('ග්රා නි') ||
+    des.includes('ග්රානි') ||
+    des.includes('கிராம உத்தியோகத்தர்') ||
+    des.includes('கிராம சேவகர்') ||
+    des.includes('கிராம') ||
+    /\b(gn|g n|agn|a g n)\b/.test(des);
+  if (isGramaNiladhari) return true;
+
+  const isStaffOfficer =
+    des.includes('divisional secretary') ||
+    des.includes('assistant divisional') ||
+    des.includes('asst divisional') ||
+    des.includes('assistant ds') ||
+    des.includes('asst ds') ||
+    des.includes('asst d s') ||
+    des.includes('district secretary') ||
+    des.includes('additional district') ||
+    des.includes('accountant') ||
+    des.includes('accounts officer') ||
+    des.includes('administrative officer') ||
+    des.includes('assistant director') ||
+    des.includes('deputy director') ||
+    des.includes('planning director') ||
+    /\b(director|ads|a d s|ds|d s|ao|a o|slas|slacs|slps)\b/.test(des) ||
+    des.includes('engineer') ||
+    des.includes('staff officer') ||
+    des.includes('executive') ||
+    des.includes('mandalika') ||
+    des.includes('මාණ්ඩලික') ||
+    des.includes('ප්රාදෙශිය ලෙකම්') ||
+    des.includes('ප්රා ලෙ') ||
+    des.includes('ප්රාලෙ') ||
+    des.includes('සහකාර ප්රා') ||
+    des.includes('දිස්ත්රික් ලෙකම්') ||
+    des.includes('ගණකාධිකාර') ||
+    des.includes('පරිපාලන නිලධාර') ||
+    des.includes('අධ්යක්ෂ') ||
+    des.includes('ඉංජිනෙරු') ||
+    des.includes('ශ්රි ලංකා පරිපාලන') ||
+    des.includes('பிரதேச செயலாளர்') ||
+    des.includes('கணக்காளர்') ||
+    des.includes('நிர்வாக அதிகாரி') ||
+    des.includes('பணிப்பாளர்') ||
+    des.includes('பொறியியலாளர்');
+
+  return isStaffOfficer;
+}
+
 export const DEFAULT_CIRCULAR_RULES: CircularRules = {
   casualEntitlementPermanent: 21,
   casualEntitlementProbationMonthly: 1,
@@ -600,7 +679,8 @@ export function calculateWorkingDays(
   endDate: string,
   leaveType: LeaveType,
   holidays: HolidayEntry[],
-  halfDayEdge: HalfDayEdge = 'NONE'
+  halfDayEdge: HalfDayEdge = 'NONE',
+  includeNonWorkingDays = false
 ): number {
   if (!isIsoDate(startDate) || !isIsoDate(endDate)) return 0;
   if (endDate < startDate) return 0;
@@ -612,10 +692,12 @@ export function calculateWorkingDays(
   const holidaySet = new Set(holidays.map((h) => h.date));
 
   if (leaveType === 'HALF_DAY') {
-    const d = new Date(`${startDate}T00:00:00Z`);
-    const dayOfWeek = d.getUTCDay();
-    if (dayOfWeek === 0 || dayOfWeek === 6 || holidaySet.has(startDate)) {
-      return 0;
+    if (!includeNonWorkingDays) {
+      const d = new Date(`${startDate}T00:00:00Z`);
+      const dayOfWeek = d.getUTCDay();
+      if (dayOfWeek === 0 || dayOfWeek === 6 || holidaySet.has(startDate)) {
+        return 0;
+      }
     }
     return 0.5;
   }
@@ -628,7 +710,7 @@ export function calculateWorkingDays(
   while (current <= end && safety < 400) {
     const dayOfWeek = current.getUTCDay();
     const iso = current.toISOString().slice(0, 10);
-    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidaySet.has(iso)) {
+    if (includeNonWorkingDays || (dayOfWeek !== 0 && dayOfWeek !== 6 && !holidaySet.has(iso))) {
       count += 1;
     }
     current.setUTCDate(current.getUTCDate() + 1);
@@ -719,6 +801,7 @@ export function validateLeaveAgainstCode(params: {
     errors.push('Half-day and Short Leave applications must be for a single calendar date.');
   }
 
+  const allowNonWorkingDays = isWeekendHolidayLeaveEligible(user);
   const safeEdge = normalizeHalfDayEdge(leaveType, halfDayEdge);
   const holidaySetForEdge = new Set(holidays.map((h) => h.date));
   const isWorkingDate = (iso: string): boolean => {
@@ -727,16 +810,43 @@ export function validateLeaveAgainstCode(params: {
     return dow !== 0 && dow !== 6 && !holidaySetForEdge.has(iso);
   };
 
-  if (safeEdge === 'START_AFTERNOON' && !isWorkingDate(startDate)) {
-    errors.push('Start date for afternoon half-day falls on a weekend or public holiday.');
-  } else if (safeEdge === 'END_MORNING' && !isWorkingDate(endDate)) {
-    errors.push('Return date (morning half-day before reporting afternoon) falls on a weekend or public holiday.');
+  if (!allowNonWorkingDays) {
+    if (safeEdge === 'START_AFTERNOON' && !isWorkingDate(startDate)) {
+      errors.push('Start date for afternoon half-day falls on a weekend or public holiday.');
+    } else if (safeEdge === 'END_MORNING' && !isWorkingDate(endDate)) {
+      errors.push('Return date (morning half-day before reporting afternoon) falls on a weekend or public holiday.');
+    }
   }
 
-  const workingDays = calculateWorkingDays(startDate, endDate, leaveType, holidays, safeEdge);
+  const workingDays = calculateWorkingDays(
+    startDate,
+    endDate,
+    leaveType,
+    holidays,
+    safeEdge,
+    allowNonWorkingDays
+  );
 
   if (leaveType !== 'SHORT_LEAVE' && workingDays <= 0) {
     errors.push('Selected date range contains zero working days (weekends/public holidays excluded).');
+  } else if (allowNonWorkingDays) {
+    let includesNonWorking = false;
+    const scan = new Date(`${startDate}T00:00:00Z`);
+    const scanEnd = new Date(`${endDate}T00:00:00Z`);
+    let guard = 0;
+    while (scan <= scanEnd && guard < 400) {
+      if (!isWorkingDate(scan.toISOString().slice(0, 10))) {
+        includesNonWorking = true;
+        break;
+      }
+      scan.setUTCDate(scan.getUTCDate() + 1);
+      guard += 1;
+    }
+    if (includesNonWorking) {
+      warnings.push(
+        'Includes weekend/public holiday date(s), counted under Staff Officer / Grama Niladhari leave schedule.'
+      );
+    }
   }
 
   // Check overlapping active requests for the applicant

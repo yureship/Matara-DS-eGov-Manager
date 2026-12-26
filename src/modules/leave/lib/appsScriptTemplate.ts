@@ -2294,16 +2294,87 @@ function roundHalfStepGs_(val) {
   return Math.round(Math.max(0, Number(val) || 0) * 10) / 10;
 }
 
-function calculateWorkingDaysGs_(startDate, endDate, leaveType, holidays, halfDayEdge) {
+function normalizeLeaveEligibilityTextGs_(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/ළ/g, 'ල')
+    .replace(/ී/g, 'ි')
+    .replace(/ේ/g, 'ෙ')
+    .replace(/ෝ/g, 'ො')
+    .replace(/ූ/g, 'ු')
+    .replace(/ෑ/g, 'ැ')
+    .replace(/[.:,/\\()\-–—]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isWeekendHolidayLeaveEligibleGs_(user) {
+  if (!user) return false;
+  if (user.role === 'SUPER_ADMIN') return true;
+  var des = normalizeLeaveEligibilityTextGs_(user.designation || '');
+  if (!des) return false;
+  var isGn =
+    des.indexOf('grama') >= 0 ||
+    des.indexOf('ග්රාම') >= 0 ||
+    des.indexOf('ග්රා නි') >= 0 ||
+    des.indexOf('ග්රානි') >= 0 ||
+    des.indexOf('கிராம உத்தியோகத்தர்') >= 0 ||
+    des.indexOf('கிராம சேவகர்') >= 0 ||
+    des.indexOf('கிராம') >= 0 ||
+    /\b(gn|g n|agn|a g n)\b/.test(des);
+  if (isGn) return true;
+  return (
+    des.indexOf('divisional secretary') >= 0 ||
+    des.indexOf('assistant divisional') >= 0 ||
+    des.indexOf('asst divisional') >= 0 ||
+    des.indexOf('assistant ds') >= 0 ||
+    des.indexOf('asst ds') >= 0 ||
+    des.indexOf('asst d s') >= 0 ||
+    des.indexOf('district secretary') >= 0 ||
+    des.indexOf('additional district') >= 0 ||
+    des.indexOf('accountant') >= 0 ||
+    des.indexOf('accounts officer') >= 0 ||
+    des.indexOf('administrative officer') >= 0 ||
+    des.indexOf('assistant director') >= 0 ||
+    des.indexOf('deputy director') >= 0 ||
+    des.indexOf('planning director') >= 0 ||
+    /\b(director|ads|a d s|ds|d s|ao|a o|slas|slacs|slps)\b/.test(des) ||
+    des.indexOf('engineer') >= 0 ||
+    des.indexOf('staff officer') >= 0 ||
+    des.indexOf('executive') >= 0 ||
+    des.indexOf('mandalika') >= 0 ||
+    des.indexOf('මාණ්ඩලික') >= 0 ||
+    des.indexOf('ප්රාදෙශිය ලෙකම්') >= 0 ||
+    des.indexOf('ප්රා ලෙ') >= 0 ||
+    des.indexOf('ප්රාලෙ') >= 0 ||
+    des.indexOf('සහකාර ප්රා') >= 0 ||
+    des.indexOf('දිස්ත්රික් ලෙකම්') >= 0 ||
+    des.indexOf('ගණකාධිකාර') >= 0 ||
+    des.indexOf('පරිපාලන නිලධාර') >= 0 ||
+    des.indexOf('අධ්යක්ෂ') >= 0 ||
+    des.indexOf('ඉංජිනෙරු') >= 0 ||
+    des.indexOf('ශ්රි ලංකා පරිපාලන') >= 0 ||
+    des.indexOf('பிரதேச செயலாளர்') >= 0 ||
+    des.indexOf('கணக்காளர்') >= 0 ||
+    des.indexOf('நிர்வாக அதிகாரி') >= 0 ||
+    des.indexOf('பணிப்பாளர்') >= 0 ||
+    des.indexOf('பொறியியலாளர்') >= 0
+  );
+}
+
+function calculateWorkingDaysGs_(startDate, endDate, leaveType, holidays, halfDayEdge, includeNonWorkingDays) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return 0;
   if (endDate < startDate) return 0;
   if (leaveType === 'SHORT_LEAVE') return 0;
   var holSet = {};
   (holidays || []).forEach(function (h) { holSet[h.date] = true; });
   if (leaveType === 'HALF_DAY') {
-    var hd = new Date(startDate + 'T00:00:00Z');
-    var hdDay = hd.getUTCDay();
-    if (hdDay === 0 || hdDay === 6 || holSet[startDate]) return 0;
+    if (!includeNonWorkingDays) {
+      var hd = new Date(startDate + 'T00:00:00Z');
+      var hdDay = hd.getUTCDay();
+      if (hdDay === 0 || hdDay === 6 || holSet[startDate]) return 0;
+    }
     return 0.5;
   }
   var count = 0;
@@ -2313,7 +2384,7 @@ function calculateWorkingDaysGs_(startDate, endDate, leaveType, holidays, halfDa
   while (cur <= end && safety < 400) {
     var dow = cur.getUTCDay();
     var iso = cur.toISOString().slice(0, 10);
-    if (dow !== 0 && dow !== 6 && !holSet[iso]) count += 1;
+    if (includeNonWorkingDays || (dow !== 0 && dow !== 6 && !holSet[iso])) count += 1;
     cur.setUTCDate(cur.getUTCDate() + 1);
     safety += 1;
   }
@@ -2410,6 +2481,7 @@ function validateLeaveAgainstCodeGs_(params) {
     errors.push('Covering officer cannot be the applicant themselves.');
   }
 
+  var allowNonWorkingGs = isWeekendHolidayLeaveEligibleGs_(user);
   var safeEdgeGs = normalizeHalfDayEdgeGs_(leaveType, halfDayEdge);
   var holSetEdgeGs = {};
   (holidays || []).forEach(function (h) { holSetEdgeGs[h.date] = true; });
@@ -2417,13 +2489,15 @@ function validateLeaveAgainstCodeGs_(params) {
     var dow = new Date(iso + 'T00:00:00Z').getUTCDay();
     return dow !== 0 && dow !== 6 && !holSetEdgeGs[iso];
   }
-  if (safeEdgeGs === 'START_AFTERNOON' && !isWorkingDateGs_(startDate)) {
-    errors.push('Start date for afternoon half-day falls on a weekend or public holiday.');
-  } else if (safeEdgeGs === 'END_MORNING' && !isWorkingDateGs_(endDate)) {
-    errors.push('Return date (morning half-day before reporting afternoon) falls on a weekend or public holiday.');
+  if (!allowNonWorkingGs) {
+    if (safeEdgeGs === 'START_AFTERNOON' && !isWorkingDateGs_(startDate)) {
+      errors.push('Start date for afternoon half-day falls on a weekend or public holiday.');
+    } else if (safeEdgeGs === 'END_MORNING' && !isWorkingDateGs_(endDate)) {
+      errors.push('Return date (morning half-day before reporting afternoon) falls on a weekend or public holiday.');
+    }
   }
 
-  var workingDays = calculateWorkingDaysGs_(startDate, endDate, leaveType, holidays, safeEdgeGs);
+  var workingDays = calculateWorkingDaysGs_(startDate, endDate, leaveType, holidays, safeEdgeGs, allowNonWorkingGs);
   if (leaveType !== 'SHORT_LEAVE' && workingDays <= 0) {
     errors.push('Selected date range contains zero working days (weekends/public holidays excluded).');
   }

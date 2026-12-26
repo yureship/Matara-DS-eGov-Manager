@@ -42,6 +42,7 @@ import {
   calculateWorkingDays,
   createInitialBalance,
   getDefaultPastYearBalance,
+  isWeekendHolidayLeaveEligible,
   normalizeHalfDayEdge,
   validateLeaveAgainstCode,
 } from './leaveRules.ts';
@@ -1148,7 +1149,15 @@ export async function handleFirestoreLeaveApi<T>(
       const covId = typeof body.coveringOfficerId === 'string' ? body.coveringOfficerId.trim() : existing.coveringOfficerId || '';
       const recId = typeof body.recommendOfficerId === 'string' ? body.recommendOfficerId.trim() : existing.recommendOfficerId || '';
       const appId = typeof body.approveOfficerId === 'string' ? body.approveOfficerId.trim() : existing.approveOfficerId || '';
-      const workingDays = calculateWorkingDays(nextStart, nextEnd, nextLeaveType, cfg.holidays, nextEdge);
+      const applicantForDays = users.find((u) => u.id === existing.userId) || me;
+      const workingDays = calculateWorkingDays(
+        nextStart,
+        nextEnd,
+        nextLeaveType,
+        cfg.holidays,
+        nextEdge,
+        isWeekendHolidayLeaveEligible(applicantForDays)
+      );
       const covUser = users.find((u) => u.id === covId);
       const recUser = users.find((u) => u.id === recId);
       const appUser = users.find((u) => u.id === appId);

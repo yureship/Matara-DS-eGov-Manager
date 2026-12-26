@@ -112,6 +112,7 @@ import {
   getPastYearsList,
   getWeekdayLabel,
   isDivisionalSecretaryAccount,
+  isWeekendHolidayLeaveEligible,
   matchesAssignedDesignation,
   requiresGnDivision,
   resolveFingerprintPolicy,
@@ -4997,7 +4998,14 @@ export function LeaveModuleWorkspace({
                           ? corrStartDate
                           : getLastLeaveDateBeforeReturn(corrStartDate, nextRet, next, nextEdge);
                         setCorrEndDate(nextEnd);
-                        const d = calculateWorkingDays(corrStartDate, nextEnd, next, holidays, nextEdge);
+                        const d = calculateWorkingDays(
+                          corrStartDate,
+                          nextEnd,
+                          next,
+                          holidays,
+                          nextEdge,
+                          isWeekendHolidayLeaveEligible(corrApplicant)
+                        );
                         setCorrWorkingDays(d);
                         const md = splitMonthsAndDays(d);
                         setCorrMonths(md.months);
@@ -5129,7 +5137,14 @@ export function LeaveModuleWorkspace({
                           ? v
                           : getLastLeaveDateBeforeReturn(v, nextRet, corrLeaveType, corrHalfDayEdge);
                         setCorrEndDate(end);
-                        const d = calculateWorkingDays(v, end, corrLeaveType, holidays, corrHalfDayEdge);
+                        const d = calculateWorkingDays(
+                          v,
+                          end,
+                          corrLeaveType,
+                          holidays,
+                          corrHalfDayEdge,
+                          isWeekendHolidayLeaveEligible(corrApplicant)
+                        );
                         setCorrWorkingDays(d);
                         const md = splitMonthsAndDays(d);
                         setCorrMonths(md.months);
@@ -5157,7 +5172,14 @@ export function LeaveModuleWorkspace({
                         setCorrReturnDate(v);
                         const end = getLastLeaveDateBeforeReturn(corrStartDate, v, corrLeaveType, corrHalfDayEdge);
                         setCorrEndDate(end);
-                        const d = calculateWorkingDays(corrStartDate, end, corrLeaveType, holidays, corrHalfDayEdge);
+                        const d = calculateWorkingDays(
+                          corrStartDate,
+                          end,
+                          corrLeaveType,
+                          holidays,
+                          corrHalfDayEdge,
+                          isWeekendHolidayLeaveEligible(corrApplicant)
+                        );
                         setCorrWorkingDays(d);
                         const md = splitMonthsAndDays(d);
                         setCorrMonths(md.months);
@@ -5190,7 +5212,14 @@ export function LeaveModuleWorkspace({
                           if (nextRet !== corrReturnDate) setCorrReturnDate(nextRet);
                           const nextEnd = getLastLeaveDateBeforeReturn(corrStartDate, nextRet, corrLeaveType, edge);
                           setCorrEndDate(nextEnd);
-                          const d = calculateWorkingDays(corrStartDate, nextEnd, corrLeaveType, holidays, edge);
+                          const d = calculateWorkingDays(
+                            corrStartDate,
+                            nextEnd,
+                            corrLeaveType,
+                            holidays,
+                            edge,
+                            isWeekendHolidayLeaveEligible(corrApplicant)
+                          );
                           setCorrWorkingDays(d);
                           const md = splitMonthsAndDays(d);
                           setCorrMonths(md.months);

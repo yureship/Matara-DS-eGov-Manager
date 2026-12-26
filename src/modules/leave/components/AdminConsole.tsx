@@ -44,6 +44,7 @@ import {
   getLastLeaveDateBeforeReturn,
   getPastYearsList,
   getWeekdayLabel,
+  isWeekendHolidayLeaveEligible,
   matchesAssignedDesignation,
   requiresGnDivision,
   resolveFingerprintPolicy,
@@ -490,7 +491,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const openManualLeaveModal = (prefillOfficer?: StaffUser) => {
     const today = new Date().toISOString().slice(0, 10);
     const defaultRet = addCalendarDays(today, 1);
-    const d = calculateWorkingDays(today, today, 'CASUAL', holidays) || 1;
+    const d =
+      calculateWorkingDays(
+        today,
+        today,
+        'CASUAL',
+        holidays,
+        'NONE',
+        isWeekendHolidayLeaveEligible(prefillOfficer)
+      ) || 1;
     setManStaffId(prefillOfficer ? prefillOfficer.nic || prefillOfficer.employeeCode : '');
     setManLeaveType('CASUAL');
     setManStartDate(today);
@@ -605,7 +614,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     setLieuDutyDate(today);
     setLieuStartDate(today);
     setLieuReturnDate(addCalendarDays(today, 1));
-    setLieuWorkingDays(calculateWorkingDays(today, today, 'LIEU', holidays) || 1);
+    setLieuWorkingDays(
+      calculateWorkingDays(
+        today,
+        today,
+        'LIEU',
+        holidays,
+        'NONE',
+        isWeekendHolidayLeaveEligible(prefillOfficer)
+      ) || 1
+    );
     setLieuDeduct(true);
     setLieuNote('');
     setShowLieuModal(true);
@@ -3542,7 +3560,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         nextType === 'HALF_DAY' || nextType === 'SHORT_LEAVE'
                           ? manStartDate
                           : getLastLeaveDateBeforeReturn(manStartDate, nextRet, nextType);
-                      const d = effEnd ? calculateWorkingDays(manStartDate, effEnd, nextType, holidays) : 0;
+                      const d = effEnd
+                        ? calculateWorkingDays(
+                            manStartDate,
+                            effEnd,
+                            nextType,
+                            holidays,
+                            'NONE',
+                            isWeekendHolidayLeaveEligible(manualMatchedOfficer)
+                          )
+                        : 0;
                       setManWorkingDays(d);
                       const md = splitMonthsAndDays(d);
                       setManMonths(md.months);
@@ -3684,7 +3711,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                         manLeaveType === 'HALF_DAY' || manLeaveType === 'SHORT_LEAVE'
                           ? v
                           : getLastLeaveDateBeforeReturn(v, nextRet, manLeaveType);
-                      const d = effEnd ? calculateWorkingDays(v, effEnd, manLeaveType, holidays) : 0;
+                      const d = effEnd
+                        ? calculateWorkingDays(
+                            v,
+                            effEnd,
+                            manLeaveType,
+                            holidays,
+                            'NONE',
+                            isWeekendHolidayLeaveEligible(manualMatchedOfficer)
+                          )
+                        : 0;
                       setManWorkingDays(d);
                       const md = splitMonthsAndDays(d);
                       setManMonths(md.months);
@@ -3716,7 +3752,16 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       const ret = e.target.value;
                       setManReturnDate(ret);
                       const effEnd = getLastLeaveDateBeforeReturn(manStartDate, ret, manLeaveType);
-                      const d = effEnd ? calculateWorkingDays(manStartDate, effEnd, manLeaveType, holidays) : 0;
+                      const d = effEnd
+                        ? calculateWorkingDays(
+                            manStartDate,
+                            effEnd,
+                            manLeaveType,
+                            holidays,
+                            'NONE',
+                            isWeekendHolidayLeaveEligible(manualMatchedOfficer)
+                          )
+                        : 0;
                       setManWorkingDays(d);
                       const md = splitMonthsAndDays(d);
                       setManMonths(md.months);
@@ -4032,7 +4077,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       const nextRet = lieuReturnDate <= v ? addCalendarDays(v, 1) : lieuReturnDate;
                       setLieuReturnDate(nextRet);
                       const effEnd = getLastLeaveDateBeforeReturn(v, nextRet, 'LIEU');
-                      setLieuWorkingDays((effEnd ? calculateWorkingDays(v, effEnd, 'LIEU', holidays) : 0) || 1);
+                      setLieuWorkingDays(
+                        (effEnd
+                          ? calculateWorkingDays(
+                              v,
+                              effEnd,
+                              'LIEU',
+                              holidays,
+                              'NONE',
+                              isWeekendHolidayLeaveEligible(lieuMatchedOfficer)
+                            )
+                          : 0) || 1
+                      );
                       if (v.length >= 4 && Number(v.slice(0, 4)) !== new Date().getFullYear()) {
                         setLieuDeduct(false);
                       } else {
@@ -4055,7 +4111,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                       const ret = e.target.value;
                       setLieuReturnDate(ret);
                       const effEnd = getLastLeaveDateBeforeReturn(lieuStartDate, ret, 'LIEU');
-                      setLieuWorkingDays((effEnd ? calculateWorkingDays(lieuStartDate, effEnd, 'LIEU', holidays) : 0) || 1);
+                      setLieuWorkingDays(
+                        (effEnd
+                          ? calculateWorkingDays(
+                              lieuStartDate,
+                              effEnd,
+                              'LIEU',
+                              holidays,
+                              'NONE',
+                              isWeekendHolidayLeaveEligible(lieuMatchedOfficer)
+                            )
+                          : 0) || 1
+                      );
                     }}
                     className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input"
                   />
