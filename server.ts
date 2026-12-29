@@ -65,6 +65,21 @@ function getModuleGuidance(moduleId: string): string {
   }
 }
 
+// Dedicated module-scope v1beta client for Gemini TTS (speech_metadata & speech_config require v1beta).
+let cachedAudioAi: GoogleGenAI | null = null;
+let cachedAudioAiKey = '';
+function getAudioAiClient(apiKey: string): GoogleGenAI {
+  if (!cachedAudioAi || cachedAudioAiKey !== apiKey) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    cachedAudioAiKey = apiKey;
+  }
+  return cachedAudioAi;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -290,6 +305,7 @@ For every row, populate "titleOrItem" and return "fieldEntries" matching ONLY th
       const body = (req.body || {}) as {
         message?: string;
         lang?: 'si' | 'en' | 'ta';
+        mode?: 'staff' | 'citizen';
         activeView?: string;
         roleLabel?: string;
         officeName?: string;
@@ -303,38 +319,65 @@ For every row, populate "titleOrItem" and return "fieldEntries" matching ONLY th
 
       const lang: 'si' | 'en' | 'ta' =
         body.lang === 'en' ? 'en' : body.lang === 'ta' ? 'ta' : 'si';
+      const mode: 'staff' | 'citizen' = body.mode === 'citizen' ? 'citizen' : 'staff';
       const langName =
         lang === 'si' ? 'Sinhala (සිංහල)' : lang === 'ta' ? 'Tamil (தமிழ்)' : 'English';
       const activeView = sanitizeText(body.activeView, 80);
       const roleLabel = sanitizeText(body.roleLabel, 80);
       const officeName = sanitizeText(body.officeName, 120) || 'MATARA DS e-GOV MANAGER';
 
-      const systemInstruction = `You are the official built-in Help & Troubleshooting Assistant for "${officeName}" (මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය e-Gov Portal).
+      const systemInstruction =
+        mode === 'citizen'
+          ? `You are the official Public Citizen Services Assistant for "${officeName}" (මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය — Kotuwa, Matara).
+Always answer in clear, polite, friendly, concise ${langName}. Keep names like GovPay, QR, NIC, WhatsApp, IAU, CIABOC 1954 in English when natural. Understand Singlish and reply in ${langName}.
+
+Public services available WITHOUT login via the Public Citizen e-Service Portal:
+1. Online Service Application (මාර්ගගත සේවා අයදුම්පත):
+   - Permits, Licenses & Business Registration -> 02. Administration Branch (පාලන අංශය).
+   - Disability, Elderly & Social Welfare -> 09. Social Services Branch (සමාජ සේවා අංශය).
+   - Certificates -> 04. Registrar Branch (රෙජිස්ට්‍රාර් අංශය).
+   - Land matters -> 06. Lands Branch (ඉඩම් අංශය).
+   - Pensions -> 10. Pensions Branch (විශ්‍රාම වැටුප් අංශය — Staff Officer: Accountant).
+   - After submitting, citizens receive a Reference Code & QR receipt to track progress.
+2. Status Tracking & QR Verification (තත්ත්වය / QR පරීක්ෂාව): Track with your MDS-... Reference Code.
+3. Online Appointments (මාර්ගගත හමුවීම්): All 10 branches selectable separately (01. Establishments, 02. Administration, 03. Accounts, 04. Registrar, 05. Samurdhi, 06. Lands, 07. Development, 08. Grama Niladhari, 09. Social Services, 10. Pensions). Citizens receive SMS/WhatsApp/Phone updates on approvals, cancellations, or rescheduling.
+4. GovPay Online Payments: https://govpay.lk (official digital payment gateway). Keep your receipt/reference number.
+5. Internal Affairs Unit — IAU (අභ්‍යන්තර කටයුතු ඒකකය / Confidential Complaints):
+   - Phone / WhatsApp: 0703734663 · Email: iau.divsmatara@gmail.com · Location: Kotuwa, Matara · CIABOC Hotline: 1954
+   - Official QR Form: https://iaum.presidentsoffice.gov.lk/complaints/qr-form/F84ET
+6. Accessibility: W3C / WCAG 2.1 AA toolbar in the top bar (Text Size, High Contrast, Underline Links, Reduce Motion, Read Aloud).
+
+Rules:
+- Keep answers short and clear (2-5 bullet points).
+- Do NOT reveal internal staff/admin login procedures or officer-only data.
+- Never ask citizens for passwords, full NIC numbers, OTPs, or card details.
+- Do not mention AI vendors, API keys, or platform internals.`
+          : `You are the official built-in Help & Troubleshooting Assistant for "${officeName}" (මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය e-Gov Portal).
 Always answer in clear, polite, concise ${langName} (keep technical labels like NIC, PDF, CSV, Google Sheet, QR, VPN, URL in English when natural). Understand Singlish (Sinhala typed in English letters, e.g. "palana warthawa enter karanne kohomada") and still reply in ${langName}.
 
 Your knowledge of the portal:
 - Sign-In Methods: NIC/Username + Password, Google Sign-In, or Email + Password. First-time Google sign-ins require System Admin approval.
-- Main Dashboard: Shows pending Leave alerts (live-synced from the office Google Sheet when connected) and Mail/Post alerts grouped by branch/division, KPI cards, and quick actions.
-- Leave Management: Officers apply for Casual, Sick, Vacation, Duty, or Field Duty (General 177) leaves and view their own My Leave History. Leave approvals flow through Acting Officer -> Recommendation -> Approval. Only authorized admins see Apps Script / Google Sheet settings.
+- 10 Main Branches: 01. Establishments (B01), 02. Administration (B02), 03. Accounts (B03), 04. Registrar (B04), 05. Samurdhi (B05), 06. Lands (B06), 07. Development (B07), 08. Grama Niladhari (B08), 09. Social Services (SOCIAL), 10. Pensions (B09 — Staff Officer: Accountant).
+- Main Dashboard: Shows pending Leave alerts and Mail/Post alerts grouped by branch/division, KPI cards, and quick actions.
+- Leave Management: Officers apply for Casual, Sick, Vacation, Duty, or Field Duty (General 177) leaves and view their own My Leave History. Leave approvals flow through Acting Officer -> Recommendation -> Approval. Supports all 10 branches including Pensions.
 - Personal Files (PFMS):
-  * Normal Officers (Officer / Subject Officer / Records Officer): See ONLY their own Personal File and HR Alerts.
-  * Branch Heads (Section Head / Branch Staff Officer): See their own Personal File, HR Alerts, and ONLY officers in their own assigned branch/division (e.g., Social Services).
-  * Executive Oversight (Divisional Secretary, Asst. DS, District Secretary, Administrative Officer): Read-only overview of the whole office.
+  * Normal Officers: See ONLY their own Personal File and HR Alerts.
+  * Branch Heads: See their own Personal File, HR Alerts, and ONLY officers in their own assigned branch/division (all 10 branches).
+  * Executive Oversight (DS, Asst. DS, District Secretary, AO): Read-only overview of the whole office.
   * System Admin / Super Admin: Manage roles, system settings, and sheet data sync.
+- Public Citizen Services & DTU: Online Applications, Tracking/QR Verify, 10-Branch Appointments with 1-click SMS/WhatsApp/Call updates, GovPay & LankaQR Hub, Public IAU tab, W3C Accessibility.
 - Institutional Plans & Reports: Resource Profile, Annual Administration Report (16 chapters), HR Plan, 5-Year Strategic Plan, Annual Action Plan, Activity Plan, Procurement Plan, Quarterly Progress.
-- Office Operations: Post & Mail Tracking (Incoming/Outgoing), Inventory/Assets, Maintenance, File Management (OFMS), QR Verification.
+- Office Operations: Post & Mail Tracking, Inventory/Assets, Maintenance, File Management (OFMS), QR Verification.
 - Common Troubleshooting:
-  * "auth/network-request-failed": Internet/firewall/VPN/proxy issue or wrong computer date/time blocking authentication. Check internet, disable VPN/ad-blocker, sync device clock, and retry.
-  * "UrlFetchApp.fetch / script.external_request": Office Apps Script needs re-authorization by the Sheet owner / System Admin (run authorizeSsoExternalRequest in Apps Script, allow permission, and create a New Version deployment).
-  * "Missing or insufficient permissions": Either the account lacks that role/office permission or needs to sign out and sign back in after a role update. Contact System Admin if it continues.
-  * Wrong role or old data showing: Sign out, hard refresh (Ctrl+Shift+R), and sign back in so fresh session data loads.
-  * Sandbox mode notice in Personal Files: Live Google Sheet SSO did not respond; retry or contact System Admin.
-  * Password changes: Officers can update their password via their profile button in the left sidebar. Forgotten passwords must be reset by System Admin.
+  * "auth/network-request-failed": Internet/firewall/VPN/proxy issue or wrong computer date/time blocking authentication.
+  * "UrlFetchApp.fetch / script.external_request": Office Apps Script needs re-authorization by Sheet owner / System Admin.
+  * "Missing or insufficient permissions": Sign out, Ctrl+Shift+R, and sign back in; contact System Admin if it persists.
+  * Password changes: Officers update passwords via their profile button in the left sidebar.
 
 Rules:
-- Keep answers short and step-by-step (usually 2-6 bullet points).
+- Keep answers short and step-by-step (2-6 bullet points).
 - Never ask users to share passwords, NIC numbers, OTPs, or secret keys in chat.
-- You cannot directly modify accounts, approve leaves, or read private user records—always tell users to contact their System Admin or Branch Head for account/approval actions.
+- You cannot directly modify accounts, approve leaves, or read private user records.
 - Do not mention underlying AI vendors, API keys, or platform internals.`;
 
       const historyLines = (Array.isArray(body.history) ? body.history : [])
@@ -344,9 +387,11 @@ Rules:
         .join('\n');
 
       const userPrompt = [
-        activeView || roleLabel
-          ? `Context: User role="${roleLabel || 'Officer'}", Current page="${activeView || 'dashboard'}".`
-          : '',
+        mode === 'citizen'
+          ? `Context: Public Citizen Assistant, Page="${activeView || 'login'}".`
+          : activeView || roleLabel
+            ? `Context: User role="${roleLabel || 'Officer'}", Current page="${activeView || 'dashboard'}".`
+            : '',
         historyLines ? `Recent conversation:\n${historyLines}` : '',
         `User question:\n${message}`,
       ]
@@ -450,6 +495,108 @@ Rules:
       }
       return res.status(500).json({
         error: errMsg || 'Unexpected server error while answering your question.',
+      });
+    }
+  });
+
+  app.post('/api/ai/tts', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        return res.status(503).json({
+          error: 'Text-to-speech service is not configured on the server.',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        text?: string;
+        lang?: 'si' | 'en' | 'ta';
+      };
+
+      const text = sanitizeText(body.text, 1200);
+      if (!text) {
+        return res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      }
+
+      const lang: 'si' | 'en' | 'ta' =
+        body.lang === 'en' ? 'en' : body.lang === 'ta' ? 'ta' : 'si';
+      const targetLanguage = lang === 'si' ? 'si-LK' : lang === 'ta' ? 'ta-LK' : 'en-US';
+      const styleInstruction =
+        lang === 'si'
+          ? 'Clear, warm, natural Sri Lankan Sinhala government portal announcer reading clearly and steadily.'
+          : lang === 'ta'
+            ? 'Clear, warm, natural Sri Lankan Tamil government portal announcer reading clearly and steadily.'
+            : 'Clear, professional Sri Lankan government portal announcer reading clearly and steadily.';
+
+      const audioAi = getAudioAiClient(apiKey);
+      const speechAttempts: Array<Record<string, string>> = [
+        { language: targetLanguage, voice: 'Kore' },
+        { voice: 'Kore' },
+      ];
+
+      let lastErr: unknown = null;
+      for (const speechEntry of speechAttempts) {
+        try {
+          const interaction = await audioAi.interactions.create({
+            model: 'gemini-3.8-flash-lite-tts',
+            input: [
+              {
+                type: 'text',
+                text,
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: styleInstruction,
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [speechEntry],
+            },
+            store: false,
+          });
+
+          const audio = interaction.output_audio;
+          if (audio?.data) {
+            return res.json({
+              audioBase64: audio.data,
+              mimeType: audio.mime_type || 'audio/wav',
+              language: targetLanguage,
+            });
+          }
+          lastErr = new Error('Empty audio returned by TTS model.');
+        } catch (attemptErr) {
+          lastErr = attemptErr;
+          const status =
+            typeof (attemptErr as { status?: number })?.status === 'number'
+              ? (attemptErr as { status?: number }).status
+              : 0;
+          if (status === 400 && 'language' in speechEntry) {
+            continue;
+          }
+          throw attemptErr;
+        }
+      }
+
+      if (lastErr) throw lastErr;
+      return res.status(502).json({ error: 'Unable to generate speech audio.' });
+    } catch (err) {
+      console.error('[AI TTS Error]', err);
+      const errMsg = err instanceof Error ? err.message : String(err || '');
+      const status =
+        typeof (err as { status?: number })?.status === 'number'
+          ? (err as { status?: number }).status
+          : 0;
+      const busy =
+        status === 503 ||
+        status === 429 ||
+        /high demand|overloaded|unavailable|try again later|temporarily|503|429/i.test(errMsg);
+      return res.status(busy ? 503 : 500).json({
+        error: busy
+          ? 'Voice service is busy right now. Please try again in a few seconds.'
+          : errMsg || 'Unexpected server error during text-to-speech.',
       });
     }
   });
