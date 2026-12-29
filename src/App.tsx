@@ -310,6 +310,13 @@ function WorkspaceApp() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('view') === 'citizen';
   });
+  const [citizenPortalTab, setCitizenPortalTab] = useState<'apply' | 'track' | 'appointment' | 'iau'>(() => {
+    if (typeof window === 'undefined') return 'apply';
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab === 'iau' || tab === 'track' || tab === 'appointment') return tab;
+    if (new URLSearchParams(window.location.search).get('ref')) return 'track';
+    return 'apply';
+  });
 
   // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS + ?verify= QR lookup)
   const initialRoute = useMemo(() => {
@@ -945,6 +952,7 @@ function WorkspaceApp() {
         <>
           <PublicCitizenPortal
             mode="public"
+            initialPublicTab={citizenPortalTab}
             lang={lang}
             onChangeLang={setLang}
             darkMode={theme === 'dark'}
@@ -954,6 +962,7 @@ function WorkspaceApp() {
               if (typeof window !== 'undefined') {
                 const url = new URL(window.location.href);
                 url.searchParams.delete('view');
+                url.searchParams.delete('tab');
                 url.searchParams.delete('ref');
                 window.history.replaceState({}, '', url.pathname + url.search);
               }
@@ -961,6 +970,22 @@ function WorkspaceApp() {
           />
           <PWAInstallButton lang={lang} variant="floating" />
           <OfflineIndicator lang={lang} />
+          <HelpChatbotWidget
+            lang={lang}
+            mode="citizen"
+            activeView={`citizen-${citizenPortalTab}`}
+            roleLabel="Citizen"
+            officeName="MATARA DS e-GOV MANAGER"
+            onOpenCitizenPortal={(tab) => {
+              setCitizenPortalTab(tab);
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                url.searchParams.set('view', 'citizen');
+                url.searchParams.set('tab', tab);
+                window.history.replaceState({}, '', url.pathname + url.search);
+              }
+            }}
+          />
         </>
       );
     }
@@ -978,11 +1003,13 @@ function WorkspaceApp() {
           onSetLang={setLang}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onOpenCitizenPortal={() => {
+          onOpenCitizenPortal={(tab = 'apply') => {
+            setCitizenPortalTab(tab);
             setShowCitizenPortal(true);
             if (typeof window !== 'undefined') {
               const url = new URL(window.location.href);
               url.searchParams.set('view', 'citizen');
+              url.searchParams.set('tab', tab);
               window.history.replaceState({}, '', url.pathname + url.search);
             }
           }}
@@ -991,9 +1018,20 @@ function WorkspaceApp() {
         <OfflineIndicator lang={lang} />
         <HelpChatbotWidget
           lang={lang}
+          mode="citizen"
           activeView="login"
-          roleLabel="Guest / Sign-In"
+          roleLabel="Citizen"
           officeName="MATARA DS e-GOV MANAGER"
+          onOpenCitizenPortal={(tab) => {
+            setCitizenPortalTab(tab);
+            setShowCitizenPortal(true);
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.set('view', 'citizen');
+              url.searchParams.set('tab', tab);
+              window.history.replaceState({}, '', url.pathname + url.search);
+            }
+          }}
         />
       </>
     );
