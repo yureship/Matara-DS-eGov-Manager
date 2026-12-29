@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  BookOpenCheck,
   CalendarCheck,
   Clock,
   ExternalLink,
   FileCheck2,
+  FileSpreadsheet,
+  FolderKanban,
   Globe,
   IdCard,
   KeyRound,
@@ -15,6 +18,7 @@ import {
   Search,
   ShieldAlert,
   Sun,
+  Users,
 } from 'lucide-react';
 import { AppLanguage, StaffMember, ThemeMode } from '../types';
 import { APP_STRINGS, t } from '../utils/i18n';
@@ -281,12 +285,176 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
         </div>
       </header>
 
-      {/* Main Split Layout: LEFT = Officer Sign-In, RIGHT = Public Citizen e-Service Portal + GovPay */}
+      {/* Main Split Layout: LEFT / TOP ON MOBILE = Public Citizen e-Service Portal + GovPay, RIGHT / BELOW ON MOBILE = Officer Sign-In */}
       <main
         id="main-content"
         className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 lg:py-7 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-stretch"
       >
-        {/* LEFT COLUMN: Officer Sign-In */}
+        {/* LEFT COLUMN (FIRST ON MOBILE): Public Citizen e-Service Portal + GovPay */}
+        <section
+          aria-label={t(lang, 'මහජන e-සේවා පෝටලය', 'Public Citizen e-Service Portal', 'பொது e-சேவை இணையதளம்')}
+          className="lg:col-span-7 xl:col-span-8 flex flex-col gap-5"
+        >
+          {/* Main Citizen Portal Hero Panel */}
+          <div className="glass-surface rounded-3xl p-6 sm:p-7 flex-1 flex flex-col justify-between gap-6 shadow-xl">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 tracking-wide">
+                  {t(
+                    lang,
+                    'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය · මහජන සේවා ද්වාරය',
+                    'Matara Kadawathsathara Divisional Secretariat · Public Access',
+                    'மாத்தறை கடவத் சதர பிரதேச செயலகம் · பொது அணுகல்'
+                  )}
+                </p>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div className="space-y-2 max-w-2xl">
+                    <h2 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold text-slate-950 dark:text-white leading-tight text-balance tracking-tight">
+                      {t(
+                        lang,
+                        'මහජන e-සේවා පෝටලය',
+                        'Public Citizen e-Service Portal',
+                        'பொது e-சேவை இணையதளம்'
+                      )}
+                    </h2>
+                    <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        lang,
+                        'කිසිදු පිවිසුමක් (Login) නොමැතිවම කාර්යාලයට පැමිණීමෙන් තොරව ඔබගේ රාජ්‍ය සේවා ඉල්ලීම්, තත්ත්ව පරීක්ෂාව, හමුවීම් වෙන්කිරීම සහ රහස්‍ය පැමිණිලි සිදු කරන්න.',
+                        'Access government services online without logging in or visiting in person — apply, track QR receipts, book appointments across 10 branches, or contact IAU confidentially.',
+                        'உள்நுழையாமல் மற்றும் அலுவலகத்திற்கு நேரில் வராமல் பொதுச் சேவைகள், QR சரிபார்ப்பு, 10 பிரிவு சந்திப்புகள் மற்றும் IAU புகார்களைப் பெறுங்கள்.'
+                      )}
+                    </p>
+                  </div>
+
+                  {onOpenCitizenPortal && (
+                    <button
+                      type="button"
+                      onClick={() => openPortal('apply')}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 text-sm font-bold shadow-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 shrink-0" />
+                      <span>
+                        {t(lang, 'e-සේවා පෝටලයට පිවිසෙන්න', 'Open e-Service Portal', 'e-சேவை தளத்தைத் திற')}
+                      </span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 2x2 Interactive Service Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                {citizenServices.map((svc) => (
+                  <button
+                    key={svc.tab}
+                    type="button"
+                    onClick={() => openPortal(svc.tab)}
+                    className="group text-left rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-slate-900/55 hover:bg-white dark:hover:bg-slate-800/80 hover:border-emerald-400/70 dark:hover:border-emerald-400/50 p-4 transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2.5 cursor-pointer"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${svc.accentClass}`}>
+                          {svc.icon}
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-transform group-hover:translate-x-0.5 shrink-0" />
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {svc.meta}
+                      </p>
+                      <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-snug">
+                        {svc.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {svc.desc}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Quiet direct contact strip for citizens */}
+            <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+              <span>
+                {t(lang, 'ස්ථානය: Kotuwa, Matara · අංශ 10 සේවා', 'Location: Kotuwa, Matara · 10 Secretariat Branches', 'முகவரி: Kotuwa, Matara · 10 பிரிவுகள்')}
+              </span>
+              <div className="flex flex-wrap items-center gap-4 font-semibold">
+                <a
+                  href="tel:+94703734663"
+                  className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300 hover:underline whitespace-nowrap"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>IAU: 0703734663</span>
+                </a>
+                <a
+                  href="tel:1954"
+                  className="inline-flex items-center gap-1.5 text-rose-700 dark:text-rose-300 hover:underline whitespace-nowrap"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                  <span>CIABOC: 1954</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Prominent GovPay Official Payment Card with Logo & Future QR Slot */}
+          <div className="glass-surface rounded-3xl p-5 sm:p-6 shadow-xl border border-emerald-500/25 dark:border-emerald-400/25">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div className="space-y-3 flex-1 min-w-0">
+                <GovPayLogo />
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                    {t(
+                      lang,
+                      'රජයේ නිල මාර්ගගත ගෙවීම් ද්වාරය (GovPay)',
+                      'Official Government Digital Payment Portal (GovPay)',
+                      'அதிகாரப்பூர்வ அரசு டிஜිටல் கட்டண தளம் (GovPay)'
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                    {t(
+                      lang,
+                      'සේවා ගාස්තු, බලපත්‍ර සහ අනෙකුත් රාජ්‍ය ගෙවීම් ආරක්ෂිතව govpay.lk හරහා සිදු කර ලැබෙන රිසිට්පත් අංකය සුරැකිව තබාගන්න.',
+                      'Pay official government fees securely online via govpay.lk and retain your transaction reference receipt.',
+                      'அரசு சேவைக் கட்டணங்களை govpay.lk மூலம் பாதுகாப்பாகச் செலுத்தி ரசீது எண்ணைப் பாதுகாக்கவும்.'
+                    )}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  <a
+                    href="https://govpay.lk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white px-5 py-2.5 text-sm font-bold shadow-md transition-all whitespace-nowrap"
+                  >
+                    <span>
+                      {t(lang, 'GovPay වෙත පිවිසෙන්න (govpay.lk)', 'Pay Now on govpay.lk', 'govpay.lk திறக்கவும்')}
+                    </span>
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Dedicated reserved slot for the official office GovPay QR */}
+              <div className="shrink-0 self-start sm:self-center w-full sm:w-36 rounded-2xl border border-dashed border-emerald-500/45 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex sm:flex-col items-center gap-3 sm:gap-1.5 text-left sm:text-center">
+                <div className="w-14 h-14 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <QrCode className="w-8 h-8 opacity-80" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">
+                    GovPay QR
+                  </p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-tight">
+                    {t(lang, 'ඉදිරියේදී එක් කරනු ලැබේ', 'Coming soon', 'விரைவில் சேர்க்கப்படும்')}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN (BELOW ON MOBILE): Officer Sign-In */}
         <section
           aria-label={t(lang, 'නිලධාරී පිවිසුම', 'Officer Sign-In', 'உத்தியோகத்தர் உள்நுழைவு')}
           className="lg:col-span-5 xl:col-span-4 flex"
@@ -532,16 +700,98 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
               )}
             </div>
 
-            <div className="pt-4 border-t border-slate-200/80 dark:border-white/10 space-y-1.5 text-center">
-              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+            {/* Officer Portal Capabilities — fills empty vertical balance cleanly */}
+            <div className="pt-4 border-t border-slate-200/80 dark:border-white/10 space-y-3">
+              <p className="text-[11px] font-bold tracking-wide text-slate-500 dark:text-slate-400">
                 {t(
                   lang,
-                  'ප්‍රධාන අංශ 10 · සමාජ සේවා 16 · නිවාඩු · පුද්ගලික ලිපිගොනු · වාර්තා',
-                  '10 Main Branches · Social Services 16 · Leave · Personal Files · Plans',
-                  '10 பிரதான பிரிவுகள் · சமூக சேவை 16 · விடுமுறை · தனிப்பட்ட கோப்புகள்'
+                  'නිලධාරී පෝටලය තුළින් කළ හැකි ප්‍රධාන කාර්යයන්',
+                  'Inside the Officer Workspace',
+                  'உத்தியோகத்தர் தளத்தின் முக்கிய அம்சங்கள்'
                 )}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+
+              <ul className="space-y-2.5 text-left">
+                <li className="flex items-start gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-violet-500/12 text-violet-700 dark:bg-violet-400/20 dark:text-violet-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <BookOpenCheck className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                      {t(lang, 'සම්පත් පැතිකඩ හා පාලන වාර්තා', 'Resource Profile & Admin Reports', 'வள விவரம் & நிர்வாக அறிக்கை')}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {t(
+                        lang,
+                        'වසර අනුව පරිච්ඡේද 16 යාවත්කාලීන කර PDF / Word ග්‍රන්ථ මුද්‍රණය.',
+                        'Compile 16 yearly chapters and export printable PDF / Word books.',
+                        '16 அத்தியாயங்களைத் தொகுத்து PDF / Word ஆக அச்சிடல்.'
+                      )}
+                    </p>
+                  </div>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-cyan-500/12 text-cyan-700 dark:bg-cyan-400/20 dark:text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                      {t(lang, 'HR, උපාය මාර්ගික හා ප්‍රසම්පාදන සැලසුම්', 'HR, Strategic & Procurement Plans', 'HR, மூலோபாய & கொள்வனவு திட்டம்')}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {t(
+                        lang,
+                        'Excel / Word වගු ආනයනය, ක්‍රියාකාරී සැලසුම් හා කාර්තු ප්‍රගතිය.',
+                        'Excel / Word table imports, activity schedules & quarterly progress.',
+                        'Excel / Word இறக்குமதி மற்றும் காலாண்டு முன்னேற்றம்.'
+                      )}
+                    </p>
+                  </div>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <Users className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                      {t(lang, 'නිවාඩු (Leave) සහ පුද්ගලික ලිපිගොනු', 'Leave (177) & Personal Files', 'விடுமுறை & தனிப்பட்ட கோப்புகள்')}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {t(
+                        lang,
+                        'විශ්‍රාම වැටුප් ඇතුළු අංශ 10 සඳහා නිවාඩු අනුමැතිය, HR ඇඟවීම් හා ලිපිගොනු.',
+                        '10-branch leave routing, HR alerts & officer dossier records.',
+                        '10 பிரிவு விடுமுறை அனுமதி மற்றும் HR கோப்புகள்.'
+                      )}
+                    </p>
+                  </div>
+                </li>
+
+                <li className="flex items-start gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-amber-500/12 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <FolderKanban className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                      {t(lang, 'කාර්යාල මෙහෙයුම් සහ මහජන DTU', 'Office Ops & Citizen DTU Desk', 'அலுவலக செயற்பாடு & DTU')}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      {t(
+                        lang,
+                        'තැපැල්, බඩු බාහිරාදිය, හමුවීම් SMS/WhatsApp දැනුම්දීම් හා GovPay සැසඳුම්.',
+                        'Mail tracking, assets, appointment SMS/WhatsApp & GovPay reconciliation.',
+                        'தபால், சொத்துக்கள், SMS/WhatsApp & GovPay சமன்.'
+                      )}
+                    </p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 space-y-1 text-center">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 {t(
                   lang,
                   'පළමු වරට Google මගින් පිවිසෙන නිලධාරීන්ට System Admin අනුමැතිය අවශ්‍ය වේ.',
@@ -549,170 +799,6 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
                   'முதல் முறை Google பயனர்களுக்கு நிர்வாகி அனுமதி தேவை.'
                 )}
               </p>
-            </div>
-          </div>
-        </section>
-
-        {/* RIGHT COLUMN: Public Citizen e-Service Portal + GovPay */}
-        <section
-          aria-label={t(lang, 'මහජන e-සේවා පෝටලය', 'Public Citizen e-Service Portal', 'பொது e-சேவை இணையதளம்')}
-          className="lg:col-span-7 xl:col-span-8 flex flex-col gap-5"
-        >
-          {/* Main Citizen Portal Hero Panel */}
-          <div className="glass-surface rounded-3xl p-6 sm:p-7 flex-1 flex flex-col justify-between gap-6 shadow-xl">
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 tracking-wide">
-                  {t(
-                    lang,
-                    'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය · මහජන සේවා ද්වාරය',
-                    'Matara Kadawathsathara Divisional Secretariat · Public Access',
-                    'மாத்தறை கடவத் சதர பிரதேச செயலகம் · பொது அணுகல்'
-                  )}
-                </p>
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="space-y-2 max-w-2xl">
-                    <h2 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold text-slate-950 dark:text-white leading-tight text-balance tracking-tight">
-                      {t(
-                        lang,
-                        'මහජන e-සේවා පෝටලය',
-                        'Public Citizen e-Service Portal',
-                        'பொது e-சேவை இணையதளம்'
-                      )}
-                    </h2>
-                    <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {t(
-                        lang,
-                        'කිසිදු පිවිසුමක් (Login) නොමැතිවම කාර්යාලයට පැමිණීමෙන් තොරව ඔබගේ රාජ්‍ය සේවා ඉල්ලීම්, තත්ත්ව පරීක්ෂාව, හමුවීම් වෙන්කිරීම සහ රහස්‍ය පැමිණිලි සිදු කරන්න.',
-                        'Access government services online without logging in or visiting in person — apply, track QR receipts, book appointments across 10 branches, or contact IAU confidentially.',
-                        'உள்நுழையாமல் மற்றும் அலுவலகத்திற்கு நேரில் வராமல் பொதுச் சேவைகள், QR சரிபார்ப்பு, 10 பிரிவு சந்திப்புகள் மற்றும் IAU புகார்களைப் பெறுங்கள்.'
-                      )}
-                    </p>
-                  </div>
-
-                  {onOpenCitizenPortal && (
-                    <button
-                      type="button"
-                      onClick={() => openPortal('apply')}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 text-sm font-bold shadow-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Globe className="w-4 h-4 shrink-0" />
-                      <span>
-                        {t(lang, 'e-සේවා පෝටලයට පිවිසෙන්න', 'Open e-Service Portal', 'e-சேவை தளத்தைத் திற')}
-                      </span>
-                      <ArrowRight className="w-4 h-4 shrink-0" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* 2x2 Interactive Service Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
-                {citizenServices.map((svc) => (
-                  <button
-                    key={svc.tab}
-                    type="button"
-                    onClick={() => openPortal(svc.tab)}
-                    className="group text-left rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-slate-900/55 hover:bg-white dark:hover:bg-slate-800/80 hover:border-emerald-400/70 dark:hover:border-emerald-400/50 p-4 transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2.5 cursor-pointer"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${svc.accentClass}`}>
-                          {svc.icon}
-                        </div>
-                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-transform group-hover:translate-x-0.5 shrink-0" />
-                      </div>
-                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        {svc.meta}
-                      </p>
-                      <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-snug">
-                        {svc.title}
-                      </h3>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {svc.desc}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Quiet direct contact strip for citizens */}
-            <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
-              <span>
-                {t(lang, 'ස්ථානය: Kotuwa, Matara · අංශ 10 සේවා', 'Location: Kotuwa, Matara · 10 Secretariat Branches', 'முகவரி: Kotuwa, Matara · 10 பிரிவுகள்')}
-              </span>
-              <div className="flex flex-wrap items-center gap-4 font-semibold">
-                <a
-                  href="tel:+94703734663"
-                  className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300 hover:underline whitespace-nowrap"
-                >
-                  <Phone className="w-3.5 h-3.5 shrink-0" />
-                  <span>IAU: 0703734663</span>
-                </a>
-                <a
-                  href="tel:1954"
-                  className="inline-flex items-center gap-1.5 text-rose-700 dark:text-rose-300 hover:underline whitespace-nowrap"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                  <span>CIABOC: 1954</span>
-                </a>
-              </div>
-            </div>
-          </div>
-
-          {/* Prominent GovPay Official Payment Card with Logo & Future QR Slot */}
-          <div className="glass-surface rounded-3xl p-5 sm:p-6 shadow-xl border border-emerald-500/25 dark:border-emerald-400/25">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="space-y-3 flex-1 min-w-0">
-                <GovPayLogo />
-                <div className="space-y-1">
-                  <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                    {t(
-                      lang,
-                      'රජයේ නිල මාර්ගගත ගෙවීම් ද්වාරය (GovPay)',
-                      'Official Government Digital Payment Portal (GovPay)',
-                      'அதிகாரப்பூர்வ அரசு டிஜිටல் கட்டண தளம் (GovPay)'
-                    )}
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                    {t(
-                      lang,
-                      'සේවා ගාස්තු, බලපත්‍ර සහ අනෙකුත් රාජ්‍ය ගෙවීම් ආරක්ෂිතව govpay.lk හරහා සිදු කර ලැබෙන රිසිට්පත් අංකය සුරැකිව තබාගන්න.',
-                      'Pay official government fees securely online via govpay.lk and retain your transaction reference receipt.',
-                      'அரசு சேவைக் கட்டணங்களை govpay.lk மூலம் பாதுகாப்பாகச் செலுத்தி ரசீது எண்ணைப் பாதுகாக்கவும்.'
-                    )}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 pt-0.5">
-                  <a
-                    href="https://govpay.lk"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white px-5 py-2.5 text-sm font-bold shadow-md transition-all whitespace-nowrap"
-                  >
-                    <span>
-                      {t(lang, 'GovPay වෙත පිවිසෙන්න (govpay.lk)', 'Pay Now on govpay.lk', 'govpay.lk திறக்கவும்')}
-                    </span>
-                    <ExternalLink className="w-4 h-4 shrink-0" />
-                  </a>
-                </div>
-              </div>
-
-              {/* Dedicated reserved slot for the official office GovPay QR */}
-              <div className="shrink-0 self-start sm:self-center w-full sm:w-36 rounded-2xl border border-dashed border-emerald-500/45 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex sm:flex-col items-center gap-3 sm:gap-1.5 text-left sm:text-center">
-                <div className="w-14 h-14 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
-                  <QrCode className="w-8 h-8 opacity-80" />
-                </div>
-                <div className="space-y-0.5">
-                  <p className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">
-                    GovPay QR
-                  </p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-tight">
-                    {t(lang, 'ඉදිරියේදී එක් කරනු ලැබේ', 'Coming soon', 'விரைவில் சேர்க்கப்படும்')}
-                  </p>
-                </div>
-              </div>
             </div>
           </div>
         </section>

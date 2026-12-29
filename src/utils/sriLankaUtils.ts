@@ -874,7 +874,7 @@ export const DS_BRANCH_AND_SOCIAL_OPTIONS: Array<{
   labelEn: string;
   divisionName: string;
 }> = [
-  ...DS_BRANCHES_8.map((b) => ({
+  ...DS_BRANCHES_8.filter((b) => b.id !== 'B09').map((b) => ({
     key: b.id,
     labelSi: b.labelSi,
     labelEn: b.labelEn,
@@ -886,6 +886,12 @@ export const DS_BRANCH_AND_SOCIAL_OPTIONS: Array<{
     labelEn: '09. Social Services',
     divisionName: 'සමාජ සේවා අංශය (Social Services Division)',
   },
+  ...DS_BRANCHES_8.filter((b) => b.id === 'B09').map((b) => ({
+    key: b.id,
+    labelSi: b.labelSi,
+    labelEn: b.labelEn,
+    divisionName: `${b.shortSi} (${b.shortEn})`,
+  })),
 ];
 
 export const DS_DIVISIONS: string[] = [

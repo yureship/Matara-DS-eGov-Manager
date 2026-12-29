@@ -1864,7 +1864,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                         )}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {DS_BRANCHES_8.map((br) => {
+                        {DS_BRANCHES_8.filter((br) => br.id !== 'B09').map((br) => {
                           const brId = br.id as BranchId;
                           const on = newBranches.includes(brId);
                           return (
@@ -1904,6 +1904,31 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                         >
                           {t(lang, '09. සමාජ සේවා අංශය', '09. Social Services', '09. சமூக சேவை')}
                         </button>
+                        {DS_BRANCHES_8.filter((br) => br.id === 'B09').map((br) => {
+                          const brId = br.id as BranchId;
+                          const on = newBranches.includes(brId);
+                          return (
+                            <button
+                              key={br.id}
+                              type="button"
+                              onClick={() => {
+                                setNewBranches(on ? [] : [brId]);
+                                if (!on) {
+                                  setNewSections([]);
+                                  setNewSubSections([]);
+                                  setNewDivision(`${br.shortSi} (${br.shortEn})`);
+                                }
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                on
+                                  ? 'bg-purple-700 text-white border-purple-700'
+                                  : 'bg-white dark:bg-slate-900/60 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                              }`}
+                            >
+                              {lang === 'si' ? br.labelSi : lang === 'ta' ? br.labelTa : br.labelEn}
+                            </button>
+                          );
+                        })}
                       </div>
                       <p className="text-[10px] text-slate-500">
                         {t(

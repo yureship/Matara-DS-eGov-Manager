@@ -1610,7 +1610,55 @@ function WorkspaceApp() {
               {APP_STRINGS.nav.coreBranchesGroup[lang]} ({sidebarBranches.length + (canAccessSocialServices ? 1 : 0)})
             </div>
 
-            {sidebarBranches.map((br) => {
+            {[
+              ...sidebarBranches
+                .filter((b) => b.id !== 'B09')
+                .map((br) => ({ kind: 'branch' as const, br })),
+              ...(canAccessSocialServices ? [{ kind: 'social' as const }] : []),
+              ...sidebarBranches
+                .filter((b) => b.id === 'B09')
+                .map((br) => ({ kind: 'branch' as const, br })),
+            ].map((entry) => {
+              if (entry.kind === 'social') {
+                return (
+                  <button
+                    key="social_services_09"
+                    type="button"
+                    onClick={() => {
+                      setActiveView('social_services');
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 text-left px-2.5 py-2 rounded-xl font-semibold min-w-0 cursor-pointer transition-colors ${
+                      activeView === 'social_services' ||
+                      (activeView === 'section' && !isBranchId(selectedSectionId)) ||
+                      activeView === 'registry' ||
+                      activeView === 'welfare' ||
+                      activeView === 'orgs'
+                        ? 'bg-white text-purple-900 font-bold dark:bg-purple-600 dark:text-white'
+                        : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <span
+                      className={`font-mono-tabular text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
+                        activeView === 'social_services' ||
+                        (activeView === 'section' && !isBranchId(selectedSectionId)) ||
+                        activeView === 'registry' ||
+                        activeView === 'welfare' ||
+                        activeView === 'orgs'
+                          ? 'bg-purple-100 text-purple-900 dark:bg-white/25 dark:text-white'
+                          : 'bg-white/15 text-white border border-white/25 dark:bg-cyan-400/20 dark:text-cyan-200 dark:border-cyan-400/30'
+                      }`}
+                    >
+                      09
+                    </span>
+                    <span className="truncate">
+                      {t(lang, 'සමාජ සේවා අංශය', 'Social Services', 'சமூக சேவைகள்')}
+                    </span>
+                  </button>
+                );
+              }
+
+              const { br } = entry;
               const isBrSelected = activeView === 'section' && selectedSectionId === br.id;
               const isBrExpanded = Boolean(expandedSidebarSecs[br.id] || isBrSelected);
               const customBrSubs = getCombinedSubSections(br.id, sectionSchemas, lang);
@@ -1686,42 +1734,6 @@ function WorkspaceApp() {
                 </div>
               );
             })}
-
-            {canAccessSocialServices && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveView('social_services');
-                  setMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center gap-2 text-left px-2.5 py-2 rounded-xl font-semibold min-w-0 cursor-pointer transition-colors ${
-                  activeView === 'social_services' ||
-                  (activeView === 'section' && !isBranchId(selectedSectionId)) ||
-                  activeView === 'registry' ||
-                  activeView === 'welfare' ||
-                  activeView === 'orgs'
-                    ? 'bg-white text-purple-900 font-bold dark:bg-purple-600 dark:text-white'
-                    : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
-                }`}
-              >
-                <span
-                  className={`font-mono-tabular text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
-                    activeView === 'social_services' ||
-                    (activeView === 'section' && !isBranchId(selectedSectionId)) ||
-                    activeView === 'registry' ||
-                    activeView === 'welfare' ||
-                    activeView === 'orgs'
-                      ? 'bg-purple-100 text-purple-900 dark:bg-white/25 dark:text-white'
-                      : 'bg-white/15 text-white border border-white/25 dark:bg-cyan-400/20 dark:text-cyan-200 dark:border-cyan-400/30'
-                  }`}
-                >
-                  09
-                </span>
-                <span className="truncate">
-                  {t(lang, 'සමාජ සේවා අංශය', 'Social Services', 'சமூக சேவைகள்')}
-                </span>
-              </button>
-            )}
           </>
         )}
 
