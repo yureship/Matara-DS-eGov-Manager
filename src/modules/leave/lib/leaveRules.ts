@@ -15,15 +15,16 @@ import type {
 } from '../types/leave.ts';
 
 export const DEFAULT_DIVISIONS: string[] = [
-  'Administration & Establishment',
-  'Accounts & Finance',
-  'Land & Title Registration',
-  'Samurdhi & Development',
-  'Planning & Statistics',
-  'Social Services',
-  'Registrar & NIC Unit',
-  'Grama Niladhari Division',
-  'ICT & Systems',
+  'Establishments (ආයතන අංශය)',
+  'Administration (පාලන අංශය)',
+  'Accounts (ගිණුම් අංශය)',
+  'Registrar (රෙජිස්ට්‍රාර් අංශය)',
+  'Samurdhi (සමෘද්ධි අංශය)',
+  'Lands (ඉඩම් අංශය)',
+  'Development (සංවර්ධන අංශය)',
+  'Grama Niladhari (ග්‍රාම නිලධාරී අංශය)',
+  'Social Services (සමාජ සේවා අංශය)',
+  'Pensions (විශ්‍රාම වැටුප් අංශය)',
 ];
 
 export const DEFAULT_DESIGNATIONS: string[] = [

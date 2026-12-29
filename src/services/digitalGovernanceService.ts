@@ -29,15 +29,58 @@ export const DEFAULT_OFFICE_ID = 'MATARA_KS';
 export const DEFAULT_DISTRICT_ID = 'MATARA';
 
 export const CITIZEN_BRANCH_OPTIONS = [
-  { id: 'B01', si: 'ආයතන අංශය (B01)', en: 'Establishment (B01)', ta: 'நிறுவனப் பிரிவு (B01)' },
-  { id: 'B02', si: 'ගිණුම් අංශය (B02)', en: 'Accounts (B02)', ta: 'கணக்குப் பிரிவு (B02)' },
-  { id: 'B03', si: 'රෙජිස්ට්‍රාර් අංශය (B03)', en: 'Registrar (B03)', ta: 'பதிவாளர் பிரிவு (B03)' },
-  { id: 'B04', si: 'සංවර්ධන අංශය (B04)', en: 'Development (B04)', ta: 'அபிவிருத்திப் பிரிவு (B04)' },
-  { id: 'B05', si: 'ඉඩම් අංශය (B05)', en: 'Land (B05)', ta: 'காணிப் பிரிவு (B05)' },
-  { id: 'B06', si: 'සමෘද්ධි අංශය (B06)', en: 'Samurdhi (B06)', ta: 'சமுர்த்திப் பிரிவு (B06)' },
-  { id: 'B07', si: 'පරිපාලන / සමාජ සේවා (B07)', en: 'Admin / Social Services (B07)', ta: 'நிர்வாகம் / சமூக சேவை (B07)' },
-  { id: 'B08', si: 'ආපදා / ග්‍රාම නිලධාරී (B08)', en: 'Disaster / GN (B08)', ta: 'அனர்த்த / கிராம உத்தியோகத்தர் (B08)' },
+  { id: 'B01', si: '01. ආයතන අංශය (Establishments)', en: '01. Establishments', ta: '01. தாபனப் பிரிவு' },
+  { id: 'B02', si: '02. පාලන අංශය (Administration)', en: '02. Administration', ta: '02. நிருவாகப் பிரிவு' },
+  { id: 'B03', si: '03. ගිණුම් අංශය (Accounts)', en: '03. Accounts', ta: '03. கணக்குப் பிரிவு' },
+  { id: 'B04', si: '04. රෙජිස්ට්‍රාර් අංශය (Registrar)', en: '04. Registrar', ta: '04. பதிவாளர் பிரிவு' },
+  { id: 'B05', si: '05. සමෘද්ධි අංශය (Samurdhi)', en: '05. Samurdhi', ta: '05. சமுர்த்திப் பிரிவு' },
+  { id: 'B06', si: '06. ඉඩම් අංශය (Lands)', en: '06. Lands', ta: '06. காணிப் பிரிவு' },
+  { id: 'B07', si: '07. සංවර්ධන අංශය (Development)', en: '07. Development', ta: '07. அபிவிருத்திப் பிரிவு' },
+  { id: 'B08', si: '08. ග්‍රාම නිලධාරී අංශය (Grama Niladhari)', en: '08. Grama Niladhari', ta: '08. கிராம உத்தியோகத்தர் பிரிவு' },
+  { id: 'SOCIAL', si: '09. සමාජ සේවා අංශය (Social Services)', en: '09. Social Services', ta: '09. சமூக சேவைகள் பிரிவு' },
+  { id: 'B09', si: '10. විශ්‍රාම වැටුප් අංශය (Pensions)', en: '10. Pensions', ta: '10. ஓய்வூதியப் பிரிவு' },
 ];
+
+export const IAU_CONTACT_INFO = {
+  unitCode: 'DVMTRF',
+  phoneDisplay: '0703734663',
+  phoneE164: '+94703734663',
+  whatsappDigits: '94703734663',
+  email: 'iau.divsmatara@gmail.com',
+  address: 'Kotuwa, Matara',
+  ciabocHotline: '1954',
+  complaintFormUrl: 'https://iaum.presidentsoffice.gov.lk/complaints/qr-form/F84ET',
+  posterImage: '/assets/aistudio/image_3e32d8aa.png',
+  officialQrImage: '/assets/aistudio/IMG-20261028-WA0082_19efd711.jpg',
+};
+
+/** Normalize Sri Lankan phone numbers into international digits (94XXXXXXXXX) and E.164 (+94XXXXXXXXX). */
+export function normalizeSlPhone(raw: string): { e164: string; waDigits: string; telHref: string } {
+  const digits = String(raw || '').replace(/[^\d]/g, '');
+  let waDigits = digits;
+  if (digits.startsWith('0') && digits.length === 10) {
+    waDigits = `94${digits.slice(1)}`;
+  } else if (digits.length === 9 && digits.startsWith('7')) {
+    waDigits = `94${digits}`;
+  } else if (digits.startsWith('0094')) {
+    waDigits = digits.slice(2);
+  }
+  const e164 = waDigits ? `+${waDigits}` : digits;
+  const telHref = e164 ? `tel:${e164}` : '';
+  return { e164, waDigits, telHref };
+}
+
+export function buildSmsHref(phone: string, body: string): string {
+  const { e164 } = normalizeSlPhone(phone);
+  if (!e164) return '';
+  return `sms:${e164}?body=${encodeURIComponent(body)}`;
+}
+
+export function buildWhatsAppHref(phone: string, text: string): string {
+  const { waDigits } = normalizeSlPhone(phone);
+  if (!waDigits) return '';
+  return `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`;
+}
 
 export const APPOINTMENT_TIME_SLOTS = [
   '09:00 - 09:30',

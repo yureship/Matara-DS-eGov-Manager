@@ -30,7 +30,8 @@ export type BranchId =
   | 'B05'
   | 'B06'
   | 'B07'
-  | 'B08';
+  | 'B08'
+  | 'B09';
 
 export type WorkspaceSectionId = SectionId | BranchId;
 

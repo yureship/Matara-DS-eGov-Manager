@@ -84,15 +84,16 @@ var VALID_LEAVE_TYPES = [
 ];
 
 var DEFAULT_DIVISIONS_GS = [
-  'Administration & Establishment',
-  'Accounts & Finance',
-  'Land & Title Registration',
-  'Samurdhi & Development',
-  'Planning & Statistics',
+  'Establishments',
+  'Administration',
+  'Accounts',
+  'Registrar',
+  'Samurdhi',
+  'Lands',
+  'Development',
+  'Grama Niladhari',
   'Social Services',
-  'Registrar & NIC Unit',
-  'Grama Niladhari Division',
-  'ICT & Systems'
+  'Pensions'
 ];
 
 var DEFAULT_DESIGNATIONS_GS = [

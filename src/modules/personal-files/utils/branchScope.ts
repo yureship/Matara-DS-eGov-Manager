@@ -53,6 +53,11 @@ export const PFMS_BRANCH_GROUPS: BranchGroupDef[] = [
     keywords: ['සමාජ සේවා', 'සමාජ', 'social service', 'social', 'welfare', 'සුබසාධන', 'சமூக'],
   },
   {
+    key: 'B09',
+    label: 'විශ්‍රාම වැටුප් අංශය (Pensions)',
+    keywords: ['විශ්‍රාම', 'වැටුප්', 'pension', 'w&op', 'ஓய்வூதிய'],
+  },
+  {
     key: 'VIDATHA',
     label: 'විදාතා අංශය (Vidatha)',
     keywords: ['විදාතා', 'vidatha', 'விதாதா'],

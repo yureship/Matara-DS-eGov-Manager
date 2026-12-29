@@ -260,7 +260,19 @@ async function getOfficeConfig(ctx: LeaveFirestoreContext): Promise<{
         rules: { ...DEFAULT_CIRCULAR_RULES, ...(d.rules || {}) },
         holidays: mergeWithDefaultHolidays(Array.isArray(d.holidays) ? d.holidays : DEFAULT_HOLIDAYS),
         catalogs: {
-          divisions: d.catalogs?.divisions?.length ? d.catalogs.divisions : DEFAULT_DIVISIONS,
+          divisions: (() => {
+            const loaded = d.catalogs?.divisions?.length ? d.catalogs.divisions : [];
+            if (loaded.length === 0) return [...DEFAULT_DIVISIONS];
+            const lowSet = new Set(loaded.map((x) => String(x || '').trim().toLowerCase()));
+            const merged = [...loaded];
+            for (const def of DEFAULT_DIVISIONS) {
+              const core = def.split('(')[0].trim().toLowerCase();
+              if (!lowSet.has(def.toLowerCase()) && !Array.from(lowSet).some((k) => k.includes(core))) {
+                merged.push(def);
+              }
+            }
+            return merged;
+          })(),
           designations: d.catalogs?.designations?.length ? d.catalogs.designations : DEFAULT_DESIGNATIONS,
           gnDivisions: d.catalogs?.gnDivisions?.length ? d.catalogs.gnDivisions : DEFAULT_GN_DIVISIONS,
         },

@@ -271,7 +271,49 @@ export const StaffEditorModal: React.FC<StaffEditorModalProps> = ({
               {renderInput('FULL_NAME (Sinhala)', 'FULL_NAME', 'text', 'නම සිංහලෙන්')}
               {renderInput('PERSONAL_FILE_NO', 'PERSONAL_FILE_NO', 'text', 'MDS/PF/045')}
               {renderInput('DATE_OF_BIRTH', 'DATE_OF_BIRTH', 'date')}
-              {renderInput('DIVISION (Sinhala)', 'DIVISION', 'text', 'ආයතන අංශය')}
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  DIVISION (Sinhala / 10 Branches)
+                </label>
+                <input
+                  type="text"
+                  list="pfms-ds-10-divisions"
+                  value={form.DIVISION || ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setField('DIVISION', val);
+                    const enMap: Record<string, string> = {
+                      'ආයතන අංශය': 'Establishments',
+                      'පාලන අංශය': 'Administration',
+                      'ගිණුම් අංශය': 'Accounts',
+                      'රෙජිස්ට්‍රාර් අංශය': 'Registrar',
+                      'සමෘද්ධි අංශය': 'Samurdhi',
+                      'ඉඩම් අංශය': 'Lands',
+                      'සංවර්ධන අංශය': 'Development',
+                      'ග්‍රාම නිලධාරී අංශය': 'Grama Niladhari',
+                      'සමාජ සේවා අංශය': 'Social Services',
+                      'විශ්‍රාම වැටුප් අංශය': 'Pensions',
+                    };
+                    if (enMap[val] && !form.DIVISION_ENGLISH) {
+                      setField('DIVISION_ENGLISH', enMap[val]);
+                    }
+                  }}
+                  placeholder="අංශය තෝරන්න (Select 1–10)"
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+                />
+                <datalist id="pfms-ds-10-divisions">
+                  <option value="ආයතන අංශය">01. Establishments</option>
+                  <option value="පාලන අංශය">02. Administration</option>
+                  <option value="ගිණුම් අංශය">03. Accounts</option>
+                  <option value="රෙජිස්ට්‍රාර් අංශය">04. Registrar</option>
+                  <option value="සමෘද්ධි අංශය">05. Samurdhi</option>
+                  <option value="ඉඩම් අංශය">06. Lands</option>
+                  <option value="සංවර්ධන අංශය">07. Development</option>
+                  <option value="ග්‍රාම නිලධාරී අංශය">08. Grama Niladhari</option>
+                  <option value="සමාජ සේවා අංශය">09. Social Services</option>
+                  <option value="විශ්‍රාම වැටුප් අංශය">10. Pensions (Staff Officer: Accountant)</option>
+                </datalist>
+              </div>
               {renderInput('EMPLOYMENT_STATUS', 'EMPLOYMENT_STATUS', 'text', 'ස්ථිර')}
               {renderInput('PHONE_NO', 'PHONE_NO', 'text', '071XXXXXXX')}
               {renderInput('WHATSAPP_NO', 'WHATSAPP_NO', 'text', '071XXXXXXX')}
