@@ -605,4 +605,128 @@ export interface AiUsageQuotaRecord {
   updatedAt?: unknown;
 }
 
+// --- 2027 Digital Transformation Suite ---
 
+export type CitizenRequestStatus =
+  | 'submitted'
+  | 'in_review'
+  | 'approved'
+  | 'completed'
+  | 'rejected';
+
+export type CitizenServiceCategory =
+  | 'certificate'
+  | 'permit_license'
+  | 'land_matter'
+  | 'business_reg'
+  | 'social_welfare'
+  | 'general_inquiry';
+
+export interface CitizenRequestRecord {
+  id: string;
+  refCode: string;
+  officeId: string;
+  districtId: string;
+  serviceCategory: CitizenServiceCategory;
+  serviceType: string;
+  branchName: string;
+  citizenName: string;
+  nic: string;
+  phone: string;
+  address?: string;
+  gramaNiladhariDiv?: string;
+  description: string;
+  status: CitizenRequestStatus;
+  publicNote?: string;
+  internalRemarks?: string;
+  assignedOfficerUid?: string;
+  assignedOfficerName?: string;
+  submittedDate: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type AppointmentStatus = 'booked' | 'confirmed' | 'completed' | 'cancelled';
+
+export interface ServiceAppointmentRecord {
+  id: string;
+  refCode: string;
+  officeId: string;
+  districtId: string;
+  branchName: string;
+  serviceType: string;
+  citizenName: string;
+  nic: string;
+  phone: string;
+  preferredDate: string;
+  timeSlot: string;
+  notes?: string;
+  status: AppointmentStatus;
+  publicNote?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+/** PII-free public status mirror for tracking/QR verification without login. */
+export interface CitizenStatusIndexRecord {
+  id: string;
+  refCode: string;
+  officeId: string;
+  districtId: string;
+  entryType: 'request' | 'appointment';
+  serviceType: string;
+  branchName: string;
+  status: CitizenRequestStatus | AppointmentStatus;
+  publicNote?: string;
+  submittedDate: string;
+  appointmentSlot?: string;
+  updatedAt?: unknown;
+}
+
+export type PaymentMethod = 'govpay' | 'lanka_qr' | 'bank_transfer' | 'cash';
+
+export type PaymentFeeCategory =
+  | 'certificate_fee'
+  | 'business_reg'
+  | 'land_fee'
+  | 'permit_fee'
+  | 'copies_other';
+
+export type PaymentStatus = 'recorded' | 'verified' | 'disputed';
+
+export interface DigitalPaymentRecord {
+  id: string;
+  paymentRef: string;
+  officeId: string;
+  districtId: string;
+  feeCategory: PaymentFeeCategory;
+  method: PaymentMethod;
+  amountLkr: number;
+  payerName: string;
+  payerNic?: string;
+  citizenRefNo?: string;
+  branchName: string;
+  receiptRef: string;
+  paymentDate: string;
+  status: PaymentStatus;
+  remarks?: string;
+  recordedByUid: string;
+  recordedByName: string;
+  verifiedByUid?: string;
+  verifiedByName?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type A11yFontScale = 'sm' | 'md' | 'lg' | 'xl';
+
+export interface AccessibilityPrefs {
+  fontScale: A11yFontScale;
+  highContrast: boolean;
+  reduceMotion: boolean;
+  underlineLinks: boolean;
+}

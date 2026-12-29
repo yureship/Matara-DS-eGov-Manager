@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Clock,
   FileSpreadsheet,
+  Globe,
   IdCard,
   KeyRound,
   MailCheck,
@@ -13,6 +14,7 @@ import {
 import { AppLanguage, StaffMember, ThemeMode } from '../types';
 import { APP_STRINGS, t } from '../utils/i18n';
 import { SriLankaEmblem, StateEmblemWatermark } from './SriLankaEmblem';
+import { AccessibilityToolbar } from './AccessibilityToolbar';
 
 interface SignedOutPortalProps {
   onSignIn: () => void;
@@ -25,6 +27,7 @@ interface SignedOutPortalProps {
   onSetLang: (lang: AppLanguage) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  onOpenCitizenPortal?: () => void;
 }
 
 export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
@@ -38,6 +41,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
   onSetLang,
   theme,
   onToggleTheme,
+  onOpenCitizenPortal,
 }) => {
   const [authMode, setAuthMode] = useState<'nic' | 'google' | 'email' | 'reset'>('nic');
   const [nic, setNic] = useState('');
@@ -185,6 +189,8 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
             ))}
           </div>
 
+          <AccessibilityToolbar lang={lang} compact />
+
           <button
             type="button"
             onClick={onToggleTheme}
@@ -279,6 +285,26 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
               </p>
             </div>
           </div>
+
+          {onOpenCitizenPortal && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onOpenCitizenPortal}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-2xl border border-emerald-400/60 bg-emerald-600/95 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-emerald-700 transition cursor-pointer"
+              >
+                <Globe className="w-4 h-4 shrink-0" />
+                <span>
+                  {t(
+                    lang,
+                    'මහජන e-සේවා පෝටලය (පිවිසුම් නොමැතිව අයදුම් කරන්න / QR පරීක්ෂාව)',
+                    'Public Citizen e-Service Portal (Apply / Track QR / Book Appointment)',
+                    'பொது e-சேவை இணையதளம் (விண்ணப்பம் / QR / சந்திப்பு)'
+                  )}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Sign-in Card */}

@@ -13,9 +13,12 @@ import {
   ClipboardCheck,
   ClipboardList,
   Compass,
+  Cpu,
+  CreditCard,
   FileSpreadsheet,
   FolderKanban,
   FolderOpen,
+  Globe,
   HeartHandshake,
   Inbox,
   KeyRound,
@@ -219,6 +222,10 @@ import {
 import { DistrictConsolidationWorkspace } from './components/DistrictConsolidationWorkspace';
 import { QrVerifyPortalModal } from './components/DigitalQrApprovalStamp';
 import { HelpChatbotWidget } from './components/HelpChatbotWidget';
+import { AccessibilityToolbar } from './components/AccessibilityToolbar';
+import { PublicCitizenPortal } from './components/PublicCitizenPortal';
+import { DigitalPaymentsHub } from './components/DigitalPaymentsHub';
+import { DtuDashboardWorkspace } from './components/DtuDashboardWorkspace';
 import {
   downloadFullOfficeExcelBackup,
   downloadFullOfficeJsonBackup,
@@ -229,6 +236,9 @@ type ActiveView =
   | 'social_services'
   | DashboardGovernanceView
   | 'district_hub'
+  | 'citizen_services'
+  | 'digital_payments'
+  | 'dtu_dashboard'
   | 'progress'
   | 'leave_management'
   | 'personal_files'
@@ -296,6 +306,10 @@ function WorkspaceApp() {
   const [identity, setIdentity] = useState<ResolvedIdentity | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [showCitizenPortal, setShowCitizenPortal] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('view') === 'citizen';
+  });
 
   // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS + ?verify= QR lookup)
   const initialRoute = useMemo(() => {
@@ -926,6 +940,31 @@ function WorkspaceApp() {
   }
 
   if (!user) {
+    if (showCitizenPortal) {
+      return (
+        <>
+          <PublicCitizenPortal
+            mode="public"
+            lang={lang}
+            onChangeLang={setLang}
+            darkMode={theme === 'dark'}
+            onToggleDarkMode={toggleTheme}
+            onBackToStaffLogin={() => {
+              setShowCitizenPortal(false);
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('view');
+                url.searchParams.delete('ref');
+                window.history.replaceState({}, '', url.pathname + url.search);
+              }
+            }}
+          />
+          <PWAInstallButton lang={lang} variant="floating" />
+          <OfflineIndicator lang={lang} />
+        </>
+      );
+    }
+
     return (
       <>
         <SignedOutPortal
@@ -939,6 +978,14 @@ function WorkspaceApp() {
           onSetLang={setLang}
           theme={theme}
           onToggleTheme={toggleTheme}
+          onOpenCitizenPortal={() => {
+            setShowCitizenPortal(true);
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.set('view', 'citizen');
+              window.history.replaceState({}, '', url.pathname + url.search);
+            }
+          }}
         />
         <PWAInstallButton lang={lang} variant="floating" />
         <OfflineIndicator lang={lang} />
@@ -1698,6 +1745,51 @@ function WorkspaceApp() {
           );
         })}
 
+        {/* 2027 Digital Transformation Suite (DTU) */}
+        <div className="pt-3.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-purple-200 dark:text-emerald-300/90">
+          {t(lang, '2027 ඩිජිටල් පරිවර්තනය (DTU)', '2027 Digital Suite (DTU)', '2027 டிஜிட்டல் மாற்றம் (DTU)')}
+        </div>
+        {(
+          [
+            {
+              id: 'dtu_dashboard',
+              Icon: Cpu,
+              label: t(lang, 'DTU මෙහෙයුම් පුවරුව (2027)', 'DTU Command Dashboard', 'DTU பலகை'),
+            },
+            {
+              id: 'citizen_services',
+              Icon: Globe,
+              label: t(lang, 'මහජන e-සේවා / හමුවීම්', 'Citizen e-Services & Queue', 'பொது e-சேவைகள்'),
+            },
+            {
+              id: 'digital_payments',
+              Icon: CreditCard,
+              label: t(lang, 'GovPay & LankaQR ගෙවීම්', 'GovPay & LankaQR Hub', 'GovPay & LankaQR'),
+            },
+          ] as const
+        ).map((item) => {
+          const IconComp = item.Icon;
+          const isAct = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveView(item.id);
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
+                isAct
+                  ? 'bg-white text-purple-900 font-bold dark:bg-emerald-600 dark:text-white'
+                  : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
+              }`}
+            >
+              <IconComp className="w-4 h-4 shrink-0" />
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+
         {/* Office Operations (+ Leave Management & Personal Files) */}
         <div className="pt-3.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-purple-200 dark:text-cyan-300/80">
           {APP_STRINGS.nav.officeOpsGroup[lang]}
@@ -2035,6 +2127,8 @@ function WorkspaceApp() {
                 <span className="hidden md:inline">{t(lang, 'QR සත්‍යාපනය', 'QR Verify', 'QR சரிபார்')}</span>
               </button>
 
+              <AccessibilityToolbar lang={lang} compact />
+
               <div className="relative shrink-0">
                 <button
                   type="button"
@@ -2252,7 +2346,7 @@ function WorkspaceApp() {
         )}
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto pb-12">
+        <main id="main-content" className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto pb-12">
           {loadingData && subjectRecords.length === 0 && beneficiaries.length === 0 ? (
             <div className="glass-surface rounded-2xl p-8 space-y-4">
               <div className="h-6 w-56 rounded-lg bg-slate-900/10 dark:bg-white/10 animate-pulse" />
@@ -2560,6 +2654,62 @@ function WorkspaceApp() {
                   currentOfficeName={activeOfficeDisplayName}
                   onRefresh={() => loadWorkspaceData(identity)}
                   onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
+                />
+              )}
+
+              {activeView === 'citizen_services' && (
+                <PublicCitizenPortal
+                  mode="staff"
+                  lang={lang}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  officeName={activeOfficeDisplayName}
+                  actorUid={user.uid}
+                  actorName={currentOfficerName}
+                  canDelete={
+                    showAdminTab ||
+                    [
+                      'divisional_secretary',
+                      'assistant_ds',
+                      'administrative_officer',
+                      'district_secretary',
+                      'district_admin',
+                      'system_admin',
+                    ].includes(identity.effectiveRole || '')
+                  }
+                />
+              )}
+
+              {activeView === 'digital_payments' && (
+                <DigitalPaymentsHub
+                  lang={lang}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  officeName={activeOfficeDisplayName}
+                  actorUid={user.uid}
+                  actorName={currentOfficerName}
+                  canDelete={
+                    showAdminTab ||
+                    [
+                      'divisional_secretary',
+                      'assistant_ds',
+                      'administrative_officer',
+                      'district_secretary',
+                      'district_admin',
+                      'system_admin',
+                    ].includes(identity.effectiveRole || '')
+                  }
+                />
+              )}
+
+              {activeView === 'dtu_dashboard' && (
+                <DtuDashboardWorkspace
+                  lang={lang}
+                  officeId={identity.officeId}
+                  officeName={activeOfficeDisplayName}
+                  staffMembers={staffMembers}
+                  governancePlans={governancePlans}
+                  onNavigate={(v) => setActiveView(v)}
                 />
               )}
 
