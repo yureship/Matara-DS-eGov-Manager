@@ -343,14 +343,25 @@ const UI_TEXT = {
 
 export function HelpChatbotWidget({
   lang,
-  mode = 'staff',
+  mode,
   activeView,
   roleLabel,
   officeName,
   onOpenCitizenPortal,
 }: HelpChatbotWidgetProps) {
-  const isCitizen = mode === 'citizen';
-  const t = UI_TEXT[mode][lang] || UI_TEXT[mode].si;
+  const effectiveMode: 'staff' | 'citizen' =
+    mode === 'citizen' ||
+    mode === 'staff'
+      ? mode
+      : activeView === 'login' ||
+          activeView.startsWith('citizen') ||
+          roleLabel === 'Citizen' ||
+          roleLabel === 'Guest / Sign-In'
+        ? 'citizen'
+        : 'staff';
+
+  const isCitizen = effectiveMode === 'citizen';
+  const t = UI_TEXT[effectiveMode][lang] || UI_TEXT[effectiveMode].si;
   const faqs = isCitizen ? CITIZEN_FAQS : STAFF_FAQS;
 
   const [isOpen, setIsOpen] = useState(false);
@@ -359,6 +370,10 @@ export function HelpChatbotWidget({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setMessages([]);
+  }, [effectiveMode]);
 
   useEffect(() => {
     if (isOpen) {
@@ -450,7 +465,7 @@ export function HelpChatbotWidget({
         body: JSON.stringify({
           message: trimmed,
           lang,
-          mode,
+          mode: effectiveMode,
           activeView,
           roleLabel,
           officeName,
