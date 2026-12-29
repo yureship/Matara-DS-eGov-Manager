@@ -15,7 +15,7 @@
     },
     "StaffMember": {
       "title": "StaffMember",
-      "description": "Matara DS staff member with role (Subject Officer, Records Officer, Section Head, DS, ADS, System Admin), NIC, 8-branch (B01-B08), 16-section & custom officer subject assignments, photo, and granular permissions.",
+      "description": "Matara DS staff member with role (Subject Officer, Records Officer, Section Head, DS, ADS, System Admin), NIC, 10-branch (B01-B09 Pensions + Social Services), 16-section & custom officer subject assignments, photo, and granular permissions.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
