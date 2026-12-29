@@ -65,6 +65,12 @@ export const WEEKDAY_NAMES_SHORT: Record<Lang, string[]> = {
   ta: ['ஞாயி', 'திங்', 'செவ்', 'புதன்', 'வியா', 'வெள்', 'சனி'],
 };
 
+export const WEEKDAY_NAMES_MOBILE: Record<Lang, string[]> = {
+  en: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+  si: ['ඉරි', 'සඳු', 'අඟ', 'බදා', 'බ්‍රහ', 'සිකු', 'සෙන'],
+  ta: ['ஞா', 'தி', 'செ', 'பு', 'வி', 'வெ', 'ச'],
+};
+
 const HOLIDAY_NAMES_TA: Record<string, string> = {
   'Duruthu Full Moon Poya Day': 'துருது பௌர்ணமி போயா தினம்',
   'Tamil Thai Pongal Day': 'தமிழர் தைப்பொங்கல் தினம்',
@@ -77,7 +83,9 @@ const HOLIDAY_NAMES_TA: Record<string, string> = {
   'Good Friday': 'புனித வெள்ளி தினம்',
   'Day Prior to Sinhala & Tamil New Year': 'சிங்கள மற்றும் தமிழ் புத்தாண்டுக்கு முந்தைய தினம்',
   'Sinhala & Tamil New Year Day': 'சிங்கள மற்றும் தமிழ் புத்தாண்டு தினம்',
+  'May Day': 'மே தினம் (சர்வதேச தொழிலாளர் தினம்)',
   'May Day & Vesak Full Moon Poya Day': 'மே தினம் மற்றும் வெசாக் பௌர்ணமி போயா தினம்',
+  'Vesak Full Moon Poya Day': 'வெசாக் பௌர்ணமி போயா தினம்',
   'Day Following Vesak Full Moon Poya Day': 'வெசாக் பௌர்ணமிக்கு அடுத்த தினம்',
   'Id-Ul-Alha (Hadji Festival)': 'ஈதுல் அல்ஹா (ஹஜ் பெருநாள்)',
   'Adhi Poson Full Moon Poya Day': 'அதி பொசொன் பௌர்ணமி போயா தினம்',

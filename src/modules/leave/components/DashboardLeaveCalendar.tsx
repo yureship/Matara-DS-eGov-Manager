@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, UserCheck, Building2, Sparkles
 import type { Lang } from '../lib/i18n.ts';
 import {
   MONTH_NAMES_FULL,
+  WEEKDAY_NAMES_MOBILE,
   WEEKDAY_NAMES_SHORT,
   getLeaveStatusLabel,
   getLeaveTypeLabel,
@@ -38,13 +39,17 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
   const currentYear = now.getFullYear();
 
   const availableYears = useMemo(() => {
-    const yrs = new Set<number>([currentYear, currentYear - 1, currentYear + 1]);
+    const yrs = new Set<number>([currentYear, currentYear - 1, currentYear + 1, 2026, 2027]);
+    for (const h of holidays) {
+      const y = Number(h.date.slice(0, 4));
+      if (Number.isFinite(y) && y >= 2020 && y <= 2035) yrs.add(y);
+    }
     for (const r of requests) {
       const y = Number(r.startDate.slice(0, 4));
       if (Number.isFinite(y) && y >= 2020 && y <= 2035) yrs.add(y);
     }
     return Array.from(yrs).sort((a, b) => b - a);
-  }, [requests, currentYear]);
+  }, [requests, holidays, currentYear]);
 
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth());
@@ -63,6 +68,7 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
 
   const monthNames = MONTH_NAMES_FULL[lang];
   const weekdayNames = WEEKDAY_NAMES_SHORT[lang];
+  const mobileWeekdayNames = WEEKDAY_NAMES_MOBILE[lang];
 
   const daysInMonth = useMemo(() => {
     return new Date(selectedYear, selectedMonth + 1, 0).getDate();
@@ -160,15 +166,15 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
   }, [selectedDate, holidayMap, monthLeavesByDate]);
 
   return (
-    <section className="glass-surface rounded-2xl p-6 space-y-5">
+    <section className="glass-surface rounded-2xl p-3 sm:p-6 space-y-4 sm:space-y-5">
       {/* Header & Month Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-sky-500/15 dark:bg-cyan-500/20 border border-sky-400/30 dark:border-cyan-400/35 text-sky-700 dark:text-cyan-300 flex items-center justify-center shrink-0">
             <CalendarDays className="w-4 h-4" />
           </div>
-          <div>
-            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
               {t(lang, 'leaveCalendarTitle')} — {monthNames[selectedMonth]} {selectedYear}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300">{t(lang, 'leaveCalendarSub')}</p>
@@ -265,28 +271,29 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
       </div>
 
       {/* Calendar Grid + Selected Day Details */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <div className="xl:col-span-8 rounded-xl bg-white/60 dark:bg-slate-950/50 border border-white/80 dark:border-white/10 p-3 sm:p-4">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
+        <div className="xl:col-span-8 rounded-xl bg-white/60 dark:bg-slate-950/50 border border-white/80 dark:border-white/10 p-2 sm:p-4">
           {/* Weekday Headers */}
-          <div className="grid grid-cols-7 gap-1.5 mb-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5 sm:mb-2">
             {weekdayNames.map((wd, idx) => (
               <div
                 key={wd}
-                className={`text-center text-[11px] font-semibold py-1 ${
+                className={`text-center text-[10px] sm:text-[11px] font-semibold py-1 truncate ${
                   idx === 0 || idx === 6
                     ? 'text-rose-700 dark:text-rose-300'
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                {wd}
+                <span className="sm:hidden">{mobileWeekdayNames[idx]}</span>
+                <span className="hidden sm:inline">{wd}</span>
               </div>
             ))}
           </div>
 
           {/* Day Cells */}
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
             {Array.from({ length: leadingEmptyCells }).map((_, idx) => (
-              <div key={`empty-${idx}`} className="min-h-[68px] sm:min-h-[78px] rounded-lg bg-slate-100/30 dark:bg-white/[0.02]" />
+              <div key={`empty-${idx}`} className="min-h-[54px] sm:min-h-[78px] rounded-lg bg-slate-100/30 dark:bg-white/[0.02]" />
             ))}
 
             {Array.from({ length: daysInMonth }).map((_, idx) => {
@@ -308,7 +315,7 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
                   key={iso}
                   type="button"
                   onClick={() => setSelectedDate(iso)}
-                  className={`min-h-[68px] sm:min-h-[78px] p-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${
+                  className={`min-h-[54px] sm:min-h-[78px] p-1 sm:p-1.5 rounded-lg border text-left flex flex-col justify-between transition-all overflow-hidden ${
                     isSelected
                       ? 'bg-sky-50/95 dark:bg-cyan-500/20 border-sky-500 dark:border-cyan-400 shadow-sm ring-1 ring-sky-400/50 dark:ring-cyan-400/40'
                       : holiday

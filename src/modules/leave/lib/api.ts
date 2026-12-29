@@ -487,13 +487,17 @@ export async function loadAllFromGoogleSheet(): Promise<{
   });
 }
 
-export async function ssoLoginWithFirebaseToken<TUser = unknown>(idToken: string): Promise<{
+export async function ssoLoginWithFirebaseToken<TUser = unknown, TBootstrap = unknown>(
+  idToken: string,
+  includeBootstrap = false
+): Promise<{
   token: string;
   user: TUser;
+  bootstrap?: TBootstrap;
 }> {
-  return apiRequest<{ token: string; user: TUser }>('/api/auth/sso-firebase', {
+  return apiRequest<{ token: string; user: TUser; bootstrap?: TBootstrap }>('/api/auth/sso-firebase', {
     method: 'POST',
-    body: { idToken },
+    body: includeBootstrap ? { idToken, includeBootstrap: true } : { idToken },
   });
 }
 

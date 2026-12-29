@@ -38,11 +38,12 @@ import {
   DEFAULT_DESIGNATIONS,
   DEFAULT_DIVISIONS,
   DEFAULT_GN_DIVISIONS,
-  DEFAULT_HOLIDAYS_2026,
+  DEFAULT_HOLIDAYS,
   calculateWorkingDays,
   createInitialBalance,
   getDefaultPastYearBalance,
   isWeekendHolidayLeaveEligible,
+  mergeWithDefaultHolidays,
   normalizeHalfDayEdge,
   validateLeaveAgainstCode,
 } from './leaveRules.ts';
@@ -257,7 +258,7 @@ async function getOfficeConfig(ctx: LeaveFirestoreContext): Promise<{
       };
       return {
         rules: { ...DEFAULT_CIRCULAR_RULES, ...(d.rules || {}) },
-        holidays: Array.isArray(d.holidays) ? d.holidays : DEFAULT_HOLIDAYS_2026,
+        holidays: mergeWithDefaultHolidays(Array.isArray(d.holidays) ? d.holidays : DEFAULT_HOLIDAYS),
         catalogs: {
           divisions: d.catalogs?.divisions?.length ? d.catalogs.divisions : DEFAULT_DIVISIONS,
           designations: d.catalogs?.designations?.length ? d.catalogs.designations : DEFAULT_DESIGNATIONS,
@@ -271,7 +272,7 @@ async function getOfficeConfig(ctx: LeaveFirestoreContext): Promise<{
   }
   return {
     rules: { ...DEFAULT_CIRCULAR_RULES },
-    holidays: [...DEFAULT_HOLIDAYS_2026],
+    holidays: [...DEFAULT_HOLIDAYS],
     catalogs: {
       divisions: [...DEFAULT_DIVISIONS],
       designations: [...DEFAULT_DESIGNATIONS],
@@ -321,13 +322,18 @@ async function saveOfficeConfig(
   }
 }
 
-async function loadMergedUsers(
-  ctx: LeaveFirestoreContext,
-  rules: CircularRules
-): Promise<{ users: StaffUser[]; savedMap: Map<string, StaffUser> }> {
+async function fetchStaffProfilesSnap(ctx: LeaveFirestoreContext) {
   const safeOfficeId = cleanIdPart(ctx.officeId, 'MATARA_KS');
   const q = query(collection(db, 'leave_staff_profiles'), where('officeId', '==', safeOfficeId), limit(600));
-  const snap = await getDocs(q);
+  return getDocs(q);
+}
+
+async function loadMergedUsers(
+  ctx: LeaveFirestoreContext,
+  rules: CircularRules,
+  prefetchedSnap?: Awaited<ReturnType<typeof fetchStaffProfilesSnap>>
+): Promise<{ users: StaffUser[]; savedMap: Map<string, StaffUser> }> {
+  const snap = prefetchedSnap || (await fetchStaffProfilesSnap(ctx));
 
   const savedMap = new Map<string, StaffUser>();
   for (const d of snap.docs) {
@@ -696,8 +702,11 @@ async function resolveCurrentLeaveUser(ctx: LeaveFirestoreContext): Promise<{
   savedMap: Map<string, StaffUser>;
   cfg: Awaited<ReturnType<typeof getOfficeConfig>>;
 }> {
-  const cfg = await getOfficeConfig(ctx);
-  const { users, savedMap } = await loadMergedUsers(ctx, cfg.rules);
+  const [cfg, profilesSnap] = await Promise.all([
+    getOfficeConfig(ctx),
+    fetchStaffProfilesSnap(ctx),
+  ]);
+  const { users, savedMap } = await loadMergedUsers(ctx, cfg.rules, profilesSnap);
   const actorUid = getActorUid(ctx);
   const found = users.find((u) => u.id === actorUid);
   if (found) {
@@ -802,8 +811,10 @@ export async function handleFirestoreLeaveApi<T>(
   }
 
   if (path === '/api/leaves' && m === 'POST') {
-    const { me, users, cfg } = await resolveCurrentLeaveUser(ctx);
-    const existingRequests = await fetchLeaveRequests(ctx);
+    const [{ me, users, cfg }, existingRequests] = await Promise.all([
+      resolveCurrentLeaveUser(ctx),
+      fetchLeaveRequests(ctx),
+    ]);
     const leaveType = String(body.leaveType || 'CASUAL') as LeaveType;
     const startDate = String(body.startDate || '');
     const endDate = String(body.endDate || startDate);
@@ -903,7 +914,7 @@ export async function handleFirestoreLeaveApi<T>(
       updatedAt: serverTimestamp(),
     });
 
-    await appendLeaveAudit(ctx, me, 'SUBMIT_LEAVE', id, `Submitted ${reqObj.leaveType} leave (${reqObj.refNumber}, ${reqObj.workingDays}d)`);
+    void appendLeaveAudit(ctx, me, 'SUBMIT_LEAVE', id, `Submitted ${reqObj.leaveType} leave (${reqObj.refNumber}, ${reqObj.workingDays}d)`);
     return { request: reqObj } as T;
   }
 

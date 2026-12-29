@@ -531,6 +531,65 @@ export const DEFAULT_HOLIDAYS_2026: HolidayEntry[] = [
   { id: 'hol-2026-12-25', date: '2026-12-25', name: 'Christmas Day', nameSi: 'නත්තල් දිනය', category: 'PUBLIC' },
 ];
 
+// Official Sri Lanka Public, Bank & Full Moon Poya Holidays — 2027 (Extraordinary Gazette No. 2493/05)
+export const DEFAULT_HOLIDAYS_2027: HolidayEntry[] = [
+  { id: 'hol-2027-01-15', date: '2027-01-15', name: 'Tamil Thai Pongal Day', nameSi: 'තෛපොංගල් දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-01-22', date: '2027-01-22', name: 'Duruthu Full Moon Poya Day', nameSi: 'දුරුතු පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-02-04', date: '2027-02-04', name: 'National Independence Day', nameSi: 'ජාතික නිදහස් දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-02-20', date: '2027-02-20', name: 'Navam Full Moon Poya Day', nameSi: 'නවම් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-03-06', date: '2027-03-06', name: 'Mahasivarathri Day', nameSi: 'මහා ශිවරාත්‍රී දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-03-10', date: '2027-03-10', name: 'Id-Ul-Fitr (Ramazan Festival)', nameSi: 'ඊදුල් ෆිත්ර් (රාමසාන් උත්සවය)', category: 'PUBLIC' },
+  { id: 'hol-2027-03-22', date: '2027-03-22', name: 'Medin Full Moon Poya Day', nameSi: 'මැදින් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-03-26', date: '2027-03-26', name: 'Good Friday', nameSi: 'මහ සිකුරාදා දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-04-13', date: '2027-04-13', name: 'Day Prior to Sinhala & Tamil New Year', nameSi: 'සිංහල හා දෙමළ අලුත් අවුරුදු පෙර දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-04-14', date: '2027-04-14', name: 'Sinhala & Tamil New Year Day', nameSi: 'සිංහල හා දෙමළ අලුත් අවුරුදු දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-04-20', date: '2027-04-20', name: 'Bak Full Moon Poya Day', nameSi: 'බක් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-05-01', date: '2027-05-01', name: 'May Day', nameSi: 'මැයි දිනය (ජාත්‍යන්තර කම්කරු දිනය)', category: 'PUBLIC' },
+  { id: 'hol-2027-05-17', date: '2027-05-17', name: 'Id-Ul-Alha (Hadji Festival)', nameSi: 'ඊදුල් අල්හා (හජ් උත්සවය)', category: 'PUBLIC' },
+  { id: 'hol-2027-05-19', date: '2027-05-19', name: 'Vesak Full Moon Poya Day', nameSi: 'වෙසක් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-05-20', date: '2027-05-20', name: 'Day Following Vesak Full Moon Poya Day', nameSi: 'වෙසක් පෝයට පසු දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-06-18', date: '2027-06-18', name: 'Poson Full Moon Poya Day', nameSi: 'පොසොන් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-07-18', date: '2027-07-18', name: 'Esala Full Moon Poya Day', nameSi: 'ඇසළ පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-08-15', date: '2027-08-15', name: 'Milad-Un-Nabi (Holy Prophet Birthday)', nameSi: 'නබි නායක තුමාගේ උපන් දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-08-16', date: '2027-08-16', name: 'Nikini Full Moon Poya Day', nameSi: 'නිකිණි පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-09-15', date: '2027-09-15', name: 'Binara Full Moon Poya Day', nameSi: 'බිනර පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-10-15', date: '2027-10-15', name: 'Vap Full Moon Poya Day', nameSi: 'වප් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-10-28', date: '2027-10-28', name: 'Deepavali Festival Day', nameSi: 'දීපවාලි උත්සව දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-11-13', date: '2027-11-13', name: 'Il Full Moon Poya Day', nameSi: 'ඉල් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-12-13', date: '2027-12-13', name: 'Unduvap Full Moon Poya Day', nameSi: 'උඳුවප් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-12-25', date: '2027-12-25', name: 'Christmas Day', nameSi: 'නත්තල් දිනය', category: 'PUBLIC' },
+];
+
+export const DEFAULT_HOLIDAYS: HolidayEntry[] = [
+  ...DEFAULT_HOLIDAYS_2026,
+  ...DEFAULT_HOLIDAYS_2027,
+];
+
+/**
+ * Merges stored holidays with bundled gazetted defaults for any year that has
+ * no entries yet (e.g. legacy 2026-only configs automatically gain 2027 holidays
+ * without overwriting manual edits inside years that already exist).
+ */
+export function mergeWithDefaultHolidays(existing?: HolidayEntry[] | null): HolidayEntry[] {
+  const list = Array.isArray(existing) ? existing.filter((h) => h && h.date) : [];
+  if (list.length === 0) return [...DEFAULT_HOLIDAYS];
+
+  const byDate = new Map<string, HolidayEntry>();
+  const coveredYears = new Set<string>();
+  for (const h of list) {
+    byDate.set(h.date, h);
+    const yr = h.date.slice(0, 4);
+    if (/^\d{4}$/.test(yr)) coveredYears.add(yr);
+  }
+  for (const dh of DEFAULT_HOLIDAYS) {
+    const yr = dh.date.slice(0, 4);
+    if (!coveredYears.has(yr) && !byDate.has(dh.date)) {
+      byDate.set(dh.date, dh);
+    }
+  }
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function createInitialBalance(
   appointmentType: AppointmentType,
   rules: CircularRules,

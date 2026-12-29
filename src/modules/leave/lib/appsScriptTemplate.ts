@@ -169,6 +169,36 @@ var DEFAULT_HOLIDAYS_2026_GS = [
   { id: 'hol-2026-12-25', date: '2026-12-25', name: 'Christmas Day', nameSi: 'නත්තල් දිනය', category: 'PUBLIC' }
 ];
 
+var DEFAULT_HOLIDAYS_2027_GS = [
+  { id: 'hol-2027-01-15', date: '2027-01-15', name: 'Tamil Thai Pongal Day', nameSi: 'තෛපොංගල් දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-01-22', date: '2027-01-22', name: 'Duruthu Full Moon Poya Day', nameSi: 'දුරුතු පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-02-04', date: '2027-02-04', name: 'National Independence Day', nameSi: 'ජාතික නිදහස් දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-02-20', date: '2027-02-20', name: 'Navam Full Moon Poya Day', nameSi: 'නවම් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-03-06', date: '2027-03-06', name: 'Mahasivarathri Day', nameSi: 'මහා ශිවරාත්‍රී දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-03-10', date: '2027-03-10', name: 'Id-Ul-Fitr (Ramazan Festival)', nameSi: 'ඊදුල් ෆිත්ර් (රාමසාන් උත්සවය)', category: 'PUBLIC' },
+  { id: 'hol-2027-03-22', date: '2027-03-22', name: 'Medin Full Moon Poya Day', nameSi: 'මැදින් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-03-26', date: '2027-03-26', name: 'Good Friday', nameSi: 'මහ සිකුරාදා දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-04-13', date: '2027-04-13', name: 'Day Prior to Sinhala & Tamil New Year', nameSi: 'සිංහල හා දෙමළ අලුත් අවුරුදු පෙර දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-04-14', date: '2027-04-14', name: 'Sinhala & Tamil New Year Day', nameSi: 'සිංහල හා දෙමළ අලුත් අවුරුදු දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-04-20', date: '2027-04-20', name: 'Bak Full Moon Poya Day', nameSi: 'බක් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-05-01', date: '2027-05-01', name: 'May Day', nameSi: 'මැයි දිනය (ජාත්‍යන්තර කම්කරු දිනය)', category: 'PUBLIC' },
+  { id: 'hol-2027-05-17', date: '2027-05-17', name: 'Id-Ul-Alha (Hadji Festival)', nameSi: 'ඊදුල් අල්හා (හජ් උත්සවය)', category: 'PUBLIC' },
+  { id: 'hol-2027-05-19', date: '2027-05-19', name: 'Vesak Full Moon Poya Day', nameSi: 'වෙසක් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-05-20', date: '2027-05-20', name: 'Day Following Vesak Full Moon Poya Day', nameSi: 'වෙසක් පෝයට පසු දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-06-18', date: '2027-06-18', name: 'Poson Full Moon Poya Day', nameSi: 'පොසොන් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-07-18', date: '2027-07-18', name: 'Esala Full Moon Poya Day', nameSi: 'ඇසළ පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-08-15', date: '2027-08-15', name: 'Milad-Un-Nabi (Holy Prophet Birthday)', nameSi: 'නබි නායක තුමාගේ උපන් දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-08-16', date: '2027-08-16', name: 'Nikini Full Moon Poya Day', nameSi: 'නිකිණි පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-09-15', date: '2027-09-15', name: 'Binara Full Moon Poya Day', nameSi: 'බිනර පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-10-15', date: '2027-10-15', name: 'Vap Full Moon Poya Day', nameSi: 'වප් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-10-28', date: '2027-10-28', name: 'Deepavali Festival Day', nameSi: 'දීපවාලි උත්සව දිනය', category: 'PUBLIC' },
+  { id: 'hol-2027-11-13', date: '2027-11-13', name: 'Il Full Moon Poya Day', nameSi: 'ඉල් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-12-13', date: '2027-12-13', name: 'Unduvap Full Moon Poya Day', nameSi: 'උඳුවප් පුර පසළොස්වක පෝය දිනය', category: 'POYA' },
+  { id: 'hol-2027-12-25', date: '2027-12-25', name: 'Christmas Day', nameSi: 'නත්තල් දිනය', category: 'PUBLIC' }
+];
+
+var DEFAULT_HOLIDAYS_ALL_GS = DEFAULT_HOLIDAYS_2026_GS.concat(DEFAULT_HOLIDAYS_2027_GS);
+
 var HEADERS = {
   USERS: [
     'ID', 'EmployeeCode', 'FingerprintID', 'NIC', 'Username', 'Email', 'FullName', 'Designation',
@@ -1220,6 +1250,26 @@ function saveRequestsForYears_(ss, requests, targetYearsMap) {
   });
 }
 
+function appendRequestRowToSheet_(ss, reqObj, yr) {
+  var sheetName = SHEET_NAMES.REQUESTS_PREFIX + yr;
+  var sheet = ensureSheet_(ss, sheetName, HEADERS.REQUESTS);
+  var lastCol = Math.max(HEADERS.REQUESTS.length, sheet.getLastColumn());
+  var sheetHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  var rowObj = mapRequestToRow_(reqObj);
+  var rowArr = sheetHeaders.map(function (colName) {
+    return colName && rowObj.hasOwnProperty(colName) ? clampCell_(rowObj[colName]) : '';
+  });
+  var nextRow = sheet.getLastRow() + 1;
+  for (var ci = 0; ci < sheetHeaders.length; ci++) {
+    if (/(?:Date|Time|Month)$/.test(sheetHeaders[ci])) {
+      sheet.getRange(nextRow, ci + 1, 1, 1).setNumberFormat('@');
+    }
+  }
+  sheet.getRange(nextRow, 1, 1, sheetHeaders.length).setValues([rowArr]);
+}
+
 function mapFieldDutyToRow_(fd) {
   return {
     ID: fd.id || '',
@@ -1911,6 +1961,31 @@ function resolveFieldHoursGs_(outTime, inTime, serviceEndTime, rawHours) {
   return 0;
 }
 
+function mergeDefaultHolidaysGs_(holidays) {
+  var list = Array.isArray(holidays) ? holidays.slice() : [];
+  if (list.length === 0) {
+    return DEFAULT_HOLIDAYS_ALL_GS.slice();
+  }
+  var byDate = {};
+  var coveredYears = {};
+  list.forEach(function (h) {
+    if (h && h.date) {
+      byDate[h.date] = h;
+      var yr = String(h.date).slice(0, 4);
+      if (/^\d{4}$/.test(yr)) coveredYears[yr] = true;
+    }
+  });
+  DEFAULT_HOLIDAYS_ALL_GS.forEach(function (dh) {
+    var yr = dh.date.slice(0, 4);
+    if (!coveredYears[yr] && !byDate[dh.date]) {
+      byDate[dh.date] = dh;
+      list.push(dh);
+    }
+  });
+  list.sort(function (a, b) { return a.date.localeCompare(b.date); });
+  return list;
+}
+
 function loadHolidaysFromSheets_(ss) {
   var rawHolidays = readPrefixedAndLegacySheets_(ss, SHEET_NAMES.HOLIDAYS_PREFIX, SHEET_NAMES.LEGACY_HOLIDAYS);
   var holSeen = {};
@@ -1928,11 +2003,7 @@ function loadHolidaysFromSheets_(ss) {
       category: String(row.Category || 'PUBLIC').trim().toUpperCase()
     });
   });
-  if (holidays.length === 0) {
-    return DEFAULT_HOLIDAYS_2026_GS.slice();
-  }
-  holidays.sort(function (a, b) { return a.date.localeCompare(b.date); });
-  return holidays;
+  return mergeDefaultHolidaysGs_(holidays);
 }
 
 function saveHolidaysForYears_(ss, holidays, targetYearsMap) {
@@ -2816,6 +2887,87 @@ function computeStorageStatusGs_(ss) {
   };
 }
 
+function buildWorkspaceBootstrapGs_(ss, users, actor) {
+  var bwRules = loadRulesFromSheets_(ss);
+  var bwHols = loadHolidaysFromSheets_(ss);
+  var bwCats = loadCatalogsFromSheets_(ss);
+  var bwTrans = loadTranslationCache_(ss);
+
+  var superIdsBw = {};
+  users.forEach(function (u) { if (u.role === 'SUPER_ADMIN') superIdsBw[u.id] = true; });
+
+  var bwAllReqs = loadRequestsFromSheets_(ss);
+  var bwReqs = maskLeavesForNonSuper_(bwAllReqs, users, actor);
+  if (actor.role === 'USER') {
+    bwReqs = bwReqs.filter(function (r) {
+      return r.userId === actor.id || r.coveringOfficerId === actor.id ||
+        r.recommendOfficerId === actor.id || r.approveOfficerId === actor.id;
+    });
+  }
+
+  var canSeeAllWorkflowBw =
+    actor.role === 'SUPER_ADMIN' ||
+    actor.role === 'SYSTEM_ADMIN' ||
+    actor.role === 'LEAVE_OFFICER' ||
+    Boolean(actor.isClaimOfficer) ||
+    Boolean(actor.isAccountsBranchOfficer) ||
+    Boolean(actor.isFinancialOfficer) ||
+    Boolean(actor.isPayApproveOfficer) ||
+    Boolean(actor.isAccountant);
+
+  var bwAllFd = loadFieldDutiesFromSheets_(ss);
+  var bwFdPool = actor.role === 'SUPER_ADMIN' ? bwAllFd : bwAllFd.filter(function (fd) { return !superIdsBw[fd.userId]; });
+  var bwFieldDuties = canSeeAllWorkflowBw ? bwFdPool : bwFdPool.filter(function (fd) { return fd.userId === actor.id || fd.approveOfficerId === actor.id; });
+
+  var bwAllG177 = loadGeneral177FromSheets_(ss);
+  var bwG177Pool = actor.role === 'SUPER_ADMIN' ? bwAllG177 : bwAllG177.filter(function (c) { return !superIdsBw[c.userId]; });
+  var bwClaims = canSeeAllWorkflowBw ? bwG177Pool : bwG177Pool.filter(function (c) { return c.userId === actor.id; });
+
+  var bwAllAtt = loadAttendanceFromSheets_(ss);
+  var bwAttPool = actor.role === 'SUPER_ADMIN' ? bwAllAtt : bwAllAtt.filter(function (a) { return !superIdsBw[a.userId]; });
+  var bwAttendance = canSeeAllWorkflowBw ? bwAttPool : bwAttPool.filter(function (a) { return a.userId === actor.id || a.overtimeApproveOfficerId === actor.id; });
+
+  var bwAllAcks = loadMissedAcksFromSheets_(ss);
+  var bwAckPool = actor.role === 'SUPER_ADMIN' ? bwAllAcks : bwAllAcks.filter(function (m) { return !superIdsBw[m.userId]; });
+  var bwMissedAcks = canSeeAllWorkflowBw ? bwAckPool : bwAckPool.filter(function (m) { return m.userId === actor.id; });
+
+  var bwCovering = users.filter(function (u) {
+    return u.active && u.role !== 'SUPER_ADMIN' && u.id !== actor.id;
+  }).map(function (u) {
+    return {
+      id: u.id, employeeCode: u.employeeCode, fingerprintId: u.fingerprintId, nic: u.nic, fullName: u.fullName,
+      designation: u.designation, division: u.division, gnDivision: u.gnDivision,
+      workStation: u.workStation, fingerprintPolicy: u.fingerprintPolicy, fingerprintRequiredDay: u.fingerprintRequiredDay,
+      role: u.role, isClaimOfficer: Boolean(u.isClaimOfficer),
+      isAccountsBranchOfficer: Boolean(u.isAccountsBranchOfficer),
+      isFinancialOfficer: Boolean(u.isFinancialOfficer),
+      isPayApproveOfficer: Boolean(u.isPayApproveOfficer),
+      isAccountant: Boolean(u.isAccountant),
+      avatarUrl: u.avatarUrl
+    };
+  });
+
+  var bwUsers = [];
+  if (canSeeAllWorkflowBw) {
+    bwUsers = actor.role === 'SUPER_ADMIN' ? users : users.filter(function (u) { return u.role !== 'SUPER_ADMIN'; });
+  }
+
+  return {
+    user: actor,
+    rules: bwRules,
+    holidays: bwHols,
+    catalogs: bwCats,
+    translations: bwTrans,
+    requests: bwReqs,
+    fieldDuties: bwFieldDuties,
+    claims: bwClaims,
+    attendance: bwAttendance,
+    missedAcks: bwMissedAcks,
+    staff: bwCovering,
+    users: bwUsers
+  };
+}
+
 function maskLeavesForNonSuper_(requests, users, actor) {
   if (actor.role === 'SUPER_ADMIN') return requests;
   var superIds = {};
@@ -3181,7 +3333,11 @@ function handleServerlessApi_(ss, data) {
     clearRateLimitGs_(ssoNicNorm || ssoEmail);
     appendAuditGs_(ss, ssoMatched, 'AUTH_SSO_LOGIN', 'Signed in via Firebase SSO (' + (ssoMatched.nic || ssoMatched.username || ssoMatched.email) + ')');
     var ssoToken = signTokenGs_(ssoMatched, ssoCred.tokenVersion || 1);
-    return apiOk_({ token: ssoToken, user: ssoMatched });
+    var ssoPayload = { token: ssoToken, user: ssoMatched };
+    if (body && body.includeBootstrap === true) {
+      ssoPayload.bootstrap = buildWorkspaceBootstrapGs_(ss, ssoUsers, ssoMatched);
+    }
+    return apiOk_(ssoPayload);
   }
 
   // ---------- Authenticated Routes Below ----------
@@ -3225,84 +3381,7 @@ function handleServerlessApi_(ss, data) {
 
   // GET /api/bootstrap-workspace (single fast round-trip replacing 6-8 sequential calls on login/refresh)
   if (method === 'GET' && route === '/api/bootstrap-workspace') {
-    var bwRules = loadRulesFromSheets_(ss);
-    var bwHols = loadHolidaysFromSheets_(ss);
-    var bwCats = loadCatalogsFromSheets_(ss);
-    var bwTrans = loadTranslationCache_(ss);
-
-    var superIdsBw = {};
-    users.forEach(function (u) { if (u.role === 'SUPER_ADMIN') superIdsBw[u.id] = true; });
-
-    var bwAllReqs = loadRequestsFromSheets_(ss);
-    var bwReqs = maskLeavesForNonSuper_(bwAllReqs, users, actor);
-    if (actor.role === 'USER') {
-      bwReqs = bwReqs.filter(function (r) {
-        return r.userId === actor.id || r.coveringOfficerId === actor.id ||
-          r.recommendOfficerId === actor.id || r.approveOfficerId === actor.id;
-      });
-    }
-
-    var canSeeAllWorkflowBw =
-      actor.role === 'SUPER_ADMIN' ||
-      actor.role === 'SYSTEM_ADMIN' ||
-      actor.role === 'LEAVE_OFFICER' ||
-      Boolean(actor.isClaimOfficer) ||
-      Boolean(actor.isAccountsBranchOfficer) ||
-      Boolean(actor.isFinancialOfficer) ||
-      Boolean(actor.isPayApproveOfficer) ||
-      Boolean(actor.isAccountant);
-
-    var bwAllFd = loadFieldDutiesFromSheets_(ss);
-    var bwFdPool = actor.role === 'SUPER_ADMIN' ? bwAllFd : bwAllFd.filter(function (fd) { return !superIdsBw[fd.userId]; });
-    var bwFieldDuties = canSeeAllWorkflowBw ? bwFdPool : bwFdPool.filter(function (fd) { return fd.userId === actor.id || fd.approveOfficerId === actor.id; });
-
-    var bwAllG177 = loadGeneral177FromSheets_(ss);
-    var bwG177Pool = actor.role === 'SUPER_ADMIN' ? bwAllG177 : bwAllG177.filter(function (c) { return !superIdsBw[c.userId]; });
-    var bwClaims = canSeeAllWorkflowBw ? bwG177Pool : bwG177Pool.filter(function (c) { return c.userId === actor.id; });
-
-    var bwAllAtt = loadAttendanceFromSheets_(ss);
-    var bwAttPool = actor.role === 'SUPER_ADMIN' ? bwAllAtt : bwAllAtt.filter(function (a) { return !superIdsBw[a.userId]; });
-    var bwAttendance = canSeeAllWorkflowBw ? bwAttPool : bwAttPool.filter(function (a) { return a.userId === actor.id || a.overtimeApproveOfficerId === actor.id; });
-
-    var bwAllAcks = loadMissedAcksFromSheets_(ss);
-    var bwAckPool = actor.role === 'SUPER_ADMIN' ? bwAllAcks : bwAllAcks.filter(function (m) { return !superIdsBw[m.userId]; });
-    var bwMissedAcks = canSeeAllWorkflowBw ? bwAckPool : bwAckPool.filter(function (m) { return m.userId === actor.id; });
-
-    var bwCovering = users.filter(function (u) {
-      return u.active && u.role !== 'SUPER_ADMIN' && u.id !== actor.id;
-    }).map(function (u) {
-      return {
-        id: u.id, employeeCode: u.employeeCode, fingerprintId: u.fingerprintId, nic: u.nic, fullName: u.fullName,
-        designation: u.designation, division: u.division, gnDivision: u.gnDivision,
-        workStation: u.workStation, fingerprintPolicy: u.fingerprintPolicy, fingerprintRequiredDay: u.fingerprintRequiredDay,
-        role: u.role, isClaimOfficer: Boolean(u.isClaimOfficer),
-        isAccountsBranchOfficer: Boolean(u.isAccountsBranchOfficer),
-        isFinancialOfficer: Boolean(u.isFinancialOfficer),
-        isPayApproveOfficer: Boolean(u.isPayApproveOfficer),
-        isAccountant: Boolean(u.isAccountant),
-        avatarUrl: u.avatarUrl
-      };
-    });
-
-    var bwUsers = [];
-    if (canSeeAllWorkflowBw) {
-      bwUsers = actor.role === 'SUPER_ADMIN' ? users : users.filter(function (u) { return u.role !== 'SUPER_ADMIN'; });
-    }
-
-    return apiOk_({
-      user: actor,
-      rules: bwRules,
-      holidays: bwHols,
-      catalogs: bwCats,
-      translations: bwTrans,
-      requests: bwReqs,
-      fieldDuties: bwFieldDuties,
-      claims: bwClaims,
-      attendance: bwAttendance,
-      missedAcks: bwMissedAcks,
-      staff: bwCovering,
-      users: bwUsers
-    });
+    return apiOk_(buildWorkspaceBootstrapGs_(ss, users, actor));
   }
 
   // POST /api/auth/change-password
@@ -3667,11 +3746,8 @@ function handleServerlessApi_(ss, data) {
       updatedAt: nowL
     };
 
-    var leaveTrans = ensureTranslationsBatch_(ss, [reason, actor.designation, actor.division], { maxNew: 10, maxMs: 5000 });
-    allLeaves.unshift(newReq);
-    var ym = {};
-    ym[yr] = true;
-    saveRequestsForYears_(ss, allLeaves, ym);
+    var leaveTrans = ensureTranslationsBatch_(ss, [reason, actor.designation, actor.division], { maxNew: 3, maxMs: 1200 });
+    appendRequestRowToSheet_(ss, newReq, yr);
     if (leaveType === 'DUTY' && dutyLetterCheck.value) {
       saveAttachmentToSheet_(ss, newReq.id, dutyLetterCheck.fileName, dutyLetterCheck.mime, dutyLetterCheck.size, dutyLetterCheck.value, yr);
     }

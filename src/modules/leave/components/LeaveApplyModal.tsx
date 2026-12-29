@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, AlertTriangle, CheckCircle2, FileText, Paperclip, Upload, Trash2 } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle2, FileText, Paperclip, Upload, Trash2, Loader2 } from 'lucide-react';
 import { apiRequest } from '../lib/api.ts';
 import { formatFileSize, prepareDutyLetterFile } from '../lib/fileAttachment.ts';
 import type { Lang } from '../lib/i18n.ts';
@@ -35,7 +35,7 @@ interface LeaveApplyModalProps {
   rules: CircularRules;
   lang: Lang;
   onClose: () => void;
-  onSubmitted: () => void;
+  onSubmitted: (createdRequest?: LeaveRequest) => void;
 }
 
 export const LEAVE_TYPE_OPTIONS: { value: LeaveType; labelEn: string; labelSi: string; labelTa: string }[] = [
@@ -285,7 +285,7 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
         recommendOfficerId,
         approveOfficerId,
       });
-      onSubmitted();
+      onSubmitted(res.request);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Submission failed');
@@ -295,11 +295,11 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white/92 dark:bg-slate-900/92 backdrop-blur-2xl border border-white/85 dark:border-cyan-400/25 shadow-2xl dark:shadow-[0_20px_60px_-15px_rgba(34,211,238,0.25)] rounded-2xl w-full max-w-2xl overflow-hidden my-8">
-        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-white/12 flex items-center justify-between">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/85 dark:border-cyan-400/25 shadow-2xl dark:shadow-[0_20px_60px_-15px_rgba(34,211,238,0.25)] rounded-2xl w-full max-w-2xl overflow-hidden my-2 sm:my-8">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-white/12 flex items-center justify-between">
+          <div className="min-w-0 pr-2">
+            <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
               {t(lang, 'applyLeave')}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -789,9 +789,14 @@ export const LeaveApplyModal: React.FC<LeaveApplyModalProps> = ({
             <button
               type="submit"
               disabled={submitting || !previewValidation.valid}
-              className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 hover:brightness-110 border border-white/25 rounded-lg transition-all disabled:opacity-50 whitespace-nowrap shadow-sm dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.4)]"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 hover:brightness-110 border border-white/25 rounded-lg transition-all disabled:opacity-50 whitespace-nowrap shadow-sm dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.4)]"
             >
-              {submitting ? 'Submitting...' : 'Submit Paperless Application'}
+              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>
+                {submitting
+                  ? pickLang(lang, 'Submitting...', 'යොමු කරමින්...', 'சமர்ப்பிக்கிறது...')
+                  : pickLang(lang, 'Submit Paperless Application', 'නිවාඩු ඉල්ලීම යොමු කරන්න', 'விடுமுறை விண்ணப்பத்தை சமர்ப்பிக்கவும்')}
+              </span>
             </button>
           </div>
         </form>

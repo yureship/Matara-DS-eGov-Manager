@@ -102,6 +102,7 @@ import {
   DEFAULT_DESIGNATIONS,
   DEFAULT_DIVISIONS,
   DEFAULT_GN_DIVISIONS,
+  DEFAULT_HOLIDAYS,
   addCalendarDays,
   calculateWorkingDays,
   computeUserMissedFingerprintReminders,
@@ -114,6 +115,7 @@ import {
   isDivisionalSecretaryAccount,
   isWeekendHolidayLeaveEligible,
   matchesAssignedDesignation,
+  mergeWithDefaultHolidays,
   requiresGnDivision,
   resolveFingerprintPolicy,
   splitMonthsAndDays,
@@ -257,6 +259,97 @@ function buildPortalLeaveUser(p: LeavePortalUser): StaffUser {
   };
 }
 
+interface WorkspaceBootstrapBundle {
+  user: StaffUser;
+  rules: CircularRules;
+  holidays: HolidayEntry[];
+  catalogs?: OrgCatalogs;
+  translations?: TranslationDictionary;
+  requests: LeaveRequest[];
+  fieldDuties: FieldDutyEntry[];
+  claims: General177Claim[];
+  attendance: AttendanceRecord[];
+  missedAcks?: MissedFingerprintAck[];
+  staff: StaffDirectoryEntry[];
+  users?: StaffUser[];
+}
+
+const LEAVE_WS_CACHE_PREFIX = 'mds_leave_ws_cache_v1::';
+
+function getLeaveWsCacheKey(officeId?: string, ownerKey?: string | null): string {
+  return `${LEAVE_WS_CACHE_PREFIX}${officeId || 'MATARA_KS'}::${ownerKey || 'ANON'}`;
+}
+
+function loadLeaveWorkspaceSnapshot(officeId?: string, ownerKey?: string | null): WorkspaceBootstrapBundle | null {
+  if (typeof window === 'undefined' || !ownerKey) return null;
+  try {
+    const raw = window.sessionStorage.getItem(getLeaveWsCacheKey(officeId, ownerKey));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts?: number; data?: WorkspaceBootstrapBundle };
+    if (!parsed?.data?.user || !parsed?.data?.rules) return null;
+    // Expire cached snapshot after 30 minutes
+    if (typeof parsed.ts === 'number' && Date.now() - parsed.ts > 30 * 60 * 1000) {
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function saveLeaveWorkspaceSnapshot(
+  officeId: string | undefined,
+  ownerKey: string | null,
+  data: WorkspaceBootstrapBundle
+): void {
+  if (typeof window === 'undefined' || !ownerKey) return;
+  try {
+    const compactRequests = (data.requests || []).slice(0, 250).map((r) => ({
+      ...r,
+      medicalLetterDataUrl: undefined,
+      dutyLetterDataUrl: undefined,
+    }));
+    const compactStaff = (data.staff || []).slice(0, 350).map((s) => ({
+      ...s,
+      avatarUrl: undefined,
+    }));
+    const compactUsers = (data.users || []).slice(0, 350).map((u) => ({
+      ...u,
+      avatarUrl: undefined,
+    }));
+    const compact: WorkspaceBootstrapBundle = {
+      user: data.user,
+      rules: data.rules,
+      holidays: data.holidays || [],
+      catalogs: data.catalogs,
+      requests: compactRequests,
+      fieldDuties: (data.fieldDuties || []).slice(0, 200),
+      claims: (data.claims || []).slice(0, 200),
+      attendance: (data.attendance || []).slice(0, 300),
+      missedAcks: (data.missedAcks || []).slice(0, 150),
+      staff: compactStaff,
+      users: compactUsers,
+    };
+    window.sessionStorage.setItem(
+      getLeaveWsCacheKey(officeId, ownerKey),
+      JSON.stringify({ ts: Date.now(), data: compact })
+    );
+  } catch {
+    // Ignore sessionStorage quota restrictions
+  }
+}
+
+function clearLeaveWorkspaceSnapshot(officeId?: string, ownerKey?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (ownerKey) {
+      window.sessionStorage.removeItem(getLeaveWsCacheKey(officeId, ownerKey));
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 export function LeaveModuleWorkspace({
   externalScriptUrl,
   officeId = 'MATARA_KS',
@@ -326,7 +419,8 @@ export function LeaveModuleWorkspace({
 
   const [currentUser, setCurrentUser] = useState<StaffUser | null>(null);
   const [rules, setRules] = useState<CircularRules | null>(null);
-  const [holidays, setHolidays] = useState<HolidayEntry[]>([]);
+  const [holidays, setHolidays] = useState<HolidayEntry[]>(() => [...DEFAULT_HOLIDAYS]);
+  const [holidayYearFilter, setHolidayYearFilter] = useState<string>('ALL');
   const [catalogs, setCatalogs] = useState<OrgCatalogs>({
     divisions: DEFAULT_DIVISIONS,
     designations: DEFAULT_DESIGNATIONS,
@@ -461,7 +555,22 @@ export function LeaveModuleWorkspace({
   const ssoRunIdRef = useRef(0);
   const manualLogoutRef = useRef(false);
 
+  const needsBackgroundRefreshRef = useRef(false);
+
   const checkBootstrapStatus = useCallback(async () => {
+    const configuredUrl = getConfiguredAppsScriptUrl();
+    if (portalUserRef.current && configuredUrl) {
+      setAuthStatus({
+        checked: true,
+        initialized: true,
+        hasEnvPasscode: false,
+        needsServerlessConnect: false,
+        serverlessUrl: configuredUrl,
+        isEnvLocked: isAppsScriptLockedByEnv(),
+        serverlessError: '',
+      });
+      return;
+    }
     try {
       const status = await probeAuthStatus();
       setAuthStatus({
@@ -474,7 +583,7 @@ export function LeaveModuleWorkspace({
         serverlessError: '',
       });
     } catch (err) {
-      const configuredUrl = getConfiguredAppsScriptUrl();
+      const fallbackUrl = getConfiguredAppsScriptUrl();
       const errMsg =
         err instanceof ServerlessSetupRequiredError
           ? ''
@@ -485,8 +594,8 @@ export function LeaveModuleWorkspace({
         checked: true,
         initialized: true,
         hasEnvPasscode: false,
-        needsServerlessConnect: !configuredUrl || Boolean(errMsg),
-        serverlessUrl: configuredUrl,
+        needsServerlessConnect: !fallbackUrl || Boolean(errMsg),
+        serverlessUrl: fallbackUrl,
         isEnvLocked: isAppsScriptLockedByEnv(),
         serverlessError: errMsg,
       });
@@ -539,12 +648,14 @@ export function LeaveModuleWorkspace({
     );
     const tokenMatches = ensureAuthTokenMatchesOwner(portalOwnerKey);
     const nextContextKey = `${officeId || 'MATARA_KS'}::${externalScriptUrl ?? 'DEFAULT'}::${portalOwnerKey || 'ANON'}`;
-    if (!tokenMatches || (prevContextKeyRef.current !== null && prevContextKeyRef.current !== nextContextKey)) {
+    const contextChanged = prevContextKeyRef.current !== null && prevContextKeyRef.current !== nextContextKey;
+    if (!tokenMatches || contextChanged) {
       ssoAttemptedRef.current = false;
       ssoRunIdRef.current += 1;
       setSsoBusy(false);
       manualLogoutRef.current = false;
-      setAuthToken(null);
+      needsBackgroundRefreshRef.current = false;
+      if (!tokenMatches) setAuthToken(null);
       setCurrentUser(null);
       setRequests([]);
       setFieldDuties([]);
@@ -558,6 +669,25 @@ export function LeaveModuleWorkspace({
       setSessionNotice('');
     }
     prevContextKeyRef.current = nextContextKey;
+
+    if (portalUserRef.current && portalOwnerKey && (getAuthToken() || getBackendMode() === 'firestore')) {
+      const cached = loadLeaveWorkspaceSnapshot(officeId, portalOwnerKey);
+      if (cached) {
+        setCurrentUser(cached.user);
+        setRules(cached.rules);
+        setHolidays(mergeWithDefaultHolidays(cached.holidays));
+        if (cached.catalogs) setCatalogs(cached.catalogs);
+        setRequests(cached.requests || []);
+        setFieldDuties(cached.fieldDuties || []);
+        setGeneral177Claims(cached.claims || []);
+        setAttendanceRecords(cached.attendance || []);
+        setMissedFingerprintAcks(cached.missedAcks || []);
+        setCoveringOptions(cached.staff || []);
+        setAllUsers(cached.users || []);
+        needsBackgroundRefreshRef.current = true;
+      }
+    }
+
     checkBootstrapStatus();
   }, [officeId, externalScriptUrl, portalOwnerKey, checkBootstrapStatus]);
 
@@ -679,6 +809,87 @@ export function LeaveModuleWorkspace({
     };
   }, [currentUser, lang, backupRefreshTick]);
 
+  const applyWorkspaceBundle = useCallback(
+    (bundle: WorkspaceBootstrapBundle, userProfile?: StaffUser) => {
+      const activePortalUser = portalUserRef.current;
+      if (activePortalUser) {
+        const isPortalSuper =
+          Boolean(activePortalUser.isSuperAdmin) || activePortalUser.role === 'super_admin';
+        const portalNic = (activePortalUser.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const bundleNic = (bundle.user?.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const roleEscalatedToSuper = !isPortalSuper && bundle.user?.role === 'SUPER_ADMIN';
+        const nicMismatch = Boolean(portalNic && bundleNic && portalNic !== bundleNic);
+        if (roleEscalatedToSuper || nicMismatch) {
+          setAuthToken(null);
+          setCurrentUser(null);
+          setRequests([]);
+          setFieldDuties([]);
+          setGeneral177Claims([]);
+          setAttendanceRecords([]);
+          setMissedFingerprintAcks([]);
+          setAllUsers([]);
+          setAuditLogs([]);
+          ssoAttemptedRef.current = false;
+          ssoRunIdRef.current += 1;
+          throw new Error('Leave session belonged to another user and has been reset.');
+        }
+      }
+
+      const activeUser = userProfile || bundle.user;
+      const mergedHolidays = mergeWithDefaultHolidays(bundle.holidays || []);
+      setCurrentUser(bundle.user);
+      setRules(bundle.rules);
+      setHolidays(mergedHolidays);
+      if (bundle.catalogs) setCatalogs(bundle.catalogs);
+      if (bundle.translations) mergeDynamicTranslations(bundle.translations);
+      setRequests(bundle.requests || []);
+      setFieldDuties(bundle.fieldDuties || []);
+      setGeneral177Claims(bundle.claims || []);
+      setAttendanceRecords(bundle.attendance || []);
+      setMissedFingerprintAcks(bundle.missedAcks || []);
+      setCoveringOptions(bundle.staff || []);
+
+      const hasWorkflowDirectoryAccess =
+        activeUser.role !== 'USER' ||
+        Boolean(activeUser.isClaimOfficer) ||
+        Boolean(activeUser.isAccountsBranchOfficer) ||
+        Boolean(activeUser.isFinancialOfficer) ||
+        Boolean(activeUser.isPayApproveOfficer) ||
+        Boolean(activeUser.isAccountant);
+      setAllUsers(hasWorkflowDirectoryAccess ? bundle.users || [] : []);
+
+      needsBackgroundRefreshRef.current = false;
+      saveLeaveWorkspaceSnapshot(officeId, portalOwnerKey, {
+        ...bundle,
+        holidays: mergedHolidays,
+      });
+
+      if (activeUser.role !== 'USER') {
+        void Promise.all([
+          apiRequest<{ auditLogs: AuditLogEntry[] }>('/api/audit')
+            .then((auditRes) => setAuditLogs(auditRes.auditLogs || []))
+            .catch(() => setAuditLogs([])),
+          apiRequest<{ storageStatus: StorageQuotaStatus }>('/api/storage-status')
+            .then((stRes) => {
+              setStorageStatus(stRes?.storageStatus || null);
+              if (stRes?.storageStatus?.availableYears?.length) {
+                setArchiveYear((prev) =>
+                  stRes.storageStatus.availableYears.includes(prev)
+                    ? prev
+                    : stRes.storageStatus.availableYears[0]
+                );
+              }
+            })
+            .catch(() => setStorageStatus(null)),
+        ]);
+      } else {
+        setAuditLogs([]);
+        setStorageStatus(null);
+      }
+    },
+    [officeId, portalOwnerKey]
+  );
+
   const loadWorkspaceData = useCallback(async (userProfile?: StaffUser, forceLive = false) => {
     if ((!forceLive && isPortalLocalModeRef.current) || !getAuthToken()) {
       setGeneral177Claims(loadPortalClaims());
@@ -688,90 +899,8 @@ export function LeaveModuleWorkspace({
     const backendMode = getBackendMode();
     if (backendMode === 'serverless' || backendMode === 'firestore') {
       try {
-        const bundle = await apiRequest<{
-          user: StaffUser;
-          rules: CircularRules;
-          holidays: HolidayEntry[];
-          catalogs?: OrgCatalogs;
-          translations?: TranslationDictionary;
-          requests: LeaveRequest[];
-          fieldDuties: FieldDutyEntry[];
-          claims: General177Claim[];
-          attendance: AttendanceRecord[];
-          missedAcks?: MissedFingerprintAck[];
-          staff: StaffDirectoryEntry[];
-          users?: StaffUser[];
-        }>('/api/bootstrap-workspace');
-
-        const activePortalUser = portalUserRef.current;
-        if (activePortalUser) {
-          const isPortalSuper =
-            Boolean(activePortalUser.isSuperAdmin) || activePortalUser.role === 'super_admin';
-          const portalNic = (activePortalUser.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-          const bundleNic = (bundle.user?.nic || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-          const roleEscalatedToSuper = !isPortalSuper && bundle.user?.role === 'SUPER_ADMIN';
-          const nicMismatch = Boolean(portalNic && bundleNic && portalNic !== bundleNic);
-          if (roleEscalatedToSuper || nicMismatch) {
-            setAuthToken(null);
-            setCurrentUser(null);
-            setRequests([]);
-            setFieldDuties([]);
-            setGeneral177Claims([]);
-            setAttendanceRecords([]);
-            setMissedFingerprintAcks([]);
-            setAllUsers([]);
-            setAuditLogs([]);
-            ssoAttemptedRef.current = false;
-            ssoRunIdRef.current += 1;
-            throw new Error('Leave session belonged to another user and has been reset.');
-          }
-        }
-
-        const activeUser = userProfile || bundle.user;
-        setCurrentUser(bundle.user);
-        setRules(bundle.rules);
-        setHolidays(bundle.holidays || []);
-        if (bundle.catalogs) setCatalogs(bundle.catalogs);
-        if (bundle.translations) mergeDynamicTranslations(bundle.translations);
-        setRequests(bundle.requests || []);
-        setFieldDuties(bundle.fieldDuties || []);
-        setGeneral177Claims(bundle.claims || []);
-        setAttendanceRecords(bundle.attendance || []);
-        setMissedFingerprintAcks(bundle.missedAcks || []);
-        setCoveringOptions(bundle.staff || []);
-
-        const hasWorkflowDirectoryAccess =
-          activeUser.role !== 'USER' ||
-          Boolean(activeUser.isClaimOfficer) ||
-          Boolean(activeUser.isAccountsBranchOfficer) ||
-          Boolean(activeUser.isFinancialOfficer) ||
-          Boolean(activeUser.isPayApproveOfficer) ||
-          Boolean(activeUser.isAccountant);
-        setAllUsers(hasWorkflowDirectoryAccess ? bundle.users || [] : []);
-
-        if (activeUser.role !== 'USER') {
-          // Fetch slower audit logs & Drive storage quota in the background so dashboard appears immediately
-          void Promise.all([
-            apiRequest<{ auditLogs: AuditLogEntry[] }>('/api/audit')
-              .then((auditRes) => setAuditLogs(auditRes.auditLogs || []))
-              .catch(() => setAuditLogs([])),
-            apiRequest<{ storageStatus: StorageQuotaStatus }>('/api/storage-status')
-              .then((stRes) => {
-                setStorageStatus(stRes?.storageStatus || null);
-                if (stRes?.storageStatus?.availableYears?.length) {
-                  setArchiveYear((prev) =>
-                    stRes.storageStatus.availableYears.includes(prev)
-                      ? prev
-                      : stRes.storageStatus.availableYears[0]
-                  );
-                }
-              })
-              .catch(() => setStorageStatus(null)),
-          ]);
-        } else {
-          setAuditLogs([]);
-          setStorageStatus(null);
-        }
+        const bundle = await apiRequest<WorkspaceBootstrapBundle>('/api/bootstrap-workspace');
+        applyWorkspaceBundle(bundle, userProfile);
         return;
       } catch (err) {
         const msg = err instanceof Error ? err.message : '';
@@ -792,7 +921,7 @@ export function LeaveModuleWorkspace({
     const activeUser = userProfile || me.user;
     setCurrentUser(me.user);
     setRules(me.rules);
-    setHolidays(me.holidays);
+    setHolidays(mergeWithDefaultHolidays(me.holidays));
     if (me.catalogs) {
       setCatalogs(me.catalogs);
     }
@@ -853,12 +982,14 @@ export function LeaveModuleWorkspace({
       setAuditLogs([]);
       setStorageStatus(null);
     }
-  }, []);
+  }, [applyWorkspaceBundle]);
 
   useEffect(() => {
-    if (!authStatus.checked || authStatus.needsServerlessConnect || currentUser) return;
+    if (!authStatus.checked || authStatus.needsServerlessConnect) return;
+    if (currentUser && !needsBackgroundRefreshRef.current) return;
     if (!getAuthToken()) return;
     let cancelled = false;
+    needsBackgroundRefreshRef.current = false;
     loadWorkspaceData().catch(() => {
       if (!cancelled) {
         setAuthToken(null);
@@ -924,6 +1055,7 @@ export function LeaveModuleWorkspace({
       setIsPortalLocalMode(true);
       setCurrentUser(mappedPortalUser);
       setRules(DEFAULT_PORTAL_LEAVE_RULES);
+      setHolidays([...DEFAULT_HOLIDAYS]);
       setGeneral177Claims(loadPortalClaims());
       setFieldDuties(loadPortalFieldDuties());
       setAllUsers(mappedUsers.length > 0 ? mappedUsers : [mappedPortalUser]);
@@ -1002,14 +1134,27 @@ export function LeaveModuleWorkspace({
         if (runId !== ssoRunIdRef.current) return;
         const effectiveToken = idToken || (isFirestoreMode && activePortalUser ? 'unified-cloud' : null);
         if (effectiveToken) {
-          const res = await ssoLoginWithFirebaseToken<StaffUser>(effectiveToken);
+          const res = await ssoLoginWithFirebaseToken<StaffUser, WorkspaceBootstrapBundle>(
+            effectiveToken,
+            !isFirestoreMode
+          );
           if (runId !== ssoRunIdRef.current) return;
           if (res && res.token && res.user) {
             const ownerKey = activePortalUser
               ? `${activePortalUser.uid || ''}::${(activePortalUser.nic || '').trim().toUpperCase()}::${(activePortalUser.email || '').trim().toLowerCase()}`
               : null;
             setAuthToken(res.token, ownerKey);
-            await handleAuthenticated(res.user);
+            if (res.bootstrap) {
+              manualLogoutRef.current = false;
+              isPortalLocalModeRef.current = false;
+              setIsPortalLocalMode(false);
+              setSessionNotice('');
+              setAuthStatus((prev) => ({ ...prev, initialized: true }));
+              applyWorkspaceBundle(res.bootstrap, res.user);
+              setActiveView('dashboard');
+            } else {
+              await handleAuthenticated(res.user);
+            }
             return;
           }
         }
@@ -1063,10 +1208,12 @@ export function LeaveModuleWorkspace({
     externalScriptUrl,
     activatePortalLeaveFallback,
     handleAuthenticated,
+    applyWorkspaceBundle,
   ]);
 
   const handleLogout = () => {
     manualLogoutRef.current = true;
+    clearLeaveWorkspaceSnapshot(officeId, portalOwnerKey);
     setIsPortalLocalMode(false);
     setAuthToken(null);
     setCurrentUser(null);
@@ -2484,7 +2631,7 @@ export function LeaveModuleWorkspace({
   };
 
   return (
-    <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden glass-canvas flex shadow-sm">
+    <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-clip glass-canvas flex shadow-sm relative">
       {/* Dark Frosted Glass Sidebar */}
       <aside className="hidden lg:flex lg:w-60 lg:flex-col glass-dark-sidebar text-slate-100 shrink-0 no-print">
         <div className="px-5 py-5 border-b border-white/12 flex items-center gap-3">
@@ -2600,33 +2747,33 @@ export function LeaveModuleWorkspace({
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Specular Frosted Top Bar */}
-        <header className="sticky top-0 z-20 bg-white/75 dark:bg-slate-950/65 backdrop-blur-xl border-b border-white/80 dark:border-cyan-400/20 px-6 py-3.5 flex items-center justify-between gap-4 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-20 bg-white/80 dark:bg-slate-950/75 backdrop-blur-xl border-b border-white/80 dark:border-cyan-400/20 px-3 sm:px-6 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2 sm:gap-4 no-print">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 basis-[130px]">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 text-slate-700 dark:text-slate-200 hover:bg-white/70 dark:hover:bg-white/10 rounded-lg"
+              className="lg:hidden shrink-0 p-1.5 sm:p-2 text-slate-700 dark:text-slate-200 hover:bg-white/70 dark:hover:bg-white/10 rounded-lg"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
-              <span>{officeName || t(lang, 'officeTitle')}</span>
-              <span className="mx-1.5">/</span>
+              <span className="hidden sm:inline">{officeName || t(lang, 'officeTitle')}</span>
+              <span className="hidden sm:inline mx-1.5">/</span>
               <span className="font-semibold text-slate-900 dark:text-white">
                 {navItems.find((n) => n.id === activeView)?.label}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0 relative">
-            {/* Notification Bell + Live Action Popover */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 relative">
+            {/* Notification Bell + Live Action Popover (Desktop anchored; Mobile full-width sheet below) */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowNotifications((prev) => !prev)}
                 aria-label={t(lang, 'notifications')}
-                className="relative inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-cyan-100 border border-white/90 dark:border-cyan-400/30 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-all whitespace-nowrap shrink-0"
+                className="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium rounded-lg bg-white/85 dark:bg-slate-900/80 text-slate-800 dark:text-cyan-100 border border-white/90 dark:border-cyan-400/30 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-all whitespace-nowrap shrink-0"
               >
                 <Bell className="w-3.5 h-3.5" />
                 {actionAlertCount > 0 && (
@@ -2637,7 +2784,7 @@ export function LeaveModuleWorkspace({
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/90 dark:border-cyan-400/30 shadow-2xl z-40 overflow-hidden">
+                <div className="hidden sm:block absolute right-0 mt-2 w-96 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/90 dark:border-cyan-400/30 shadow-2xl z-40 overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between">
                     <span className="font-display text-xs font-bold text-slate-900 dark:text-white">
                       {t(lang, 'notifications')} ({notifications.length})
@@ -2680,7 +2827,7 @@ export function LeaveModuleWorkspace({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle light or dark mode"
-              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-lg bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-cyan-100 border border-white/90 dark:border-cyan-400/30 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-all whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 p-1.5 sm:px-3 sm:py-2 text-xs font-medium rounded-lg bg-white/85 dark:bg-slate-900/80 text-slate-800 dark:text-cyan-100 border border-white/90 dark:border-cyan-400/30 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-all whitespace-nowrap shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun className="w-3.5 h-3.5 text-amber-300" />
@@ -2692,7 +2839,7 @@ export function LeaveModuleWorkspace({
             <div
               role="group"
               aria-label="Select language"
-              className="inline-flex items-center gap-0.5 p-1 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-white/90 dark:border-white/15 shadow-sm shrink-0"
+              className="inline-flex items-center gap-0.5 p-0.5 sm:p-1 rounded-lg bg-white/85 dark:bg-slate-900/80 border border-white/90 dark:border-white/15 shadow-sm shrink-0"
             >
               <Globe className="w-3.5 h-3.5 text-slate-600 dark:text-cyan-300 mx-1 hidden sm:inline shrink-0" />
               {LANG_OPTIONS.map((opt) => (
@@ -2700,7 +2847,7 @@ export function LeaveModuleWorkspace({
                   key={opt.code}
                   type="button"
                   onClick={() => setLang(opt.code)}
-                  className={`px-2 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  className={`px-1.5 sm:px-2 py-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                     lang === opt.code
                       ? 'bg-[#1E3A5F] dark:bg-cyan-500/25 text-white dark:text-cyan-100'
                       : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/10'
@@ -2714,16 +2861,28 @@ export function LeaveModuleWorkspace({
             <button
               type="button"
               onClick={() => setShowApplyModal(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 hover:brightness-110 border border-white/25 rounded-lg transition-all whitespace-nowrap shrink-0 shadow-sm dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.4)]"
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 hover:brightness-110 border border-white/25 rounded-lg transition-all whitespace-nowrap shrink-0 shadow-sm dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.4)]"
             >
               <FilePlus2 className="w-3.5 h-3.5" />
+              <span>{t(lang, 'applyLeave')}</span>
+            </button>
+          </div>
+
+          {/* Mobile Full-Width Apply Leave Action Row (never clips off right edge) */}
+          <div className="w-full sm:hidden">
+            <button
+              type="button"
+              onClick={() => setShowApplyModal(true)}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 hover:brightness-110 border border-white/25 rounded-lg transition-all shadow-sm"
+            >
+              <FilePlus2 className="w-4 h-4 shrink-0" />
               <span>{t(lang, 'applyLeave')}</span>
             </button>
           </div>
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6 no-print">
+        <main className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto space-y-4 sm:space-y-6 no-print">
 
           {(() => {
             const activeMode = getBackendMode();
@@ -4407,31 +4566,52 @@ export function LeaveModuleWorkspace({
                 lang={lang}
               />
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
                 <div className="lg:col-span-7 glass-surface rounded-2xl overflow-hidden">
-                  <div className="px-6 py-4 border-b border-slate-200/70 dark:border-white/10">
-                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                      {t(lang, 'holidayListTitle')} (2026)
-                    </h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                      {t(lang, 'holidayListSub')}
-                    </p>
+                  <div className="px-4 sm:px-6 py-4 border-b border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                        {t(lang, 'holidayListTitle')}{' '}
+                        {holidayYearFilter === 'ALL' ? '(2026–2027)' : `(${holidayYearFilter})`}
+                      </h2>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                        {t(lang, 'holidayListSub')}
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-900/75 border border-white/70 dark:border-white/15">
+                      {(['ALL', '2027', '2026'] as const).map((yrOpt) => (
+                        <button
+                          key={yrOpt}
+                          type="button"
+                          onClick={() => setHolidayYearFilter(yrOpt)}
+                          className={`px-2.5 py-1 text-xs font-mono font-semibold rounded-md transition-colors ${
+                            holidayYearFilter === yrOpt
+                              ? 'bg-white dark:bg-cyan-500/25 text-slate-900 dark:text-cyan-100 shadow-sm'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {yrOpt === 'ALL' ? pickLang(lang, 'All', 'සියල්ල', 'அனைத்தும்') : yrOpt}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div className="divide-y divide-slate-200/60 dark:divide-white/10 max-h-[560px] overflow-y-auto">
-                    {holidays.map((h) => (
-                      <div key={h.id} className="px-6 py-3 flex items-center justify-between gap-4 text-sm">
-                        <div>
-                          <p className="font-medium text-slate-900 dark:text-white">{getLocalizedHolidayName(h, lang)}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {lang === 'en' ? h.nameSi : h.name}
-                          </p>
+                    {holidays
+                      .filter((h) => holidayYearFilter === 'ALL' || h.date.startsWith(`${holidayYearFilter}-`))
+                      .map((h) => (
+                        <div key={h.id} className="px-4 sm:px-6 py-3 flex items-center justify-between gap-3 text-sm">
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900 dark:text-white">{getLocalizedHolidayName(h, lang)}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {lang === 'en' ? h.nameSi : h.name}
+                            </p>
+                          </div>
+                          <div className="text-right font-mono tabular-nums text-xs shrink-0">
+                            <span className="font-semibold text-slate-900 dark:text-cyan-300">{h.date}</span>
+                            <span className="block text-slate-500 dark:text-slate-400">{h.category}</span>
+                          </div>
                         </div>
-                        <div className="text-right font-mono tabular-nums text-xs">
-                          <span className="font-semibold text-slate-900 dark:text-cyan-300">{h.date}</span>
-                          <span className="block text-slate-500 dark:text-slate-400">{h.category}</span>
-                        </div>
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 </div>
 
@@ -4861,6 +5041,52 @@ export function LeaveModuleWorkspace({
         </main>
       </div>
 
+      {/* Mobile Full-Width Notifications Sheet (prevents viewport clipping) */}
+      {showNotifications && (
+        <div className="sm:hidden fixed inset-0 z-50 no-print">
+          <div
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+            onClick={() => setShowNotifications(false)}
+          />
+          <div className="fixed inset-x-3 top-20 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/90 dark:border-cyan-400/30 shadow-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between">
+              <span className="font-display text-xs font-bold text-slate-900 dark:text-white">
+                {t(lang, 'notifications')} ({notifications.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowNotifications(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[65vh] overflow-y-auto divide-y divide-slate-200/60 dark:divide-white/10">
+              {notifications.length === 0 ? (
+                <p className="p-5 text-xs text-slate-500 dark:text-slate-400 text-center">
+                  {t(lang, 'noNotifications')}
+                </p>
+              ) : (
+                notifications.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveView(n.targetView);
+                      setShowNotifications(false);
+                    }}
+                    className="w-full text-left px-4 py-3 hover:bg-sky-50/70 dark:hover:bg-white/5 transition-colors space-y-0.5"
+                  >
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">{n.title}</div>
+                    <div className="text-[11px] font-mono text-slate-600 dark:text-cyan-300">{n.subtitle}</div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modals */}
       {showApplyModal && (
         <LeaveApplyModal
@@ -4871,7 +5097,12 @@ export function LeaveModuleWorkspace({
           rules={rules}
           lang={lang}
           onClose={() => setShowApplyModal(false)}
-          onSubmitted={() => loadWorkspaceData()}
+          onSubmitted={(createdRequest) => {
+            if (createdRequest) {
+              setRequests((prev) => [createdRequest, ...prev.filter((r) => r.id !== createdRequest.id)]);
+            }
+            void loadWorkspaceData();
+          }}
         />
       )}
 
