@@ -531,7 +531,11 @@ export async function fetchLiveGoogleSheetLeaveAlerts(params: {
 }): Promise<{ source: 'google_sheet' | 'none' | 'error'; items: LiveSheetLeaveAlertRow[] }> {
   const explicitUrl = params.scriptUrl ? validateAppsScriptWebAppUrl(params.scriptUrl) : null;
   const effectiveUrl =
-    explicitUrl || (params.officeId === 'MATARA_KS' ? getConfiguredAppsScriptUrl() : null);
+    params.scriptUrl !== undefined
+      ? explicitUrl
+      : params.officeId === 'MATARA_KS'
+        ? getConfiguredAppsScriptUrl()
+        : null;
   if (!effectiveUrl) {
     return { source: 'none', items: [] };
   }

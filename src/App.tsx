@@ -200,6 +200,7 @@ import { VoluntaryOrgsPanel } from './components/VoluntaryOrgsPanel';
 import { SheetsAndServerlessHub } from './components/SheetsAndServerlessHub';
 import { AccessControlPanel } from './components/AccessControlPanel';
 import { ConnectedAppsWorkspace } from './components/ConnectedAppsWorkspace';
+import { SheetsToFirestoreMigrationPanel } from './components/SheetsToFirestoreMigrationPanel';
 import { SocialServicesBranchView } from './components/SocialServicesBranchView';
 import { InventoryDashboard } from './components/InventoryDashboard';
 import { PostMailDashboard } from './components/PostMailDashboard';
@@ -582,7 +583,7 @@ function WorkspaceApp() {
       lastLeaveAlertsSyncRef.current = { key: alertScopeKey, ts: Date.now() };
       fetchLiveGoogleSheetLeaveAlerts({
         officeId: resolved.officeId,
-        scriptUrl: resolvedLeaveUrl || undefined,
+        scriptUrl: resolvedLeaveUrl,
         portalUid: activeUid,
         portalNic: resolved.staffProfile?.nic || '',
         portalEmail: activeEmail,
@@ -645,7 +646,6 @@ function WorkspaceApp() {
   useEffect(() => {
     if (activeView !== 'dashboard' || !identity || !user || !externalAppsLoaded) return;
     const resolvedLeaveUrl = validGasUrlOnly(externalAppsConfig.leaveAppUrl);
-    if (!resolvedLeaveUrl && identity.officeId !== 'MATARA_KS') return;
     const key = `${user.uid}::${identity.officeId}::${resolvedLeaveUrl}`;
     const now = Date.now();
     if (lastLeaveAlertsSyncRef.current.key === key && now - lastLeaveAlertsSyncRef.current.ts < 15000) {
@@ -653,9 +653,20 @@ function WorkspaceApp() {
     }
     lastLeaveAlertsSyncRef.current = { key, ts: now };
     let cancelled = false;
+    if (!resolvedLeaveUrl) {
+      listOfficeLeaveRequestsForAlerts(identity)
+        .then((fsAlerts) => {
+          if (cancelled || auth.currentUser?.uid !== user.uid) return;
+          setLeaveAlertItems(fsAlerts);
+        })
+        .catch(() => undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
     fetchLiveGoogleSheetLeaveAlerts({
       officeId: identity.officeId,
-      scriptUrl: resolvedLeaveUrl || undefined,
+      scriptUrl: resolvedLeaveUrl,
       portalUid: user.uid,
       portalNic: identity.staffProfile?.nic || '',
       portalEmail: user.email || identity.staffProfile?.email || '',
@@ -1827,11 +1838,8 @@ function WorkspaceApp() {
             <div className="space-y-4">
               {activeView === 'leave_management' ? (
                 <LeaveModuleWorkspace
-                  key={`leave-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
-                  externalScriptUrl={
-                    validGasUrlOnly(externalAppsConfig.leaveAppUrl) ||
-                    (identity.officeId === 'MATARA_KS' ? undefined : '')
-                  }
+                  key={`leave-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}-${validGasUrlOnly(externalAppsConfig.leaveAppUrl) ? 'gas' : 'fs'}`}
+                  externalScriptUrl={validGasUrlOnly(externalAppsConfig.leaveAppUrl) || ''}
                   officeId={identity.officeId}
                   districtId={identity.districtId}
                   officeName={activeOfficeDisplayName}
@@ -1861,11 +1869,8 @@ function WorkspaceApp() {
                 />
               ) : (
                 <PersonalFilesModuleWorkspace
-                  key={`pfms-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
-                  externalGasUrl={
-                    validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ||
-                    (identity.officeId === 'MATARA_KS' ? undefined : '')
-                  }
+                  key={`pfms-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}-${validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ? 'gas' : 'fs'}`}
+                  externalGasUrl={validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) || ''}
                   officeId={identity.officeId}
                   districtId={identity.districtId}
                   officeName={activeOfficeDisplayName}
@@ -1883,12 +1888,47 @@ function WorkspaceApp() {
                   <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
                     {t(
                       lang,
-                      'පරිපාලක: ඒකාබද්ධ Cloud දත්ත සමුදාය / විකල්ප Google Apps Script (GAS URL) සැකසුම්',
-                      'Admin: Cloud Sync / Optional Google Apps Script URL Settings',
-                      'நிர்வாகி: Cloud ஒத்திசைவு / விருப்ப GAS URL அமைப்புகள்'
+                      'පරිපාලක: Google Sheets → Firestore මාරු කිරීම / Firestore-Only සැකසුම්',
+                      'Admin: Google Sheets → Firestore Migration / Firestore-Only Settings',
+                      'நிர்வாகி: Google Sheets → Firestore மாற்றம் / அமைப்புகள்'
                     )}
                   </summary>
-                  <div className="mt-4">
+                  <div className="mt-4 space-y-4">
+                    <SheetsToFirestoreMigrationPanel
+                      mode={activeView}
+                      config={externalAppsConfig}
+                      officeId={identity.officeId}
+                      districtId={identity.districtId}
+                      officeName={activeOfficeDisplayName}
+                      staffMembers={staffMembers}
+                      lang={lang}
+                      getFirebaseIdToken={getPortalFirebaseIdToken}
+                      onSwitchToFirestoreOnly={async (target) => {
+                        const next = {
+                          leaveAppUrl:
+                            target === 'leave_management' ? '' : externalAppsConfig.leaveAppUrl || '',
+                          leaveAppLabel: externalAppsConfig.leaveAppLabel || 'Leave Management System',
+                          personalFilesAppUrl:
+                            target === 'personal_files' ? '' : externalAppsConfig.personalFilesAppUrl || '',
+                          personalFilesAppLabel:
+                            externalAppsConfig.personalFilesAppLabel || 'Personal Files System',
+                        };
+                        await saveExternalAppsConfig(next, user, identity.officeId);
+                        setExternalAppsConfig({ ...next, updatedByUid: user.uid });
+                        lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
+                        await logAuditAction({
+                          user,
+                          identity,
+                          action: 'SWITCH_TO_FIRESTORE_ONLY',
+                          targetType: 'system_settings',
+                          targetId:
+                            identity.officeId === 'MATARA_KS'
+                              ? 'external_apps'
+                              : `external_apps_${identity.officeId}`,
+                          details: `Switched ${target} to Firestore-Only mode (${identity.officeId})`,
+                        });
+                      }}
+                    />
                     <ConnectedAppsWorkspace
                       mode={activeView}
                       config={externalAppsConfig}
@@ -1902,6 +1942,7 @@ function WorkspaceApp() {
                           ...next,
                           updatedByUid: user.uid,
                         });
+                        lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
                         await logAuditAction({
                           user,
                           identity,
@@ -2670,11 +2711,8 @@ function WorkspaceApp() {
                   ) : (
                     <>
                       <LeaveModuleWorkspace
-                        key={`leave-emb-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
-                        externalScriptUrl={
-                          validGasUrlOnly(externalAppsConfig.leaveAppUrl) ||
-                          (identity.officeId === 'MATARA_KS' ? undefined : '')
-                        }
+                        key={`leave-emb-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}-${validGasUrlOnly(externalAppsConfig.leaveAppUrl) ? 'gas' : 'fs'}`}
+                        externalScriptUrl={validGasUrlOnly(externalAppsConfig.leaveAppUrl) || ''}
                         officeId={identity.officeId}
                         districtId={identity.districtId}
                         officeName={activeOfficeDisplayName}
@@ -2707,12 +2745,47 @@ function WorkspaceApp() {
                           <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
                             {t(
                               lang,
-                              'පරිපාලක: ඒකාබද්ධ Cloud දත්ත සමුදාය / විකල්ප Google Apps Script (GAS URL) සැකසුම්',
-                              'Admin: Cloud Sync / Optional Google Apps Script URL Settings',
-                              'நிர்வாகி: Cloud ஒத்திசைவு / விருப்ப GAS URL அமைப்புகள்'
+                              'පරිපාලක: Google Sheets → Firestore මාරු කිරීම / Firestore-Only සැකසුම්',
+                              'Admin: Google Sheets → Firestore Migration / Firestore-Only Settings',
+                              'நிர்வாகி: Google Sheets → Firestore மாற்றம் / அமைப்புகள்'
                             )}
                           </summary>
-                          <div className="mt-4">
+                          <div className="mt-4 space-y-4">
+                            <SheetsToFirestoreMigrationPanel
+                              mode="leave_management"
+                              config={externalAppsConfig}
+                              officeId={identity.officeId}
+                              districtId={identity.districtId}
+                              officeName={activeOfficeDisplayName}
+                              staffMembers={staffMembers}
+                              lang={lang}
+                              getFirebaseIdToken={getPortalFirebaseIdToken}
+                              onSwitchToFirestoreOnly={async (target) => {
+                                const next = {
+                                  leaveAppUrl:
+                                    target === 'leave_management' ? '' : externalAppsConfig.leaveAppUrl || '',
+                                  leaveAppLabel: externalAppsConfig.leaveAppLabel || 'Leave Management System',
+                                  personalFilesAppUrl:
+                                    target === 'personal_files' ? '' : externalAppsConfig.personalFilesAppUrl || '',
+                                  personalFilesAppLabel:
+                                    externalAppsConfig.personalFilesAppLabel || 'Personal Files System',
+                                };
+                                await saveExternalAppsConfig(next, user, identity.officeId);
+                                setExternalAppsConfig({ ...next, updatedByUid: user.uid });
+                                lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
+                                await logAuditAction({
+                                  user,
+                                  identity,
+                                  action: 'SWITCH_TO_FIRESTORE_ONLY',
+                                  targetType: 'system_settings',
+                                  targetId:
+                                    identity.officeId === 'MATARA_KS'
+                                      ? 'external_apps'
+                                      : `external_apps_${identity.officeId}`,
+                                  details: `Switched ${target} to Firestore-Only mode (${identity.officeId})`,
+                                });
+                              }}
+                            />
                             <ConnectedAppsWorkspace
                               mode="leave_management"
                               config={externalAppsConfig}
@@ -2726,6 +2799,7 @@ function WorkspaceApp() {
                                   ...next,
                                   updatedByUid: user.uid,
                                 });
+                                lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
                                 await logAuditAction({
                                   user,
                                   identity,
@@ -2761,11 +2835,8 @@ function WorkspaceApp() {
                   ) : (
                     <>
                       <PersonalFilesModuleWorkspace
-                        key={`pfms-emb-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}`}
-                        externalGasUrl={
-                          validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ||
-                          (identity.officeId === 'MATARA_KS' ? undefined : '')
-                        }
+                        key={`pfms-emb-${pfmsPortalUser?.uid || user.uid}-${identity.officeId}-${validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) ? 'gas' : 'fs'}`}
+                        externalGasUrl={validGasUrlOnly(externalAppsConfig.personalFilesAppUrl) || ''}
                         officeId={identity.officeId}
                         districtId={identity.districtId}
                         officeName={activeOfficeDisplayName}
@@ -2782,12 +2853,47 @@ function WorkspaceApp() {
                           <summary className="text-xs font-bold text-purple-900 dark:text-purple-300 cursor-pointer select-none">
                             {t(
                               lang,
-                              'පරිපාලක: ඒකාබද්ධ Cloud දත්ත සමුදාය / විකල්ප Google Apps Script (GAS URL) සැකසුම්',
-                              'Admin: Cloud Sync / Optional Google Apps Script URL Settings',
-                              'நிர்வாகி: Cloud ஒத்திசைவு / விருப்ப GAS URL அமைப்புகள்'
+                              'පරිපාලක: Google Sheets → Firestore මාරු කිරීම / Firestore-Only සැකසුම්',
+                              'Admin: Google Sheets → Firestore Migration / Firestore-Only Settings',
+                              'நிர்வாகி: Google Sheets → Firestore மாற்றம் / அமைப்புகள்'
                             )}
                           </summary>
-                          <div className="mt-4">
+                          <div className="mt-4 space-y-4">
+                            <SheetsToFirestoreMigrationPanel
+                              mode="personal_files"
+                              config={externalAppsConfig}
+                              officeId={identity.officeId}
+                              districtId={identity.districtId}
+                              officeName={activeOfficeDisplayName}
+                              staffMembers={staffMembers}
+                              lang={lang}
+                              getFirebaseIdToken={getPortalFirebaseIdToken}
+                              onSwitchToFirestoreOnly={async (target) => {
+                                const next = {
+                                  leaveAppUrl:
+                                    target === 'leave_management' ? '' : externalAppsConfig.leaveAppUrl || '',
+                                  leaveAppLabel: externalAppsConfig.leaveAppLabel || 'Leave Management System',
+                                  personalFilesAppUrl:
+                                    target === 'personal_files' ? '' : externalAppsConfig.personalFilesAppUrl || '',
+                                  personalFilesAppLabel:
+                                    externalAppsConfig.personalFilesAppLabel || 'Personal Files System',
+                                };
+                                await saveExternalAppsConfig(next, user, identity.officeId);
+                                setExternalAppsConfig({ ...next, updatedByUid: user.uid });
+                                lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
+                                await logAuditAction({
+                                  user,
+                                  identity,
+                                  action: 'SWITCH_TO_FIRESTORE_ONLY',
+                                  targetType: 'system_settings',
+                                  targetId:
+                                    identity.officeId === 'MATARA_KS'
+                                      ? 'external_apps'
+                                      : `external_apps_${identity.officeId}`,
+                                  details: `Switched ${target} to Firestore-Only mode (${identity.officeId})`,
+                                });
+                              }}
+                            />
                             <ConnectedAppsWorkspace
                               mode="personal_files"
                               config={externalAppsConfig}
@@ -2801,6 +2907,7 @@ function WorkspaceApp() {
                                   ...next,
                                   updatedByUid: user.uid,
                                 });
+                                lastLeaveAlertsSyncRef.current = { key: '', ts: 0 };
                                 await logAuditAction({
                                   user,
                                   identity,

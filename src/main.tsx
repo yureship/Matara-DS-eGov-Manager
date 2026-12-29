@@ -53,6 +53,42 @@ class ErrorBoundary extends Component<Props, State> {
   }
 }
 
+// Clear stale vite-plugin-pwa dev service workers that can hijack navigation in preview iframes.
+if (import.meta.env.DEV && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  try {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        registrations.forEach((registration) => {
+          const urls = [
+            registration.active?.scriptURL,
+            registration.waiting?.scriptURL,
+            registration.installing?.scriptURL,
+          ];
+          if (urls.some((url) => url && url.includes('dev-sw.js'))) {
+            registration.unregister().catch(() => {});
+          }
+        });
+      })
+      .catch(() => {});
+
+    if ('caches' in window) {
+      window.caches
+        .keys()
+        .then((keys) => {
+          keys
+            .filter((key) => key.startsWith('workbox-precache'))
+            .forEach((key) => {
+              window.caches.delete(key).catch(() => {});
+            });
+        })
+        .catch(() => {});
+    }
+  } catch {
+    // Ignore browser restrictions in sandboxed iframes.
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
