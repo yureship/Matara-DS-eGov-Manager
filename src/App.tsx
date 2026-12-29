@@ -1954,12 +1954,12 @@ function WorkspaceApp() {
       <div className="flex-1 min-w-0 flex flex-col relative z-10">
         {/* Compact Top Bar */}
         <header className="sticky top-0 z-20 glass-surface border-x-0 border-t-0 border-b border-white/60 dark:border-white/14 no-print">
-          <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="px-2.5 sm:px-6 h-14 flex items-center justify-between gap-1.5 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 rounded-xl glass-card-subtle text-slate-900 dark:text-slate-100"
+                className="lg:hidden shrink-0 p-1.5 sm:p-2 rounded-xl glass-card-subtle text-slate-900 dark:text-slate-100"
                 aria-label="Open menu"
               >
                 <Menu className="w-4 h-4" />
@@ -1974,21 +1974,21 @@ function WorkspaceApp() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 relative">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0 relative">
               <button
                 type="button"
                 onClick={() => {
                   setQrVerifyInitialCode('');
                   setQrVerifyOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg glass-card-subtle text-emerald-800 dark:text-emerald-200 text-xs font-semibold hover:bg-white/80 dark:hover:bg-white/15 whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg glass-card-subtle text-emerald-800 dark:text-emerald-200 text-xs font-semibold hover:bg-white/80 dark:hover:bg-white/15 whitespace-nowrap cursor-pointer shrink-0"
                 title={t(lang, 'ඩිජිටල් QR සත්‍යාපනය', 'Verify Digital QR Stamp', 'QR சரிபார்ப்பு')}
               >
                 <QrCode className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">{t(lang, 'QR සත්‍යාපනය', 'QR Verify', 'QR சரிபார்')}</span>
               </button>
 
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowNotificationsDrawer((prev) => !prev)}
@@ -2004,7 +2004,7 @@ function WorkspaceApp() {
                 </button>
 
                 {showNotificationsDrawer && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 overflow-hidden">
+                  <div className="hidden sm:block absolute right-0 mt-2 w-96 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-50 overflow-hidden">
                     <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                         {t(lang, 'දැනුම්දීම් (Notifications)', 'Notifications', 'அறிவிப்புகள்')}
@@ -2076,14 +2076,15 @@ function WorkspaceApp() {
                 type="button"
                 onClick={() => loadWorkspaceData(identity)}
                 disabled={loadingData}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg glass-card-subtle text-slate-900 dark:text-slate-100 text-xs font-medium hover:bg-white/80 dark:hover:bg-white/15"
+                className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg glass-card-subtle text-slate-900 dark:text-slate-100 text-xs font-medium hover:bg-white/80 dark:hover:bg-white/15 shrink-0"
+                aria-label={APP_STRINGS.actions.refresh[lang]}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">{APP_STRINGS.actions.refresh[lang]}</span>
               </button>
 
               {/* 3-Language Switcher */}
-              <div className="inline-flex rounded-lg glass-card-subtle p-0.5">
+              <div className="inline-flex rounded-lg glass-card-subtle p-0.5 shrink-0">
                 {(
                   [
                     ['si', 'සිං'],
@@ -2095,7 +2096,7 @@ function WorkspaceApp() {
                     key={code}
                     type="button"
                     onClick={() => setLang(code)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all ${
+                    className={`px-1.5 sm:px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-semibold transition-all ${
                       lang === code
                         ? 'glass-cta text-white shadow-sm'
                         : 'text-slate-800 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
@@ -2109,7 +2110,7 @@ function WorkspaceApp() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="p-1.5 rounded-lg glass-card-subtle text-slate-900 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-white/15"
+                className="p-1.5 rounded-lg glass-card-subtle text-slate-900 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-white/15 shrink-0"
                 aria-label="Toggle Light/Dark Theme"
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-indigo-700" />}
@@ -2118,7 +2119,8 @@ function WorkspaceApp() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl glass-cta text-white text-xs font-semibold whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl glass-cta text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                aria-label={APP_STRINGS.actions.signOut[lang]}
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{APP_STRINGS.actions.signOut[lang]}</span>
@@ -2127,8 +2129,83 @@ function WorkspaceApp() {
           </div>
         </header>
 
+        {/* Mobile Full-Width Notifications Sheet (prevents viewport clipping) */}
+        {showNotificationsDrawer && (
+          <div className="sm:hidden fixed inset-0 z-50 no-print">
+            <div
+              className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs"
+              onClick={() => setShowNotificationsDrawer(false)}
+            />
+            <div className="fixed inset-x-3 top-16 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  {t(lang, 'දැනුම්දීම් (Notifications)', 'Notifications', 'அறிவிப்புகள்')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowNotificationsDrawer(false)}
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-[70vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {appNotifications.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                    {t(lang, 'නව දැනුම්දීම් නොමැත.', 'No notifications yet.', 'அறிவிப்புகள் இல்லை.')}
+                  </div>
+                ) : (
+                  appNotifications.slice(0, 12).map((ntf) => {
+                    const isRead = (ntf.readByUids || []).includes(user.uid);
+                    return (
+                      <button
+                        key={ntf.id}
+                        type="button"
+                        onClick={async () => {
+                          if (!isRead) {
+                            setAppNotifications((prev) =>
+                              prev.map((x) =>
+                                x.id === ntf.id
+                                  ? { ...x, isRead: true, readByUids: [...(x.readByUids || []), user.uid] }
+                                  : x
+                              )
+                            );
+                            void markNotificationRead(ntf.id, user.uid);
+                          }
+                          if (ntf.linkView === 'district_hub') {
+                            setActiveView('district_hub');
+                          }
+                          setShowNotificationsDrawer(false);
+                        }}
+                        className={`w-full text-left px-4 py-3 text-xs transition-colors cursor-pointer ${
+                          isRead
+                            ? 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                            : 'bg-purple-50/70 dark:bg-purple-950/30 hover:bg-purple-50 dark:hover:bg-purple-950/50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold text-slate-900 dark:text-white leading-snug">
+                            {lang === 'si' ? ntf.titleSi || ntf.titleEn : ntf.titleEn || ntf.titleSi}
+                          </p>
+                          {!isRead && <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0 mt-1" />}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-snug">
+                          {lang === 'si' ? ntf.messageSi || ntf.messageEn : ntf.messageEn || ntf.messageSi}
+                        </p>
+                        <p className="text-[10px] text-slate-400 mt-1">
+                          {ntf.createdByName}
+                        </p>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Main Workspace Canvas */}
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto pb-12">
+        <main className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto pb-12">
           {loadingData && subjectRecords.length === 0 && beneficiaries.length === 0 ? (
             <div className="glass-surface rounded-2xl p-8 space-y-4">
               <div className="h-6 w-56 rounded-lg bg-slate-900/10 dark:bg-white/10 animate-pulse" />
