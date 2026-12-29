@@ -222,7 +222,7 @@ export const AccessibilityToolbar: React.FC<AccessibilityToolbarProps> = ({
             'Accessibility Settings',
             'அணுகல்தன்மை அமைப்புகள்'
           )}
-          className="absolute right-0 z-50 mt-2 w-72 sm:w-80 rounded-2xl border border-violet-200/80 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+          className="absolute right-0 z-[120] mt-2 w-72 sm:w-80 rounded-2xl border border-violet-200/80 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900 text-slate-800 dark:text-slate-100"
         >
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">

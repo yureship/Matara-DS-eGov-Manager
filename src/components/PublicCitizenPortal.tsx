@@ -119,6 +119,14 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   });
   const [showIauPoster, setShowIauPoster] = useState(false);
 
+  useEffect(() => {
+    if (initialPublicTab) {
+      setPublicTab(initialPublicTab);
+      setConfirmation(null);
+      setFormError(null);
+    }
+  }, [initialPublicTab]);
+
   // Apply online form
   const [serviceCategory, setServiceCategory] = useState<CitizenServiceCategory>('certificate');
   const [serviceType, setServiceType] = useState('');
@@ -1219,7 +1227,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
       <a href="#main-content" className="skip-to-content">
         {tr(lang, 'ප්‍රධාන අන්තර්ගතයට යන්න', 'Skip to main content', 'முதன்மை உள்ளடக்கத்திற்குச் செல்')}
       </a>
-      <header className="sticky top-0 z-30 border-b border-violet-200/70 bg-white/80 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-950/80 no-print">
+      <header className="sticky top-0 z-50 border-b border-violet-200/70 bg-white/85 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-950/85 no-print">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
             <img src="/logo.png" alt="Logo" className="h-9 w-9 rounded-xl object-contain shrink-0" />

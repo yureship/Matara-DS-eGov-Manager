@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
 import {
+  ArrowRight,
+  CalendarCheck,
   Clock,
-  FileSpreadsheet,
+  ExternalLink,
+  FileCheck2,
   Globe,
   IdCard,
   KeyRound,
   MailCheck,
   Moon,
-  ShieldCheck,
+  Phone,
+  QrCode,
+  Search,
+  ShieldAlert,
   Sun,
-  Users,
 } from 'lucide-react';
 import { AppLanguage, StaffMember, ThemeMode } from '../types';
 import { APP_STRINGS, t } from '../utils/i18n';
 import { SriLankaEmblem, StateEmblemWatermark } from './SriLankaEmblem';
 import { AccessibilityToolbar } from './AccessibilityToolbar';
+import { GovPayLogo } from './GovPayLogo';
 
 interface SignedOutPortalProps {
   onSignIn: () => void;
@@ -147,25 +153,91 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
     </>
   );
 
+  const openPortal = (tab: 'apply' | 'track' | 'appointment' | 'iau') => {
+    if (onOpenCitizenPortal) onOpenCitizenPortal(tab);
+  };
+
+  const citizenServices: Array<{
+    tab: 'apply' | 'track' | 'appointment' | 'iau';
+    title: string;
+    desc: string;
+    meta: string;
+    icon: React.ReactNode;
+    accentClass: string;
+  }> = [
+    {
+      tab: 'apply',
+      title: t(lang, 'මාර්ගගත සේවා අයදුම්පත', 'Online Service Application', 'இணையவழி சேவை விண்ணப்பம்'),
+      desc: t(
+        lang,
+        'බලපත්‍ර, ව්‍යාපාර ලියාපදිංචිය (පාලන), ආබාධිත/වැඩිහිටි ආධාර (සමාජ සේවා), සහතික, ඉඩම් සහ විශ්‍රාම වැටුප්.',
+        'Permits & business reg (Admin), social welfare (Social Services), certificates, lands & pensions.',
+        'அனுமதிப்பத்திரம், வணிகப் பதிவு, சமூக சேவை, சான்றிதழ், காணி & ஓய்வூதியம்.'
+      ),
+      meta: t(lang, '01. පිවිසුම අවශ්‍ය නැත', '01. No login required', '01. உள்நுழைவு தேவையில்லை'),
+      icon: <FileCheck2 className="w-5 h-5" />,
+      accentClass: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300',
+    },
+    {
+      tab: 'track',
+      title: t(lang, 'තත්ත්වය සහ QR පරීක්ෂාව', 'Track Status & QR Verify', 'நிலை & QR சரிபார்ப்பு'),
+      desc: t(
+        lang,
+        'ලැබුණු යොමු අංකය (MDS-...) මගින් අයදුම්පත් ප්‍රගතිය බලා නිල QR ලේඛන සත්‍යාපනය කරන්න.',
+        'Check application progress using your reference code and verify official QR documents.',
+        'Ref Code மூலம் விண்ணப்ப நிலையையும் QR ஆவணங்களையும் சரிபார்க்கவும்.'
+      ),
+      meta: t(lang, '02. ක්ෂණික පරීක්ෂාව', '02. Instant lookup', '02. உடனடி சரிபார்ப்பு'),
+      icon: <Search className="w-5 h-5" />,
+      accentClass: 'bg-violet-500/15 text-violet-700 dark:bg-violet-400/20 dark:text-violet-300',
+    },
+    {
+      tab: 'appointment',
+      title: t(lang, 'මාර්ගගත හමුවීම් (අංශ 10)', 'Online Appointments (10 Branches)', 'சந்திப்புகள் (10 பிரிவுகள்)'),
+      desc: t(
+        lang,
+        'ප්‍රධාන අංශ 10න් අදාළ අංශය වෙනම තෝරා වේලාවක් වෙන්කර SMS / WhatsApp දැනුම්දීම් ලබාගන්න.',
+        'Book time slots across all 10 branches individually and receive SMS / WhatsApp updates.',
+        '10 பிரிவுகளில் நேரத்தைப் பதிவு செய்து SMS / WhatsApp அறிவிப்பைப் பெறுங்கள்.'
+      ),
+      meta: t(lang, '03. පෝලිම් රහිත සේවාව', '03. Queue-free booking', '03. வரிசையற்ற சேவை'),
+      icon: <CalendarCheck className="w-5 h-5" />,
+      accentClass: 'bg-cyan-500/15 text-cyan-700 dark:bg-cyan-400/20 dark:text-cyan-300',
+    },
+    {
+      tab: 'iau',
+      title: t(lang, 'අභ්‍යන්තර කටයුතු ඒකකය (IAU)', 'Internal Affairs Unit (IAU)', 'உள் விவகார அலகு (IAU)'),
+      desc: t(
+        lang,
+        'අල්ලස්/දූෂණ රහස්‍ය පැමිණිලි · Call / WhatsApp 0703734663 · Email · CIABOC 1954 · QR පෝරමය.',
+        'Confidential complaints · Call / WhatsApp 0703734663 · Email · CIABOC 1954 · QR Form.',
+        'ரகசிய புகார்கள் · 0703734663 · WhatsApp · Email · CIABOC 1954 · QR.'
+      ),
+      meta: t(lang, '04. රහස්‍යභාවය සුරැකේ', '04. Strictly confidential', '04. இரகசியம் காக்கப்படும்'),
+      icon: <ShieldAlert className="w-5 h-5" />,
+      accentClass: 'bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-300',
+    },
+  ];
+
   return (
-    <div className="relative min-h-screen flex flex-col justify-between overflow-hidden">
+    <div className="relative min-h-screen flex flex-col justify-between overflow-x-hidden">
       {ambientBackdrop}
 
-      {/* Top Bar */}
-      <header className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <SriLankaEmblem className="w-11 h-11" />
-          <div>
-            <p className="text-[11px] font-semibold tracking-wide text-slate-800 dark:text-cyan-300">
-              {APP_STRINGS.officeFull[lang]}
-            </p>
-            <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-950 dark:text-white">
+      {/* Top Bar — z-50 ensures Accessibility popover always renders cleanly above main content */}
+      <header className="relative z-50 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <SriLankaEmblem className="w-10 h-10 shrink-0" />
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-slate-950 dark:text-white whitespace-nowrap truncate">
               {APP_STRINGS.brandMain}
             </h1>
+            <p className="text-[11px] font-medium text-slate-800/85 dark:text-cyan-200/85 truncate">
+              {APP_STRINGS.officeFull[lang]}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <div className="inline-flex rounded-full glass-card-subtle p-1">
             {(
               [
@@ -178,7 +250,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
                 key={code}
                 type="button"
                 onClick={() => onSetLang(code)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                   lang === code
                     ? 'glass-cta shadow-sm'
                     : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
@@ -194,397 +266,460 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full glass-card-subtle text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-white/75 dark:hover:bg-white/15 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-card-subtle text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-white/15 transition-colors whitespace-nowrap cursor-pointer"
             aria-label="Toggle Light/Dark Theme"
           >
             {theme === 'dark' ? (
-              <Sun className="w-3.5 h-3.5 text-amber-300" />
+              <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             ) : (
-              <Moon className="w-3.5 h-3.5 text-indigo-700" />
+              <Moon className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
             )}
-            <span>{theme === 'dark' ? APP_STRINGS.actions.lightMode[lang] : APP_STRINGS.actions.darkMode[lang]}</span>
+            <span className="hidden sm:inline">
+              {theme === 'dark' ? APP_STRINGS.actions.lightMode[lang] : APP_STRINGS.actions.darkMode[lang]}
+            </span>
           </button>
         </div>
       </header>
 
-      {/* Main Split Card */}
-      <main className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div className="lg:col-span-7 space-y-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass-card-subtle text-xs font-semibold text-slate-800 dark:text-cyan-200">
-            <ShieldCheck className="w-4 h-4 shrink-0 text-cyan-600 dark:text-cyan-300" />
-            <span>
-              {t(
-                lang,
-                'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලයේ ඒකාබද්ධ ඩිජිටල් පාලන හා ආයතනික කළමනාකරණ පද්ධතිය',
-                'Digital Governance & Institutional Management System · Matara Kadawathsathara DS',
-                'மாத்தறை கடவத் சதர பிரதேச செயலகத்தின் ஒருங்கிணைந்த டிஜிட்டல் நிர்வாக அமைப்பு'
-              )}
-            </span>
-          </div>
-
-          <h2 className="text-3xl sm:text-5xl font-extrabold text-slate-950 dark:text-white leading-tight text-balance tracking-tight">
-            {APP_STRINGS.brandMain}
-          </h2>
-
-          <p className="text-sm sm:text-base text-slate-800/90 dark:text-slate-200/85 leading-relaxed max-w-2xl">
-            {t(
-              lang,
-              'සම්පත් පැතිකඩ, වාර්ෂික පාලන වාර්තාව, අංශ 8 සහ සමාජ සේවා විෂය කොටස් 16 සඳහා ඒකාබද්ධ ඩිජිටල් පාලන පද්ධතිය — මානව සම්පත්, ක්‍රියාකාරී, වසර 5 උපාය මාර්ගික හා ප්‍රසම්පාදන සැලසුම් සහ කාර්යාල මෙහෙයුම්.',
-              'Integrated DS governance workspace for all 8 Secretariat Branches, 16 Social Services modules, Resource Profile, Annual Administration Report compilation, HR Plans (3D Gap & Cadre), Strategic & Procurement Plans, and Office Ops.',
-              '8 பிரதான பிரிவுகள், 16 சமூக சேவைப் பிரிவுகள், வள விவரக்குறிப்பு, வருடாந்த நிர்வாக அறிக்கை, மனித வளத் திட்டம், செயற்றிட்டம் மற்றும் அலுவலக முகாமைத்துவத்திற்கான ஒருங்கிணைந்த தளம்.'
-            )}
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="glass-surface rounded-2xl p-4 space-y-2 transition-transform hover:-translate-y-0.5">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 dark:bg-cyan-400/20 flex items-center justify-center text-cyan-700 dark:text-cyan-300">
-                <IdCard className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-sm text-slate-950 dark:text-white">
-                {t(lang, 'සම්පත් පැතිකඩ හා පාලන වාර්තා', 'Resource Profile & Admin Report', 'வள விவரம் & அறிக்கை')}
-              </h3>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                {t(
-                  lang,
-                  'වසර අනුව පරිච්ඡේද 16 යාවත්කාලීන කිරීම, සම්පූර්ණ ග්‍රන්ථය සකසා PDF/Word මුද්‍රණය.',
-                  'Year-wise chapter compilation and full PDF/Word book printing for all officers.',
-                  'அத்தியாயம் வாரியான வருடாந்த அறிக்கை தொகுப்பு மற்றும் PDF அச்சிடல்.'
-                )}
-              </p>
-            </div>
-            <div className="glass-surface rounded-2xl p-4 space-y-2 transition-transform hover:-translate-y-0.5">
-              <div className="w-9 h-9 rounded-xl bg-violet-500/15 dark:bg-violet-400/20 flex items-center justify-center text-violet-700 dark:text-violet-300">
-                <FileSpreadsheet className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-sm text-slate-950 dark:text-white">
-                {t(lang, 'Excel / Word සහ HR සැලසුම්', 'Excel / Word & HR Plans', 'Excel / Word & HR திட்டம்')}
-              </h3>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                {t(
-                  lang,
-                  'Excel හා Word වගු කෙලින්ම උඩුගත කර Fields වෙනස් කිරීම, HR 3D පරතර, ක්‍රියාකාරී හා ප්‍රසම්පාදන සැලසුම්.',
-                  'Import Word/Excel templates into HR, Strategic, Activity & Procurement plans.',
-                  'Excel/Word பதிவேற்றம் மற்றும் மனிதவள/செயற்றிட்ட முகாமைத்துவம்.'
-                )}
-              </p>
-            </div>
-            <div className="glass-surface rounded-2xl p-4 space-y-2 transition-transform hover:-translate-y-0.5">
-              <div className="w-9 h-9 rounded-xl bg-pink-500/15 dark:bg-pink-400/20 flex items-center justify-center text-pink-700 dark:text-pink-300">
-                <Users className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-sm text-slate-950 dark:text-white">
-                {t(lang, 'ප්‍රධාන අංශ 10 සහ සමාජ සේවා 16', '10 Main Branches & Social Services 16', '10 பிரிவுகள் & சமூக சேவை 16')}
-              </h3>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                {t(
-                  lang,
-                  'ආයතන, පාලන, ගිණුම්, රෙජිස්ට්‍රාර්, සමෘද්ධි, ඉඩම්, සංවර්ධන, ග්‍රාම නිලධාරී, සමාජ සේවා සහ විශ්‍රාම වැටුප් අංශ.',
-                  'Establishments, Admin, Accounts, Registrar, Samurdhi, Lands, Development, GN, Social Services & Pensions.',
-                  'நிறுவனம், நிருவாகம், கணக்கு, பதிவாளர், சமுர்த்தி, காணி, அபிவிருத்தி, GN, சமூக சேவை & ஓய்வூதியம்.'
-                )}
-              </p>
-            </div>
-          </div>
-
-          {onOpenCitizenPortal && (
-            <div className="pt-1 flex flex-wrap gap-2.5">
-              <button
-                type="button"
-                onClick={() => onOpenCitizenPortal('apply')}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-emerald-400/60 bg-emerald-600/95 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-emerald-700 transition cursor-pointer"
-              >
-                <Globe className="w-4 h-4 shrink-0" />
-                <span>
-                  {t(
-                    lang,
-                    'මහජන e-සේවා පෝටලය (අයදුම් / QR / හමුවීම්)',
-                    'Public Citizen e-Service Portal',
-                    'பொது e-சேவை இணையதளம்'
-                  )}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenCitizenPortal('iau')}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-sky-400/60 bg-sky-700/95 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-sky-800 transition cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>
-                  {t(
-                    lang,
-                    'අභ්‍යන්තර කටයුතු ඒකකය (IAU / රහස්‍ය පැමිණිලි)',
-                    'Internal Affairs Unit (IAU / Confidential)',
-                    'உள் விவகார அலகு (IAU)'
-                  )}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Sign-in Card */}
-        <div className="lg:col-span-5">
-          <div className="glass-surface rounded-3xl p-7 sm:p-8 space-y-5">
-            <div className="text-center space-y-2.5">
-              <div className="flex justify-center">
-                <SriLankaEmblem className="w-16 h-16" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-950 dark:text-white">
-                {t(lang, 'නිලධාරී පිවිසුම', 'Officer Workspace Sign-In', 'உத்தியோகத்தர் உள்நுழைவு')}
-              </h3>
-              <p className="text-xs text-slate-700 dark:text-slate-300">
-                {t(
-                  lang,
-                  'ඔබගේ ජාතික හැඳුනුම්පත් අංකය (NIC) සහ මුරපදය, හෝ Google ගිණුම භාවිතයෙන් පිවිසෙන්න.',
-                  'Sign in using your Officer NIC & Password, Email, or Google Account.',
-                  'உங்கள் NIC மற்றும் கடவுச்சொல் அல்லது Google கணக்கு மூலம் உள்நுழையவும்.'
-                )}
-              </p>
-            </div>
-
-            {/* Auth Mode Switcher */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl glass-card-subtle text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('nic');
-                  setLocalMsg(null);
-                }}
-                className={`py-2 rounded-xl transition-all ${
-                  authMode === 'nic'
-                    ? 'glass-cta shadow-sm'
-                    : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                {t(lang, 'NIC / පරිශීලක', 'NIC / Username', 'NIC / பயனர்')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('google');
-                  setLocalMsg(null);
-                }}
-                className={`py-2 rounded-xl transition-all ${
-                  authMode === 'google'
-                    ? 'glass-cta shadow-sm'
-                    : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                Google
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode(authMode === 'email' ? 'reset' : 'email');
-                  setLocalMsg(null);
-                }}
-                className={`py-2 rounded-xl transition-all ${
-                  authMode === 'email' || authMode === 'reset'
-                    ? 'glass-cta shadow-sm'
-                    : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
-                }`}
-              >
-                Email
-              </button>
-            </div>
-
-            {(notice || localMsg) && (
-              <div
-                className={`rounded-2xl px-4 py-3 text-xs leading-relaxed border ${
-                  localMsg?.type === 'ok'
-                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-950 dark:text-emerald-100'
-                    : 'bg-amber-500/15 border-amber-500/35 text-amber-950 dark:text-amber-100'
-                }`}
-              >
-                {localMsg ? localMsg.text : notice}
-              </div>
-            )}
-
-            {authMode === 'nic' && (
-              <form onSubmit={handleNicSubmit} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t(
-                      lang,
-                      'ජා.හැ.අංකය (NIC) හෝ පරිශීලක නාමය (Username)',
-                      'NIC Number or Username',
-                      'தேசிய அடையாள அட்டை எண் / பயனர் பெயர்'
-                    )}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={nic}
-                    onChange={(e) => setNic(e.target.value)}
-                    placeholder="199512345678 / Super_Admin"
-                    className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm font-mono-tabular"
-                  />
+      {/* Main Split Layout: LEFT = Officer Sign-In, RIGHT = Public Citizen e-Service Portal + GovPay */}
+      <main
+        id="main-content"
+        className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 lg:py-7 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-stretch"
+      >
+        {/* LEFT COLUMN: Officer Sign-In */}
+        <section
+          aria-label={t(lang, 'නිලධාරී පිවිසුම', 'Officer Sign-In', 'உத்தியோகத்தர் உள்நுழைவு')}
+          className="lg:col-span-5 xl:col-span-4 flex"
+        >
+          <div className="glass-surface rounded-3xl p-6 sm:p-7 w-full flex flex-col justify-between gap-5 shadow-xl">
+            <div className="space-y-5">
+              <div className="text-center space-y-2">
+                <div className="flex justify-center">
+                  <SriLankaEmblem className="w-14 h-14" />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t(lang, 'මුරපදය (Password)', 'Password', 'கடவுச்சொல்')}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busyAuth || isSigningIn}
-                  className="w-full py-2.5 rounded-full glass-cta text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  <IdCard className="w-4 h-4" />
-                  <span>
-                    {busyAuth
-                      ? t(lang, 'පිවිසෙමින්...', 'Signing in...', 'உள்நுழைகிறது...')
-                      : t(lang, 'NIC / Username මගින් පිවිසෙන්න', 'Sign In with NIC / Username', 'NIC / பயனர் மூலம் உள்நுழையவும்')}
-                  </span>
-                </button>
-                <p className="text-[11px] text-slate-700 dark:text-slate-300 text-center">
+                <h2 className="text-xl font-extrabold text-slate-950 dark:text-white tracking-tight">
+                  {t(lang, 'නිලධාරී පිවිසුම', 'Officer Workspace Sign-In', 'உத்தியோகத்தர் உள்நுழைவு')}
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {t(
                     lang,
-                    'ලබා දී ඇති NIC අංකය (හෝ Super_Admin වැනි Username) සහ මුරපදය ඇතුළත් කරන්න.',
-                    'Enter the NIC number (or Username such as Super_Admin) and password issued by Admin.',
-                    'வழங்கப்பட்ட NIC அல்லது பயனர் பெயர் மற்றும் கடவுச்சொல்லை உள்ளிடவும்.'
+                    'කාර්යාල නිලධාරීන් සඳහා NIC / Username, Google හෝ Email මගින් පිවිසෙන්න.',
+                    'For Secretariat officers — sign in with NIC, Username, Email, or Google.',
+                    'அலுவலக உத்தியோகத்தர்கள் NIC, Email அல்லது Google மூலம் உள்நுழையவும்.'
                   )}
                 </p>
-              </form>
-            )}
+              </div>
 
-            {authMode === 'google' && (
-              <div className="space-y-3">
+              {/* Auth Mode Switcher */}
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl glass-card-subtle text-xs font-semibold">
                 <button
                   type="button"
-                  onClick={onSignIn}
-                  disabled={isSigningIn}
-                  className="gsi-material-button w-full"
+                  onClick={() => {
+                    setAuthMode('nic');
+                    setLocalMsg(null);
+                  }}
+                  className={`py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                    authMode === 'nic'
+                      ? 'glass-cta shadow-sm'
+                      : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                  }`}
                 >
-                  <svg className="gsi-material-button-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                    />
-                  </svg>
-                  <span>
-                    {isSigningIn
-                      ? t(lang, 'පිවිසෙමින් පවතී...', 'Signing in...', 'உள்நுழைகிறது...')
-                      : t(lang, 'Google ගිණුමෙන් පිවිසෙන්න', 'Sign in with Google', 'Google மூலம் உள்நுழையவும்')}
-                  </span>
+                  {t(lang, 'NIC / පරිශීලක', 'NIC / User', 'NIC / பயனர்')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('google');
+                    setLocalMsg(null);
+                  }}
+                  className={`py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                    authMode === 'google'
+                      ? 'glass-cta shadow-sm'
+                      : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  Google
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode(authMode === 'email' ? 'reset' : 'email');
+                    setLocalMsg(null);
+                  }}
+                  className={`py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer ${
+                    authMode === 'email' || authMode === 'reset'
+                      ? 'glass-cta shadow-sm'
+                      : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  Email
                 </button>
               </div>
-            )}
 
-            {authMode === 'email' && (
-              <form onSubmit={handleEmailSubmit} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t(lang, 'විද්‍යුත් තැපෑල (Email)', 'Official Email', 'மின்னஞ்சல்')}
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="officer@gmail.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t(lang, 'මුරපදය (Password)', 'Password', 'கடவுச்சொல்')}
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busyAuth || isSigningIn}
-                  className="w-full py-2.5 rounded-full glass-cta text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+              {(notice || localMsg) && (
+                <div
+                  className={`rounded-2xl px-4 py-3 text-xs leading-relaxed border ${
+                    localMsg?.type === 'ok'
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-950 dark:text-emerald-100'
+                      : 'bg-amber-500/15 border-amber-500/35 text-amber-950 dark:text-amber-100'
+                  }`}
                 >
-                  <KeyRound className="w-4 h-4" />
-                  <span>
-                    {busyAuth
-                      ? t(lang, 'පිවිසෙමින්...', 'Signing in...', 'உள்நுழைகிறது...')
-                      : t(lang, 'Email මගින් පිවිසෙන්න', 'Sign In with Email', 'மின்னஞ்சல் மூலம் உள்நுழையவும்')}
-                  </span>
-                </button>
-                <div className="text-right">
+                  {localMsg ? localMsg.text : notice}
+                </div>
+              )}
+
+              {authMode === 'nic' && (
+                <form onSubmit={handleNicSubmit} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                      {t(
+                        lang,
+                        'ජා.හැ.අංකය (NIC) හෝ පරිශීලක නාමය',
+                        'NIC Number or Username',
+                        'தேசிய அடையாள அட்டை எண் / பயனர் பெயர்'
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={nic}
+                      onChange={(e) => setNic(e.target.value)}
+                      placeholder="199512345678 / Super_Admin"
+                      className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                      {t(lang, 'මුරපදය (Password)', 'Password', 'கடவுச்சொல்')}
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busyAuth || isSigningIn}
+                    className="w-full py-2.5 rounded-full glass-cta text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                  >
+                    <IdCard className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">
+                      {busyAuth
+                        ? t(lang, 'පිවිසෙමින්...', 'Signing in...', 'உள்நுழைகிறது...')
+                        : t(lang, 'NIC / Username මගින් පිවිසෙන්න', 'Sign In with NIC / Username', 'NIC / பயனர் மூலம் உள்நுழையவும்')}
+                    </span>
+                  </button>
+                </form>
+              )}
+
+              {authMode === 'google' && (
+                <div className="space-y-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setAuthMode('reset');
-                      setLocalMsg(null);
-                    }}
-                    className="text-xs font-semibold text-cyan-800 dark:text-cyan-300 underline"
+                    onClick={onSignIn}
+                    disabled={isSigningIn}
+                    className="gsi-material-button w-full"
                   >
-                    {t(lang, 'මුරපදය අමතකද?', 'Forgot password?', 'கடவுச்சொல் மறந்ததா?')}
+                    <svg className="gsi-material-button-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                      />
+                    </svg>
+                    <span>
+                      {isSigningIn
+                        ? t(lang, 'පිවිසෙමින් පවතී...', 'Signing in...', 'உள்நுழைகிறது...')
+                        : t(lang, 'Google ගිණුමෙන් පිවිසෙන්න', 'Sign in with Google', 'Google மூலம் உள்நுழையவும்')}
+                    </span>
                   </button>
                 </div>
-              </form>
-            )}
-
-            {authMode === 'reset' && (
-              <form onSubmit={handleResetSubmit} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-                    {t(lang, 'ලියාපදිංචි Email ලිපිනය', 'Registered Officer Email', 'பதிவு செய்யப்பட்ட மின்னஞ்சல்')}
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="officer@gmail.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busyAuth}
-                  className="w-full py-2.5 rounded-full glass-cta text-sm font-semibold disabled:opacity-60"
-                >
-                  {t(lang, 'Reset සබැඳිය යවන්න', 'Send Password Reset Link', 'மீட்டமைப்பு இணைப்பை அனுப்பு')}
-                </button>
-              </form>
-            )}
-
-            <p className="text-[11px] text-slate-700/85 dark:text-slate-300/80 text-center leading-relaxed pt-1">
-              {t(
-                lang,
-                'පළමු වරට Google මගින් පිවිසෙන නිලධාරීන් සඳහා System Admin අනුමැතිය අවශ්‍ය වේ.',
-                'First-time Google users require System Admin approval and section assignment.',
-                'முதல் முறை Google பயனர்களுக்கு நிர்வாகி அனுமதி தேவை.'
               )}
-            </p>
+
+              {authMode === 'email' && (
+                <form onSubmit={handleEmailSubmit} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                      {t(lang, 'විද්‍යුත් තැපෑල (Email)', 'Official Email', 'மின்னஞ்சல்')}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="officer@gmail.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                      {t(lang, 'මුරපදය (Password)', 'Password', 'கடவுச்சொல்')}
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busyAuth || isSigningIn}
+                    className="w-full py-2.5 rounded-full glass-cta text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                  >
+                    <KeyRound className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">
+                      {busyAuth
+                        ? t(lang, 'පිවිසෙමින්...', 'Signing in...', 'உள்நுழைகிறது...')
+                        : t(lang, 'Email මගින් පිවිසෙන්න', 'Sign In with Email', 'மின்னஞ்சல் மூலம் உள்நுழையவும்')}
+                    </span>
+                  </button>
+                  <div className="text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('reset');
+                        setLocalMsg(null);
+                      }}
+                      className="text-xs font-semibold text-cyan-800 dark:text-cyan-300 underline cursor-pointer"
+                    >
+                      {t(lang, 'මුරපදය අමතකද?', 'Forgot password?', 'கடவுச்சொல் மறந்ததா?')}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {authMode === 'reset' && (
+                <form onSubmit={handleResetSubmit} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                      {t(lang, 'ලියාපදිංචි Email ලිපිනය', 'Registered Officer Email', 'பதிவு செய்யப்பட்ட மின்னஞ்சல்')}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="officer@gmail.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl glass-input text-sm"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busyAuth}
+                    className="w-full py-2.5 rounded-full glass-cta text-sm font-semibold disabled:opacity-60 cursor-pointer"
+                  >
+                    {t(lang, 'Reset සබැඳිය යවන්න', 'Send Password Reset Link', 'மீட்டமைப்பு இணைப்பை அனுப்பு')}
+                  </button>
+                </form>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-slate-200/80 dark:border-white/10 space-y-1.5 text-center">
+              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+                {t(
+                  lang,
+                  'ප්‍රධාන අංශ 10 · සමාජ සේවා 16 · නිවාඩු · පුද්ගලික ලිපිගොනු · වාර්තා',
+                  '10 Main Branches · Social Services 16 · Leave · Personal Files · Plans',
+                  '10 பிரதான பிரிவுகள் · சமூக சேவை 16 · விடுமுறை · தனிப்பட்ட கோப்புகள்'
+                )}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {t(
+                  lang,
+                  'පළමු වරට Google මගින් පිවිසෙන නිලධාරීන්ට System Admin අනුමැතිය අවශ්‍ය වේ.',
+                  'First-time Google users require System Admin approval.',
+                  'முதல் முறை Google பயனர்களுக்கு நிர்வாகி அனுமதி தேவை.'
+                )}
+              </p>
+            </div>
           </div>
-        </div>
+        </section>
+
+        {/* RIGHT COLUMN: Public Citizen e-Service Portal + GovPay */}
+        <section
+          aria-label={t(lang, 'මහජන e-සේවා පෝටලය', 'Public Citizen e-Service Portal', 'பொது e-சேவை இணையதளம்')}
+          className="lg:col-span-7 xl:col-span-8 flex flex-col gap-5"
+        >
+          {/* Main Citizen Portal Hero Panel */}
+          <div className="glass-surface rounded-3xl p-6 sm:p-7 flex-1 flex flex-col justify-between gap-6 shadow-xl">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 tracking-wide">
+                  {t(
+                    lang,
+                    'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය · මහජන සේවා ද්වාරය',
+                    'Matara Kadawathsathara Divisional Secretariat · Public Access',
+                    'மாத்தறை கடவத் சதர பிரதேச செயலகம் · பொது அணுகல்'
+                  )}
+                </p>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div className="space-y-2 max-w-2xl">
+                    <h2 className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold text-slate-950 dark:text-white leading-tight text-balance tracking-tight">
+                      {t(
+                        lang,
+                        'මහජන e-සේවා පෝටලය',
+                        'Public Citizen e-Service Portal',
+                        'பொது e-சேவை இணையதளம்'
+                      )}
+                    </h2>
+                    <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {t(
+                        lang,
+                        'කිසිදු පිවිසුමක් (Login) නොමැතිවම කාර්යාලයට පැමිණීමෙන් තොරව ඔබගේ රාජ්‍ය සේවා ඉල්ලීම්, තත්ත්ව පරීක්ෂාව, හමුවීම් වෙන්කිරීම සහ රහස්‍ය පැමිණිලි සිදු කරන්න.',
+                        'Access government services online without logging in or visiting in person — apply, track QR receipts, book appointments across 10 branches, or contact IAU confidentially.',
+                        'உள்நுழையாமல் மற்றும் அலுவலகத்திற்கு நேரில் வராமல் பொதுச் சேவைகள், QR சரிபார்ப்பு, 10 பிரிவு சந்திப்புகள் மற்றும் IAU புகார்களைப் பெறுங்கள்.'
+                      )}
+                    </p>
+                  </div>
+
+                  {onOpenCitizenPortal && (
+                    <button
+                      type="button"
+                      onClick={() => openPortal('apply')}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 text-sm font-bold shadow-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4 shrink-0" />
+                      <span>
+                        {t(lang, 'e-සේවා පෝටලයට පිවිසෙන්න', 'Open e-Service Portal', 'e-சேவை தளத்தைத் திற')}
+                      </span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 2x2 Interactive Service Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                {citizenServices.map((svc) => (
+                  <button
+                    key={svc.tab}
+                    type="button"
+                    onClick={() => openPortal(svc.tab)}
+                    className="group text-left rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-slate-900/55 hover:bg-white dark:hover:bg-slate-800/80 hover:border-emerald-400/70 dark:hover:border-emerald-400/50 p-4 transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2.5 cursor-pointer"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${svc.accentClass}`}>
+                          {svc.icon}
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-300 transition-transform group-hover:translate-x-0.5 shrink-0" />
+                      </div>
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {svc.meta}
+                      </p>
+                      <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-snug">
+                        {svc.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {svc.desc}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Quiet direct contact strip for citizens */}
+            <div className="pt-3 border-t border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+              <span>
+                {t(lang, 'ස්ථානය: Kotuwa, Matara · අංශ 10 සේවා', 'Location: Kotuwa, Matara · 10 Secretariat Branches', 'முகவரி: Kotuwa, Matara · 10 பிரிவுகள்')}
+              </span>
+              <div className="flex flex-wrap items-center gap-4 font-semibold">
+                <a
+                  href="tel:+94703734663"
+                  className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300 hover:underline whitespace-nowrap"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>IAU: 0703734663</span>
+                </a>
+                <a
+                  href="tel:1954"
+                  className="inline-flex items-center gap-1.5 text-rose-700 dark:text-rose-300 hover:underline whitespace-nowrap"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                  <span>CIABOC: 1954</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Prominent GovPay Official Payment Card with Logo & Future QR Slot */}
+          <div className="glass-surface rounded-3xl p-5 sm:p-6 shadow-xl border border-emerald-500/25 dark:border-emerald-400/25">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div className="space-y-3 flex-1 min-w-0">
+                <GovPayLogo />
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                    {t(
+                      lang,
+                      'රජයේ නිල මාර්ගගත ගෙවීම් ද්වාරය (GovPay)',
+                      'Official Government Digital Payment Portal (GovPay)',
+                      'அதிகாரப்பூர்வ அரசு டிஜිටல் கட்டண தளம் (GovPay)'
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
+                    {t(
+                      lang,
+                      'සේවා ගාස්තු, බලපත්‍ර සහ අනෙකුත් රාජ්‍ය ගෙවීම් ආරක්ෂිතව govpay.lk හරහා සිදු කර ලැබෙන රිසිට්පත් අංකය සුරැකිව තබාගන්න.',
+                      'Pay official government fees securely online via govpay.lk and retain your transaction reference receipt.',
+                      'அரசு சேவைக் கட்டணங்களை govpay.lk மூலம் பாதுகாப்பாகச் செலுத்தி ரசீது எண்ணைப் பாதுகாக்கவும்.'
+                    )}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                  <a
+                    href="https://govpay.lk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white px-5 py-2.5 text-sm font-bold shadow-md transition-all whitespace-nowrap"
+                  >
+                    <span>
+                      {t(lang, 'GovPay වෙත පිවිසෙන්න (govpay.lk)', 'Pay Now on govpay.lk', 'govpay.lk திறக்கவும்')}
+                    </span>
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Dedicated reserved slot for the official office GovPay QR */}
+              <div className="shrink-0 self-start sm:self-center w-full sm:w-36 rounded-2xl border border-dashed border-emerald-500/45 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex sm:flex-col items-center gap-3 sm:gap-1.5 text-left sm:text-center">
+                <div className="w-14 h-14 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <QrCode className="w-8 h-8 opacity-80" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">
+                    GovPay QR
+                  </p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-tight">
+                    {t(lang, 'ඉදිරියේදී එක් කරනු ලැබේ', 'Coming soon', 'விரைவில் சேர்க்கப்படும்')}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 text-xs text-slate-800/80 dark:text-slate-300/75 flex flex-wrap items-center justify-between gap-2 border-t border-white/25 dark:border-white/10">
-        <span>{APP_STRINGS.officeFull[lang]}</span>
+      <footer className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 text-xs text-slate-800/80 dark:text-slate-300/75 flex flex-wrap items-center justify-between gap-2 border-t border-white/25 dark:border-white/10">
+        <span>{APP_STRINGS.officeFull[lang]} · Kotuwa, Matara</span>
         <span>
           {APP_STRINGS.brandMain} · {APP_STRINGS.brandSubtitle[lang]}
         </span>
@@ -615,7 +750,7 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
   const isSuspended = staffProfile?.status === 'suspended';
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-6 overflow-hidden">
+    <div className="relative min-h-screen flex items-center justify-center p-6 overflow-x-hidden">
       <div className="ds-ambient-orbs" aria-hidden="true">
         <div className="ds-orb ds-orb-1" />
         <div className="ds-orb ds-orb-2" />
@@ -666,7 +801,7 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
             type="button"
             onClick={onRefresh}
             disabled={switchBusy}
-            className="px-5 py-2 rounded-full text-xs font-semibold glass-cta"
+            className="px-5 py-2 rounded-full text-xs font-semibold glass-cta cursor-pointer"
           >
             {t(lang, 'තත්ත්වය පරීක්ෂා කරන්න', 'Check Approval Status', 'நிலையைச் சரிபார்க்கவும்')}
           </button>
@@ -674,7 +809,7 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
             type="button"
             onClick={onSwitchAccount}
             disabled={switchBusy}
-            className="px-4 py-2 rounded-full text-xs font-semibold glass-card-subtle text-slate-900 dark:text-white hover:bg-white/70 dark:hover:bg-white/15 transition-colors"
+            className="px-4 py-2 rounded-full text-xs font-semibold glass-card-subtle text-slate-900 dark:text-white hover:bg-white/70 dark:hover:bg-white/15 transition-colors cursor-pointer"
           >
             {switchBusy
               ? t(lang, 'මාරු වෙමින්...', 'Switching...', 'மாறுகிறது...')
@@ -684,7 +819,7 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
             type="button"
             onClick={onSignOut}
             disabled={switchBusy}
-            className="px-4 py-2 rounded-full text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/30 dark:hover:bg-white/10 transition-colors"
+            className="px-4 py-2 rounded-full text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/30 dark:hover:bg-white/10 transition-colors cursor-pointer"
           >
             {APP_STRINGS.actions.signOut[lang]}
           </button>
@@ -745,7 +880,7 @@ export const UnverifiedEmailScreen: React.FC<UnverifiedEmailScreenProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-6 overflow-hidden">
+    <div className="relative min-h-screen flex items-center justify-center p-6 overflow-x-hidden">
       <div className="ds-ambient-orbs" aria-hidden="true">
         <div className="ds-orb ds-orb-1" />
         <div className="ds-orb ds-orb-2" />
@@ -787,7 +922,7 @@ export const UnverifiedEmailScreen: React.FC<UnverifiedEmailScreenProps> = ({
             type="button"
             disabled={busy}
             onClick={handleCheck}
-            className="px-5 py-2 rounded-full text-xs font-semibold glass-cta"
+            className="px-5 py-2 rounded-full text-xs font-semibold glass-cta cursor-pointer"
           >
             {t(lang, 'තහවුරු කළ බව පරීක්ෂා කරන්න', 'I Verified My Email', 'சரிபார்த்ததை உறுதி செய்')}
           </button>
@@ -795,7 +930,7 @@ export const UnverifiedEmailScreen: React.FC<UnverifiedEmailScreenProps> = ({
             type="button"
             disabled={busy}
             onClick={handleResend}
-            className="px-4 py-2 rounded-full text-xs font-semibold glass-card-subtle text-slate-900 dark:text-white"
+            className="px-4 py-2 rounded-full text-xs font-semibold glass-card-subtle text-slate-900 dark:text-white cursor-pointer"
           >
             {t(lang, 'Email නැවත යවන්න', 'Resend Email', 'மீண்டும் அனுப்பு')}
           </button>
@@ -803,7 +938,7 @@ export const UnverifiedEmailScreen: React.FC<UnverifiedEmailScreenProps> = ({
             type="button"
             disabled={busy}
             onClick={onSignOut}
-            className="px-4 py-2 rounded-full text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/25 dark:hover:bg-white/10"
+            className="px-4 py-2 rounded-full text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white/25 dark:hover:bg-white/10 cursor-pointer"
           >
             {APP_STRINGS.actions.signOut[lang]}
           </button>
