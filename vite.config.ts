@@ -14,13 +14,8 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
-        includeAssets: [
-          'favicon.png',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
+        includeAssets: [],
+        includeManifestIcons: false,
         manifest: {
           id: '/',
           name: 'e-Gov Manager',
@@ -57,14 +52,33 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: [
-            '**/assets/aistudio/Screenshot_*.jpg',
-            '**/assets/aistudio/image_*.png',
+            '**/assets/aistudio/Screenshot_*',
+            '**/assets/aistudio/image*',
+            '**/assets/aistudio/index_*',
             '**/src/assets/**',
           ],
+          navigateFallback: '/',
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
+          manifestTransforms: [
+            async (manifestEntries) => {
+              const seen = new Set<string>();
+              const cleaned = manifestEntries
+                .map((entry) =>
+                  entry.url === 'index.html' ? {...entry, url: '/'} : entry
+                )
+                .filter((entry) => {
+                  if (seen.has(entry.url)) return false;
+                  seen.add(entry.url);
+                  return true;
+                });
+              return {manifest: cleaned, warnings: []};
+            },
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
