@@ -8,10 +8,15 @@ import {
   Copy,
   ExternalLink,
   FilePlus2,
+  Mail,
+  MapPin,
+  MessageCircle,
   Moon,
+  Phone,
   Printer,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Sun,
   Trash2,
@@ -29,14 +34,18 @@ import {
 import {
   APPOINTMENT_TIME_SLOTS,
   bookServiceAppointment,
+  buildSmsHref,
+  buildWhatsAppHref,
   CITIZEN_BRANCH_OPTIONS,
   DEFAULT_DISTRICT_ID,
   DEFAULT_OFFICE_ID,
   deleteCitizenRequest,
   deleteServiceAppointment,
+  IAU_CONTACT_INFO,
   listCitizenRequests,
   listServiceAppointments,
   lookupCitizenStatus,
+  normalizeSlPhone,
   submitCitizenRequest,
   updateCitizenRequestStatus,
   updateServiceAppointmentStatus,
@@ -47,12 +56,12 @@ const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
   lang === 'si' ? si : lang === 'ta' ? ta : en;
 
 const SERVICE_CATEGORIES: { id: CitizenServiceCategory; si: string; en: string; ta: string; defaultBranch: string }[] = [
-  { id: 'certificate', si: 'සහතික පත්‍ර (උප්පැන්න / විවාහ / මරණ / පදිංචි)', en: 'Certificates (Birth / Marriage / Death / Residence)', ta: 'சான்றிதழ்கள் (பிறப்பு / திருமணம் / இறப்பு)', defaultBranch: 'Registrar (B03)' },
-  { id: 'permit_license', si: 'බලපත්‍ර සහ අවසර පත්‍ර', en: 'Permits & Licenses', ta: 'அனுமதிப்பத்திரங்கள்', defaultBranch: 'Establishment (B01)' },
-  { id: 'land_matter', si: 'ඉඩම් කටයුතු සහ ඔප්පු', en: 'Land Matters & Deeds', ta: 'காணி விடயங்கள்', defaultBranch: 'Land (B05)' },
-  { id: 'business_reg', si: 'ව්‍යාපාර ලියාපදිංචිය', en: 'Business Registration', ta: 'வணிகப் பதிவு', defaultBranch: 'Development (B04)' },
-  { id: 'social_welfare', si: 'සමාජ සේවා / වැඩිහිටි / ආබාධිත සහන', en: 'Social Welfare / Elderly / Disability Aid', ta: 'சமூக சேவை / உதவி', defaultBranch: 'Admin / Social Services (B07)' },
-  { id: 'general_inquiry', si: 'පොදු විමසීම් සහ පැමිණිලි', en: 'General Inquiry & Complaints', ta: 'பொது விசாரணை / முறைப்பாடு', defaultBranch: 'Establishment (B01)' },
+  { id: 'certificate', si: 'සහතික පත්‍ර (උප්පැන්න / විවාහ / මරණ / පදිංචි)', en: 'Certificates (Birth / Marriage / Death / Residence)', ta: 'சான்றிதழ்கள் (பிறப்பு / திருமணம் / இறப்பு)', defaultBranch: '04. Registrar' },
+  { id: 'permit_license', si: 'බලපත්‍ර සහ අවසර පත්‍ර (පාලන අංශය)', en: 'Permits & Licenses (Administration)', ta: 'அனுமதிப்பத்திரங்கள் (நிருவாகம்)', defaultBranch: '02. Administration' },
+  { id: 'land_matter', si: 'ඉඩම් කටයුතු සහ ඔප්පු (ඉඩම් අංශය)', en: 'Land Matters & Deeds (Lands)', ta: 'காணி விடயங்கள் (காணி)', defaultBranch: '06. Lands' },
+  { id: 'business_reg', si: 'ව්‍යාපාර ලියාපදිංචිය (පාලන අංශය)', en: 'Business Registration (Administration)', ta: 'வணிகப் பதிவு (நிருவாகம்)', defaultBranch: '02. Administration' },
+  { id: 'social_welfare', si: 'ආබාධිත / වැඩිහිටි / සමාජ සේවා (සමාජ සේවා අංශය)', en: 'Disability / Elderly / Social Services', ta: 'மாற்றுத்திறனாளி / முதியோர் / சமூக சேவை', defaultBranch: '09. Social Services' },
+  { id: 'general_inquiry', si: 'පොදු විමසීම් සහ පැමිණිලි (පාලන අංශය)', en: 'General Inquiry & Complaints (Administration)', ta: 'பொது விசாரணை / முறைப்பாடு (நிருவாகம்)', defaultBranch: '02. Administration' },
 ];
 
 const STATUS_BADGE: Record<string, { className: string; si: string; en: string; ta: string }> = {
@@ -68,6 +77,7 @@ const STATUS_BADGE: Record<string, { className: string; si: string; en: string; 
 
 interface PublicCitizenPortalProps {
   mode: 'public' | 'staff';
+  initialPublicTab?: 'apply' | 'track' | 'appointment' | 'iau';
   lang: AppLanguage;
   onChangeLang?: (lang: AppLanguage) => void;
   darkMode?: boolean;
@@ -83,6 +93,7 @@ interface PublicCitizenPortalProps {
 
 export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   mode,
+  initialPublicTab,
   lang,
   onChangeLang,
   darkMode,
@@ -96,18 +107,22 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   canDelete = false,
 }) => {
   // Public tabs
-  const [publicTab, setPublicTab] = useState<'apply' | 'track' | 'appointment'>(() => {
+  const [publicTab, setPublicTab] = useState<'apply' | 'track' | 'appointment' | 'iau'>(() => {
+    if (initialPublicTab) return initialPublicTab;
     if (typeof window !== 'undefined') {
-      const ref = new URLSearchParams(window.location.search).get('ref');
-      if (ref) return 'track';
+      const sp = new URLSearchParams(window.location.search);
+      const tab = sp.get('tab');
+      if (tab === 'iau' || tab === 'track' || tab === 'appointment') return tab;
+      if (sp.get('ref')) return 'track';
     }
     return 'apply';
   });
+  const [showIauPoster, setShowIauPoster] = useState(false);
 
   // Apply online form
   const [serviceCategory, setServiceCategory] = useState<CitizenServiceCategory>('certificate');
   const [serviceType, setServiceType] = useState('');
-  const [branchName, setBranchName] = useState('Registrar (B03)');
+  const [branchName, setBranchName] = useState('04. Registrar');
   const [citizenName, setCitizenName] = useState('');
   const [nic, setNic] = useState('');
   const [phone, setPhone] = useState('');
@@ -125,7 +140,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   } | null>(null);
 
   // Appointment form
-  const [apptBranch, setApptBranch] = useState('Registrar (B03)');
+  const [apptBranch, setApptBranch] = useState('04. Registrar');
   const [apptService, setApptService] = useState('');
   const [apptName, setApptName] = useState('');
   const [apptNic, setApptNic] = useState('');
@@ -166,7 +181,17 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
 
   const [editingAppt, setEditingAppt] = useState<ServiceAppointmentRecord | null>(null);
   const [editApptStatus, setEditApptStatus] = useState<AppointmentStatus>('confirmed');
+  const [editApptDate, setEditApptDate] = useState('');
+  const [editApptSlot, setEditApptSlot] = useState(APPOINTMENT_TIME_SLOTS[0]);
   const [editApptNote, setEditApptNote] = useState('');
+  const [editApptSmsMsg, setEditApptSmsMsg] = useState('');
+  const [lastSavedNotify, setLastSavedNotify] = useState<{
+    citizenName: string;
+    phone: string;
+    message: string;
+    refCode: string;
+  } | null>(null);
+  const [copiedMsg, setCopiedMsg] = useState(false);
   const [savingUpdate, setSavingUpdate] = useState(false);
 
   const [copiedRef, setCopiedRef] = useState(false);
@@ -365,20 +390,61 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
     }
   };
 
+  const buildApptMessage = useCallback(
+    (
+      appt: ServiceAppointmentRecord,
+      status: AppointmentStatus,
+      date: string,
+      slot: string,
+      note: string
+    ) => {
+      const noteLine = note.trim() ? `\nසටහන: ${note.trim()}` : '';
+      if (status === 'confirmed') {
+        return `මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය\nඔබගේ හමුවීම අනුමත කර ඇත (CONFIRMED).\nයොමු අංකය: ${appt.refCode}\nඅංශය: ${appt.branchName}\nදිනය/වේලාව: ${date} · ${slot}${noteLine}\nකරුණාකර මුල් NIC සහ QR රිසිට්පත රැගෙන එන්න.`;
+      }
+      if (status === 'cancelled') {
+        return `මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය\nඔබගේ හමුවීම අවලංගු කර ඇත (CANCELLED).\nයොමු අංකය: ${appt.refCode}\nඅංශය: ${appt.branchName}${noteLine}\nවෙනත් දිනයක් සඳහා මාර්ගගතව නැවත වෙන්කර ගන්න.`;
+      }
+      if (status === 'completed') {
+        return `මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය\nඔබගේ හමුවීම සාර්ථකව අවසන් විය (COMPLETED).\nයොමු අංකය: ${appt.refCode}${noteLine}\nස්තුතියි.`;
+      }
+      return `මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය\nඔබගේ හමුවීම් දැනුම්දීම.\nයොමු අංකය: ${appt.refCode}\nඅංශය: ${appt.branchName}\nදිනය/වේලාව: ${date} · ${slot}${noteLine}`;
+    },
+    []
+  );
+
   const handleSaveApptUpdate = async () => {
     if (!editingAppt) return;
     setSavingUpdate(true);
     try {
+      const targetDate = editApptDate || editingAppt.preferredDate;
+      const targetSlot = editApptSlot || editingAppt.timeSlot;
       await updateServiceAppointmentStatus({
         refCode: editingAppt.refCode,
         status: editApptStatus,
         publicNote: editApptNote,
+        preferredDate: targetDate,
+        timeSlot: targetSlot,
         actorUid,
         actorName: actorName || 'Officer',
       });
+      const finalMsg =
+        editApptSmsMsg.trim() ||
+        buildApptMessage(editingAppt, editApptStatus, targetDate, targetSlot, editApptNote);
+      setLastSavedNotify({
+        citizenName: editingAppt.citizenName,
+        phone: editingAppt.phone,
+        message: finalMsg,
+        refCode: editingAppt.refCode,
+      });
       setEditingAppt(null);
       setStaffFeedback(
-        tr(lang, 'හමුවීම් තත්ත්වය යාවත්කාලීන කරන ලදී.', 'Appointment status updated.', 'முன்பதிவு நிலை புதுப்பிக்கப்பட்டது.')
+        tr(
+          lang,
+          'හමුවීම් තත්ත්වය යාවත්කාලීන කරන ලදී. පහත බොත්තම්වලින් SMS / WhatsApp පණිවිඩය අදාළ පුරවැසියාට යවන්න.',
+          'Appointment updated. Use the SMS / WhatsApp buttons below to notify the citizen.',
+          'முன்பதிவு புதுப்பிக்கப்பட்டது. SMS / WhatsApp மூலம் அறிவிக்கவும்.'
+        )
       );
       await loadStaffData();
     } catch (err) {
@@ -797,11 +863,16 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
                             onClick={() => {
                               setEditingAppt(a);
                               setEditApptStatus(a.status);
+                              setEditApptDate(a.preferredDate);
+                              setEditApptSlot(a.timeSlot);
                               setEditApptNote(a.publicNote || '');
+                              setEditApptSmsMsg(
+                                buildApptMessage(a, a.status, a.preferredDate, a.timeSlot, a.publicNote || '')
+                              );
                             }}
                             className="rounded-lg bg-violet-600 px-3 py-1 text-xs font-bold text-white hover:bg-violet-700"
                           >
-                            {tr(lang, 'යාවත්කාලීන', 'Update', 'புதுப்பி')}
+                            {tr(lang, 'යාවත්කාලීන / SMS', 'Update / SMS', 'புதுப்பி / SMS')}
                           </button>
                           {canDelete && (
                             <button
@@ -903,44 +974,226 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
           </div>
         )}
 
+        {/* Post-Save Quick Citizen SMS / WhatsApp Notification Bar */}
+        {lastSavedNotify && (
+          <div className="fixed bottom-4 right-4 z-50 w-[92vw] max-w-md rounded-2xl border border-emerald-300 bg-white p-4 shadow-2xl dark:border-emerald-700 dark:bg-slate-900 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                  {tr(lang, 'පුරවැසියාට දැනුම්දීම යවන්න', 'Notify Citizen Now', 'குடிமகனுக்கு அறிவிக்கவும்')}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {lastSavedNotify.refCode} · {lastSavedNotify.citizenName} ({lastSavedNotify.phone})
+                </p>
+              </div>
+              <button type="button" onClick={() => setLastSavedNotify(null)} aria-label="Close notification">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={buildSmsHref(lastSavedNotify.phone, lastSavedNotify.message)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {tr(lang, 'SMS යවන්න', 'Send SMS', 'SMS அனுப்பு')}
+              </a>
+              <a
+                href={buildWhatsAppHref(lastSavedNotify.phone, lastSavedNotify.message)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                WhatsApp
+              </a>
+              <a
+                href={normalizeSlPhone(lastSavedNotify.phone).telHref}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                Call
+              </a>
+            </div>
+          </div>
+        )}
+
         {/* Update Appointment Modal */}
         {editingAppt && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl dark:bg-slate-900 space-y-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm overflow-y-auto">
+            <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl dark:bg-slate-900 space-y-4 my-auto">
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">{editingAppt.refCode}</h3>
                   <p className="text-xs text-slate-500">
-                    {editingAppt.citizenName} · {editingAppt.preferredDate} ({editingAppt.timeSlot})
+                    {editingAppt.citizenName} · {editingAppt.phone} · {editingAppt.branchName}
                   </p>
                 </div>
                 <button type="button" onClick={() => setEditingAppt(null)} className="rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-slate-800">
                   <X className="h-5 w-5" />
                 </button>
               </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {tr(lang, 'තත්ත්වය', 'Status', 'நிலை')}
+                  <select
+                    value={editApptStatus}
+                    onChange={(e) => {
+                      const next = e.target.value as AppointmentStatus;
+                      setEditApptStatus(next);
+                      setEditApptSmsMsg(buildApptMessage(editingAppt, next, editApptDate, editApptSlot, editApptNote));
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="booked">Booked (වෙන්කර ඇත)</option>
+                    <option value="confirmed">Confirmed (අනුමතයි)</option>
+                    <option value="completed">Completed (අවසන්)</option>
+                    <option value="cancelled">Cancelled (අවලංගුයි)</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {tr(lang, 'දිනය (වෙනස් කළ හැක)', 'Date (Reschedule)', 'தேதி')}
+                  <input
+                    type="date"
+                    value={editApptDate}
+                    onChange={(e) => {
+                      const d = e.target.value;
+                      setEditApptDate(d);
+                      setEditApptSmsMsg(buildApptMessage(editingAppt, editApptStatus, d, editApptSlot, editApptNote));
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {tr(lang, 'වේලාව', 'Time Slot', 'நேரம்')}
+                  <select
+                    value={editApptSlot}
+                    onChange={(e) => {
+                      const s = e.target.value;
+                      setEditApptSlot(s);
+                      setEditApptSmsMsg(buildApptMessage(editingAppt, editApptStatus, editApptDate, s, editApptNote));
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  >
+                    {APPOINTMENT_TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>{slot}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'තත්ත්වය', 'Status', 'நிலை')}
-                <select
-                  value={editApptStatus}
-                  onChange={(e) => setEditApptStatus(e.target.value as AppointmentStatus)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="booked">Booked (වෙන්කර ඇත)</option>
-                  <option value="confirmed">Confirmed (තහවුරුයි)</option>
-                  <option value="completed">Completed (අවසන්)</option>
-                  <option value="cancelled">Cancelled (අවලංගුයි)</option>
-                </select>
-              </label>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'මහජන සටහන (Counter / Bring docs)', 'Public Note', 'பொதுக் குறிப்பு')}
+                {tr(lang, 'මහජන සටහන (QR Tracker එකේ පෙන්වයි)', 'Public Note (shown on QR tracker)', 'பொதுக் குறிப்பு')}
                 <textarea
                   rows={2}
                   value={editApptNote}
-                  onChange={(e) => setEditApptNote(e.target.value)}
+                  onChange={(e) => {
+                    const n = e.target.value;
+                    setEditApptNote(n);
+                    setEditApptSmsMsg(buildApptMessage(editingAppt, editApptStatus, editApptDate, editApptSlot, n));
+                  }}
                   className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
               </label>
-              <div className="flex justify-end gap-2 pt-2">
+
+              <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3 space-y-2 dark:border-sky-800 dark:bg-sky-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-sky-900 dark:text-sky-200">
+                    {tr(lang, 'SMS / WhatsApp පණිවිඩය (Editable)', 'SMS / WhatsApp Message', 'SMS / WhatsApp செய்தி')}
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditApptStatus('confirmed');
+                        setEditApptSmsMsg(buildApptMessage(editingAppt, 'confirmed', editApptDate, editApptSlot, editApptNote));
+                      }}
+                      className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditApptStatus('cancelled');
+                        setEditApptSmsMsg(buildApptMessage(editingAppt, 'cancelled', editApptDate, editApptSlot, editApptNote));
+                      }}
+                      className="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditApptSmsMsg(
+                          `මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය\nහමුවීම් වේලාව වෙනස් කර ඇත (RESCHEDULED).\nයොමු අංකය: ${editingAppt.refCode}\nනව දිනය/වේලාව: ${editApptDate} · ${editApptSlot}${editApptNote.trim() ? `\nසටහන: ${editApptNote.trim()}` : ''}`
+                        )
+                      }
+                      className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800"
+                    >
+                      Change Time
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  rows={4}
+                  value={editApptSmsMsg}
+                  onChange={(e) => setEditApptSmsMsg(e.target.value)}
+                  className="w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs dark:border-sky-800 dark:bg-slate-900 dark:text-white"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={buildSmsHref(editingAppt.phone, editApptSmsMsg)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {tr(lang, 'SMS යවන්න', 'Send SMS', 'SMS அனுப்பு')}
+                  </a>
+                  <a
+                    href={buildWhatsAppHref(editingAppt.phone, editApptSmsMsg)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp
+                  </a>
+                  <a
+                    href={normalizeSlPhone(editingAppt.phone).telHref}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    Call
+                  </a>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(editApptSmsMsg);
+                        setCopiedMsg(true);
+                        setTimeout(() => setCopiedMsg(false), 1800);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {copiedMsg ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  {tr(
+                    lang,
+                    'සටහන: මෙය ඔබගේ දුරකථනයේ / පරිගණකයේ SMS / WhatsApp හරහා සෘජුවම පණිවිඩය විවෘත කරයි. ස්වයංක්‍රීය (Background) SMS සඳහා Notify.lk / Text.lk / Dialog eSMS API ගිණුමක් සම්බන්ධ කළ හැක.',
+                    'Note: Opens your device SMS/WhatsApp pre-filled with the message. Automatic background SMS requires a Sri Lankan SMS Gateway API (Notify.lk / Text.lk / Dialog eSMS).',
+                    'தானியங்கி SMS அனுப்ப SMS Gateway API (Notify.lk / Text.lk / Dialog eSMS) தேவை.'
+                  )}
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
                 <button type="button" onClick={() => setEditingAppt(null)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold">
                   {tr(lang, 'අවලංගු', 'Cancel', 'ரத்து')}
                 </button>
@@ -950,7 +1203,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
                   onClick={() => void handleSaveApptUpdate()}
                   className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60"
                 >
-                  {savingUpdate ? '...' : tr(lang, 'සුරකින්න', 'Save', 'சேமி')}
+                  {savingUpdate ? '...' : tr(lang, 'සුරකින්න (Save & Sync)', 'Save & Sync', 'சேமி')}
                 </button>
               </div>
             </div>
@@ -1040,7 +1293,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-violet-200/80 bg-white/70 p-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 no-print">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-violet-200/80 bg-white/70 p-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 no-print">
           <button
             type="button"
             onClick={() => {
@@ -1088,6 +1341,22 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
           >
             <Calendar className="h-4 w-4 shrink-0" />
             <span>{tr(lang, 'හමුවීම් වේලාවක්', 'Appointment', 'சந்திப்பு')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPublicTab('iau');
+              setConfirmation(null);
+              setFormError(null);
+            }}
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition ${
+              publicTab === 'iau'
+                ? 'bg-sky-700 text-white shadow'
+                : 'text-sky-800 hover:bg-sky-50 dark:text-sky-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>{tr(lang, 'අභ්‍යන්තර කටයුතු (IAU)', 'Internal Affairs', 'உள் விவகார (IAU)')}</span>
           </button>
         </div>
 
@@ -1332,6 +1601,211 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
                 </p>
               </div>
             )}
+          </div>
+        ) : publicTab === 'iau' ? (
+          <div className="glass-surface rounded-3xl overflow-hidden shadow-xl">
+            {/* Official IAU Header Banner */}
+            <div className="bg-gradient-to-r from-sky-800 to-blue-700 px-6 py-5 text-white space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 border border-white/25">
+                    <ShieldCheck className="h-7 w-7 text-white" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-extrabold">
+                      {tr(lang, 'අභ්‍යන්තර කටයුතු ඒකකය (IAU)', 'Internal Affairs Unit (IAU)', 'உள் விவகார அலகு (IAU)')}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-sky-100">
+                      {tr(
+                        lang,
+                        'සුපිළිපන් රාජ්‍ය සේවයක් සඳහා ඔබත් දායක වන්න · ' + IAU_CONTACT_INFO.unitCode,
+                        'Integrity in Public Service · Divisional Secretariat Matara (Four Gravets)',
+                        'நேர்மையான அரசாங்க சேவைக்கு நீங்களும் பங்களியுங்கள்'
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-emerald-500 px-3 py-1 text-xs font-extrabold text-white">
+                  {tr(lang, 'රහස්‍යභාවය සුරැකේ', 'Confidential', 'இரகசியம் காக்கப்படும்')}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-7 space-y-6">
+              {/* Alert Prompts */}
+              <div className="grid sm:grid-cols-3 gap-2.5 text-center text-xs sm:text-sm font-bold text-sky-900 dark:text-sky-100">
+                <div className="rounded-2xl bg-sky-100/90 border border-sky-200 px-3 py-3 dark:bg-sky-950/60 dark:border-sky-800">
+                  {tr(lang, 'අල්ලස් ඉල්ලනවාද?', 'Demanding bribes?', 'இலஞ்சம் கேட்கிறார்களா?')}
+                </div>
+                <div className="rounded-2xl bg-sky-100/90 border border-sky-200 px-3 py-3 dark:bg-sky-950/60 dark:border-sky-800">
+                  {tr(lang, 'දූෂණ ක්‍රියාවක් සිදුකරනවාද?', 'Any corrupt act?', 'ஊழல் நடவடிக்கை?')}
+                </div>
+                <div className="rounded-2xl bg-sky-100/90 border border-sky-200 px-3 py-3 dark:bg-sky-950/60 dark:border-sky-800">
+                  {tr(lang, 'වෙනත් අක්‍රමිකතාවක් සිදුකරනවාද?', 'Other irregularity?', 'வேறு முறைகேடுகள்?')}
+                </div>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-12 items-start">
+                {/* Direct One-Tap Contacts */}
+                <div className="md:col-span-7 space-y-3">
+                  <p className="text-sm font-extrabold text-rose-700 dark:text-rose-300">
+                    {tr(
+                      lang,
+                      'එසේ නම් අභ්‍යන්තර කටයුතු ඒකකයට වහාම දැනුම් දෙන්න:',
+                      'Report confidentially to the Internal Affairs Unit:',
+                      'அப்படியானால் உள் விவகார அலகுக்குத் தெரிவியுங்கள்:'
+                    )}
+                  </p>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <a
+                      href={`tel:${IAU_CONTACT_INFO.phoneE164}`}
+                      className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm hover:border-blue-500 hover:bg-blue-50 transition dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                        <Phone className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {tr(lang, 'ඇමතුමක් ගන්න (Call)', 'Direct Call', 'அழைக்க')}
+                        </p>
+                        <p className="text-base font-extrabold text-slate-900 dark:text-white tracking-wide">
+                          {IAU_CONTACT_INFO.phoneDisplay}
+                        </p>
+                      </div>
+                    </a>
+
+                    <a
+                      href={buildWhatsAppHref(
+                        IAU_CONTACT_INFO.phoneDisplay,
+                        'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය - අභ්‍යන්තර කටයුතු ඒකකය (IAU) වෙත රහස්‍ය දැනුම්දීමක්:'
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 shadow-sm hover:border-emerald-500 hover:bg-emerald-100 transition dark:border-emerald-800 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                        <MessageCircle className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          {tr(lang, 'WhatsApp පණිවිඩයක්', 'WhatsApp Message', 'WhatsApp செய்தி')}
+                        </p>
+                        <p className="text-base font-extrabold text-emerald-950 dark:text-emerald-100 tracking-wide">
+                          {IAU_CONTACT_INFO.phoneDisplay}
+                        </p>
+                      </div>
+                    </a>
+                  </div>
+
+                  <a
+                    href={`mailto:${IAU_CONTACT_INFO.email}?subject=${encodeURIComponent('IAU Confidential Report - Matara Four Gravets DS')}`}
+                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm hover:border-violet-500 hover:bg-violet-50 transition dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white">
+                      <Mail className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {tr(lang, 'ඊමේල් පණිවිඩයක් යවන්න (Email)', 'Send Confidential Email', 'மின்னஞ்சல் அனுப்ப')}
+                      </p>
+                      <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                        {IAU_CONTACT_INFO.email}
+                      </p>
+                    </div>
+                  </a>
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/70">
+                      <MapPin className="h-5 w-5 text-rose-600 shrink-0" />
+                      <div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {tr(lang, 'ලිපිනය', 'Location', 'இடம்')}
+                        </p>
+                        <p className="text-sm font-bold">{IAU_CONTACT_INFO.address}</p>
+                      </div>
+                    </div>
+
+                    <a
+                      href={`tel:${IAU_CONTACT_INFO.ciabocHotline}`}
+                      className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 hover:bg-rose-100 transition dark:border-rose-800 dark:bg-rose-950/50"
+                    >
+                      <Phone className="h-5 w-5 text-rose-600 shrink-0" />
+                      <div>
+                        <p className="text-[11px] text-rose-700 dark:text-rose-300 font-semibold">
+                          CIABOC Hotline
+                        </p>
+                        <p className="text-lg font-extrabold text-rose-700 dark:text-rose-200">
+                          {IAU_CONTACT_INFO.ciabocHotline}
+                        </p>
+                      </div>
+                    </a>
+                  </div>
+
+                  <div className="rounded-2xl bg-rose-600 px-4 py-3 text-center text-xs sm:text-sm font-bold text-white shadow">
+                    {tr(
+                      lang,
+                      'ඔබගේ රහස්‍යභාවය සුරැකීමට අපි බැඳී සිටින්නෙමු.',
+                      'We are strictly committed to protecting your confidentiality.',
+                      'உங்களது இரகசியத்தன்மையைப் பாதுகாப்பதற்கு நாங்கள் கட்டுப்பட்டுள்ளோம்.'
+                    )}
+                  </div>
+                </div>
+
+                {/* High-Contrast Scannable QR Code Panel */}
+                <div className="md:col-span-5 flex flex-col items-center rounded-3xl border border-slate-200 bg-white p-5 text-center shadow-sm dark:border-slate-700 dark:bg-slate-900 space-y-3">
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-sky-800 dark:text-sky-300">
+                    {tr(lang, 'ජනාධිපති කාර්යාල නිල පැමිණිලි QR කේතය', 'Official Complaint QR Code', 'அதிகாரப்பூர்வ QR குறியீடு')}
+                  </p>
+                  <div className="rounded-2xl border-2 border-slate-900 bg-white p-3 shadow-inner">
+                    <QRCodeSVG
+                      value={IAU_CONTACT_INFO.complaintFormUrl}
+                      size={196}
+                      level="M"
+                      bgColor="#FFFFFF"
+                      fgColor="#000000"
+                      includeMargin
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 break-all font-mono">
+                    {IAU_CONTACT_INFO.complaintFormUrl}
+                  </p>
+                  <a
+                    href={IAU_CONTACT_INFO.complaintFormUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-sky-800"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    {tr(lang, 'පැමිණිලි පෝරමය කෙලින්ම විවෘත කරන්න', 'Open Official Complaint Form', 'முறைப்பாட்டுப் படிவத்தைத் திற')}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowIauPoster((v) => !v)}
+                    className="text-xs font-bold text-sky-700 underline hover:text-sky-900 dark:text-sky-300"
+                  >
+                    {showIauPoster
+                      ? tr(lang, 'නිල පෝස්ටරය සඟවන්න', 'Hide Official Poster', 'சுவரொட்டியை மறை')
+                      : tr(lang, 'නිල පෝස්ටරය සහ QR පින්තූරය බලන්න', 'View Official Poster & QR', 'அதிகாரப்பூர்வ சுவரொட்டியைப் பார்')}
+                  </button>
+                </div>
+              </div>
+
+              {showIauPoster && (
+                <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <img
+                    src={IAU_CONTACT_INFO.posterImage}
+                    alt="Internal Affairs Unit Official Poster"
+                    className="w-full rounded-2xl border border-slate-200 shadow"
+                  />
+                  <img
+                    src={IAU_CONTACT_INFO.officialQrImage}
+                    alt="Internal Affairs Unit Official QR DVMTRF"
+                    className="w-full rounded-2xl border border-slate-200 shadow bg-white"
+                  />
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <form onSubmit={handleBookAppointment} className="glass-surface rounded-3xl p-5 sm:p-7 space-y-4">

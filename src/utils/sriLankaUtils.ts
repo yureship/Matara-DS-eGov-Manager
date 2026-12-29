@@ -200,6 +200,20 @@ export const DS_BRANCHES_8: ServiceSectionDefinition[] = [
     pastelBg: 'bg-fuchsia-100/90 dark:bg-fuchsia-950/75',
     pastelBorder: 'border-fuchsia-300 dark:border-fuchsia-700',
   },
+  {
+    id: 'B09',
+    codeNumber: '10',
+    labelSi: '10. විශ්‍රාම වැටුප් අංශය',
+    labelEn: '10. Pensions',
+    labelTa: '10. ஓய்வூதியப் பிரிவு',
+    shortSi: 'විශ්‍රාම වැටුප් අංශය',
+    shortEn: 'Pensions',
+    shortTa: 'ஓய்வூதியம்',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-orange-100/90 dark:bg-orange-950/75',
+    pastelBorder: 'border-orange-300 dark:border-orange-700',
+  },
 ];
 
 export const ALL_BRANCH_IDS: BranchId[] = DS_BRANCHES_8.map((b) => b.id as BranchId);
@@ -884,6 +898,7 @@ export const DS_DIVISIONS: string[] = [
   'සංවර්ධන අංශය (Development)',
   'ග්‍රාම නිලධාරී අංශය (Grama Niladhari)',
   'සමාජ සේවා අංශය (Social Services Division)',
+  'විශ්‍රාම වැටුප් අංශය (Pensions)',
   'විධායක / සියලුම අංශ (All Branches)',
 ];
 

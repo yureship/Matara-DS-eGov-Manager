@@ -27,7 +27,7 @@ interface SignedOutPortalProps {
   onSetLang: (lang: AppLanguage) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onOpenCitizenPortal?: () => void;
+  onOpenCitizenPortal?: (tab?: 'apply' | 'track' | 'appointment' | 'iau') => void;
 }
 
 export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
@@ -273,33 +273,48 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
                 <Users className="w-5 h-5" />
               </div>
               <h3 className="font-bold text-sm text-slate-950 dark:text-white">
-                {t(lang, 'ප්‍රධාන අංශ 8 සහ සමාජ සේවා 16', '8 Branches & Social Services 16', '8 பிரிவுகள் & சமூக சேவை 16')}
+                {t(lang, 'ප්‍රධාන අංශ 10 සහ සමාජ සේවා 16', '10 Main Branches & Social Services 16', '10 பிரிவுகள் & சமூக சேவை 16')}
               </h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 {t(
                   lang,
-                  'ආයතන, පාලන, ගිණුම්, රෙජිස්ට්‍රාර්, සමෘද්ධි, ඉඩම්, සංවර්ධන, ග්‍රාම නිලධාරී හා සමාජ සේවා අංශ.',
-                  'Establishments, Admin, Accounts, Registrar, Samurdhi, Lands, Development, GN & Social Services.',
-                  'நிறுவனம், நிருவாகம், கணக்கு, பதிவாளர், சமுர்த்தி, காணி, அபிவிருத்தி, GN & சமூக சேவை.'
+                  'ආයතන, පාලන, ගිණුම්, රෙජිස්ට්‍රාර්, සමෘද්ධි, ඉඩම්, සංවර්ධන, ග්‍රාම නිලධාරී, සමාජ සේවා සහ විශ්‍රාම වැටුප් අංශ.',
+                  'Establishments, Admin, Accounts, Registrar, Samurdhi, Lands, Development, GN, Social Services & Pensions.',
+                  'நிறுவனம், நிருவாகம், கணக்கு, பதிவாளர், சமுர்த்தி, காணி, அபிவிருத்தி, GN, சமூக சேவை & ஓய்வூதியம்.'
                 )}
               </p>
             </div>
           </div>
 
           {onOpenCitizenPortal && (
-            <div className="pt-1">
+            <div className="pt-1 flex flex-wrap gap-2.5">
               <button
                 type="button"
-                onClick={onOpenCitizenPortal}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-2xl border border-emerald-400/60 bg-emerald-600/95 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-emerald-700 transition cursor-pointer"
+                onClick={() => onOpenCitizenPortal('apply')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-emerald-400/60 bg-emerald-600/95 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-emerald-700 transition cursor-pointer"
               >
                 <Globe className="w-4 h-4 shrink-0" />
                 <span>
                   {t(
                     lang,
-                    'මහජන e-සේවා පෝටලය (පිවිසුම් නොමැතිව අයදුම් කරන්න / QR පරීක්ෂාව)',
-                    'Public Citizen e-Service Portal (Apply / Track QR / Book Appointment)',
-                    'பொது e-சேவை இணையதளம் (விண்ணப்பம் / QR / சந்திப்பு)'
+                    'මහජන e-සේවා පෝටලය (අයදුම් / QR / හමුවීම්)',
+                    'Public Citizen e-Service Portal',
+                    'பொது e-சேவை இணையதளம்'
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenCitizenPortal('iau')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl border border-sky-400/60 bg-sky-700/95 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-sky-800 transition cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>
+                  {t(
+                    lang,
+                    'අභ්‍යන්තර කටයුතු ඒකකය (IAU / රහස්‍ය පැමිණිලි)',
+                    'Internal Affairs Unit (IAU / Confidential)',
+                    'உள் விவகார அலகு (IAU)'
                   )}
                 </span>
               </button>
