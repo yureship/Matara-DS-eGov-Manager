@@ -325,6 +325,43 @@ async function fetchExistingMetaMap(
   return map;
 }
 
+async function safeUpsert(
+  collectionName: string,
+  docId: string,
+  existingMap: Map<string, Timestamp | null>,
+  createPayload: Record<string, unknown>,
+  updatePayload: Record<string, unknown>
+): Promise<void> {
+  const ref = doc(db, collectionName, docId);
+  if (existingMap.has(docId)) {
+    await updateDoc(ref, updatePayload);
+    return;
+  }
+  try {
+    await setDoc(ref, createPayload);
+    existingMap.set(docId, null);
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    const msg = err instanceof Error ? err.message : String(err);
+    // If doc already exists (e.g. concurrent duplicate row or missed by list limit),
+    // retry as updateDoc so immutable fields like createdAt are preserved.
+    if (code === 'permission-denied' || /insufficient permissions/i.test(msg)) {
+      await updateDoc(ref, updatePayload);
+      existingMap.set(docId, null);
+      return;
+    }
+    throw err;
+  }
+}
+
+function dedupeByKey<T>(items: T[], getKey: (item: T, idx: number) => string): T[] {
+  const map = new Map<string, T>();
+  items.forEach((item, idx) => {
+    map.set(getKey(item, idx), item);
+  });
+  return Array.from(map.values());
+}
+
 export async function migrateLeaveSheetToFirestore(params: {
   scriptUrl: string;
   officeId: string;
@@ -435,36 +472,96 @@ export async function migrateLeaveSheetToFirestore(params: {
     if (em) portalByEmail.set(em, m);
   }
 
-  const userIdMap = new Map<string, string>();
-  let mappedUsersCount = 0;
-  for (const u of sheetUsers) {
+  // Disambiguate colliding user IDs (e.g. duplicate sheet rows or shared email).
+  const rawUserEntries = sheetUsers.map((u, idx) => {
     const rawId = String(u.id || '').trim();
     const nicN = normalizeNic(u.nic || '');
     const em = normEmail(u.email);
     const matched = (nicN && portalByNic.get(nicN)) || (em && portalByEmail.get(em)) || null;
-    if (matched) {
-      if (rawId) userIdMap.set(rawId, cleanIdPart(matched.uid));
+    const matchedUid = matched ? cleanIdPart(matched.uid) : '';
+    const fallbackUid = cleanIdPart(rawId || nicN || `user_${idx}`);
+    return {
+      u,
+      idx,
+      rawId,
+      nicN,
+      nameKey: String(u.fullName || '').trim().toLowerCase(),
+      matchedUid,
+      targetUid: matchedUid || fallbackUid,
+    };
+  });
+
+  // Sort active entries first so duplicate rows keep the active profile.
+  rawUserEntries.sort((a, b) => Number(b.u.active !== false) - Number(a.u.active !== false));
+
+  const resolvedUserEntries: Array<{ u: StaffUser; idx: number; targetUid: string; docId: string }> = [];
+  const usedDocIds = new Map<string, { nicN: string; nameKey: string }>();
+  const userIdMap = new Map<string, string>();
+  let mappedUsersCount = 0;
+
+  for (const entry of rawUserEntries) {
+    let targetUid = entry.targetUid;
+    let docId = `${safeOfficeId}_${targetUid}`.slice(0, 120);
+    const existingClaim = usedDocIds.get(docId);
+
+    if (existingClaim) {
+      const sameNic = Boolean(entry.nicN && existingClaim.nicN && entry.nicN === existingClaim.nicN);
+      const sameName = Boolean(
+        !entry.nicN && !existingClaim.nicN && entry.nameKey && entry.nameKey === existingClaim.nameKey
+      );
+      if (sameNic || sameName) {
+        // Duplicate sheet row for the exact same officer — map its rawId to the kept UID and skip writing twice.
+        if (entry.rawId) userIdMap.set(entry.rawId, targetUid);
+        continue;
+      }
+      // Two distinct officers matched the same docId (e.g. shared email) — give this row a unique ID.
+      const uniqueSeed = cleanIdPart(entry.rawId || entry.nicN || `user_${entry.idx}`);
+      targetUid = uniqueSeed;
+      docId = `${safeOfficeId}_${targetUid}`.slice(0, 120);
+      if (usedDocIds.has(docId)) {
+        targetUid = `${uniqueSeed}_${entry.idx}`.slice(0, 64);
+        docId = `${safeOfficeId}_${targetUid}`.slice(0, 120);
+      }
+    } else if (entry.matchedUid) {
       mappedUsersCount += 1;
-    } else if (rawId) {
-      userIdMap.set(rawId, cleanIdPart(rawId));
     }
+
+    usedDocIds.set(docId, { nicN: entry.nicN, nameKey: entry.nameKey });
+    if (entry.rawId) userIdMap.set(entry.rawId, targetUid);
+    resolvedUserEntries.push({ u: entry.u, idx: entry.idx, targetUid, docId });
   }
+
   const mapUid = (raw?: string): string => {
     const key = String(raw || '').trim();
     if (!key) return '';
     return userIdMap.get(key) || cleanIdPart(key);
   };
 
+  const uniqueRequests = dedupeByKey(sheetRequests, (req, idx) =>
+    makeDocId('lreq', safeOfficeId, req.id || req.refNumber, idx)
+  );
+  const uniqueFieldDuties = dedupeByKey(sheetFieldDuties, (fd, idx) =>
+    makeDocId('lfd', safeOfficeId, fd.id || fd.refNumber, idx)
+  );
+  const uniqueClaims = dedupeByKey(sheetClaims, (cl, idx) =>
+    makeDocId('lclm', safeOfficeId, cl.id || cl.refNumber, idx)
+  );
+  const uniqueAttendance = dedupeByKey(sheetAttendance, (att, idx) => {
+    const tUid = mapUid(att.userId) || actorUid;
+    return makeDocId('latt', safeOfficeId, att.id || `${tUid}_${att.date}`, idx);
+  });
+  const duplicateUsersSkipped = Math.max(0, sheetUsers.length - resolvedUserEntries.length);
+
   const totalItems =
     1 +
-    sheetUsers.length +
-    sheetRequests.length +
-    sheetFieldDuties.length +
-    sheetClaims.length +
-    sheetAttendance.length +
+    resolvedUserEntries.length +
+    uniqueRequests.length +
+    uniqueFieldDuties.length +
+    uniqueClaims.length +
+    uniqueAttendance.length +
     sheetMissedAcks.length;
   let processed = 0;
-  let skipped = 0;
+  let skipped = duplicateUsersSkipped;
   const errors: string[] = [];
 
   params.onProgress?.({
@@ -503,18 +600,19 @@ export async function migrateLeaveSheetToFirestore(params: {
       updatedByUid: actorUid,
       updatedAt: serverTimestamp(),
     };
-    const ref = doc(db, 'leave_office_configs', safeOfficeId);
-    if (existingCfg.has(safeOfficeId)) {
-      await updateDoc(ref, {
+    await safeUpsert(
+      'leave_office_configs',
+      safeOfficeId,
+      existingCfg,
+      cfgPayload,
+      {
         rules: cfgPayload.rules,
         holidays: cfgPayload.holidays,
         catalogs: cfgPayload.catalogs,
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(ref, cfgPayload);
-    }
+      }
+    );
     configSaved = true;
   } catch (err) {
     errors.push(`Office Config: ${err instanceof Error ? err.message : String(err)}`);
@@ -524,10 +622,8 @@ export async function migrateLeaveSheetToFirestore(params: {
 
   // 2. Staff Profiles
   let usersImported = 0;
-  await runConcurrent(sheetUsers, 8, async (u, idx) => {
+  await runConcurrent(resolvedUserEntries, 8, async ({ u, targetUid, docId }) => {
     try {
-      const targetUid = mapUid(u.id || u.nic || `user_${idx}`);
-      const docId = `${safeOfficeId}_${targetUid}`.slice(0, 120);
       const safeRole: UserRole = VALID_LEAVE_ROLES.has(u.role) ? u.role : 'USER';
       const profileData = trimMapToMaxKeys(
         {
@@ -564,7 +660,6 @@ export async function migrateLeaveSheetToFirestore(params: {
         },
         45
       );
-      const ref = doc(db, 'leave_staff_profiles', docId);
       const common = {
         employeeCode: clipStr(u.employeeCode || u.nic || targetUid.slice(0, 8), 40),
         nic: clipStr(u.nic, 32),
@@ -576,20 +671,24 @@ export async function migrateLeaveSheetToFirestore(params: {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       };
-      if (existingProfiles.has(docId)) {
-        await updateDoc(ref, common);
-      } else {
-        await setDoc(ref, {
+      await safeUpsert(
+        'leave_staff_profiles',
+        docId,
+        existingProfiles,
+        {
           officeId: safeOfficeId,
           districtId: safeDistrictId,
           userId: targetUid,
           ...common,
           createdAt: serverTimestamp(),
-        });
-      }
+        },
+        common
+      );
       usersImported += 1;
     } catch (err) {
-      errors.push(`Staff "${u.fullName || u.id}": ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(
+        `Staff "${u.fullName || u.id}" (${docId}): ${err instanceof Error ? err.message : String(err)}`
+      );
     } finally {
       processed += 1;
       if (processed % 5 === 0 || processed === totalItems) {
@@ -600,7 +699,7 @@ export async function migrateLeaveSheetToFirestore(params: {
 
   // 3. Leave Requests
   let requestsImported = 0;
-  await runConcurrent(sheetRequests, 8, async (req, idx) => {
+  await runConcurrent(uniqueRequests, 8, async (req, idx) => {
     try {
       const targetUid = mapUid(req.userId) || actorUid;
       const docId = makeDocId('lreq', safeOfficeId, req.id || req.refNumber, idx);
@@ -669,7 +768,6 @@ export async function migrateLeaveSheetToFirestore(params: {
         },
         55
       );
-      const ref = doc(db, 'leave_requests', docId);
       const common = {
         leaveType: clipStr(req.leaveType || 'CASUAL', 48, 'CASUAL'),
         startDate: clipDate(req.startDate),
@@ -683,18 +781,20 @@ export async function migrateLeaveSheetToFirestore(params: {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       };
-      if (existingRequests.has(docId)) {
-        await updateDoc(ref, common);
-      } else {
-        await setDoc(ref, {
+      await safeUpsert(
+        'leave_requests',
+        docId,
+        existingRequests,
+        {
           officeId: safeOfficeId,
           districtId: safeDistrictId,
           userId: targetUid,
           refNumber: clipStr(req.refNumber || docId, 64, docId),
           ...common,
           createdAt: serverTimestamp(),
-        });
-      }
+        },
+        common
+      );
       requestsImported += 1;
     } catch (err) {
       errors.push(`Leave "${req.refNumber || req.id}": ${err instanceof Error ? err.message : String(err)}`);
@@ -708,7 +808,7 @@ export async function migrateLeaveSheetToFirestore(params: {
 
   // 4. Field Duties
   let fieldDutiesImported = 0;
-  await runConcurrent(sheetFieldDuties, 8, async (fd, idx) => {
+  await runConcurrent(uniqueFieldDuties, 8, async (fd, idx) => {
     try {
       const targetUid = mapUid(fd.userId) || actorUid;
       const docId = makeDocId('lfd', safeOfficeId, fd.id || fd.refNumber, idx);
@@ -723,7 +823,6 @@ export async function migrateLeaveSheetToFirestore(params: {
         },
         40
       );
-      const ref = doc(db, 'leave_field_duties', docId);
       const common = {
         dutyDate: clipDate(fd.dutyDate),
         status: safeStatus,
@@ -732,18 +831,20 @@ export async function migrateLeaveSheetToFirestore(params: {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       };
-      if (existingDuties.has(docId)) {
-        await updateDoc(ref, common);
-      } else {
-        await setDoc(ref, {
+      await safeUpsert(
+        'leave_field_duties',
+        docId,
+        existingDuties,
+        {
           officeId: safeOfficeId,
           districtId: safeDistrictId,
           userId: targetUid,
           refNumber: clipStr(fd.refNumber || docId, 64, docId),
           ...common,
           createdAt: serverTimestamp(),
-        });
-      }
+        },
+        common
+      );
       fieldDutiesImported += 1;
     } catch (err) {
       errors.push(`Field Duty "${fd.refNumber || fd.id}": ${err instanceof Error ? err.message : String(err)}`);
@@ -757,7 +858,7 @@ export async function migrateLeaveSheetToFirestore(params: {
 
   // 5. General 177 / 35A Claims
   let claimsImported = 0;
-  await runConcurrent(sheetClaims, 8, async (cl, idx) => {
+  await runConcurrent(uniqueClaims, 8, async (cl, idx) => {
     try {
       const targetUid = mapUid(cl.userId) || actorUid;
       const docId = makeDocId('lclm', safeOfficeId, cl.id || cl.refNumber, idx);
@@ -770,7 +871,6 @@ export async function migrateLeaveSheetToFirestore(params: {
         },
         65
       );
-      const ref = doc(db, 'leave_general_177', docId);
       const common = {
         formType: clipStr(cl.formType || 'GEN177', 24, 'GEN177'),
         claimMonth: clipStr(cl.claimMonth || '2026-01', 16, '2026-01'),
@@ -780,18 +880,20 @@ export async function migrateLeaveSheetToFirestore(params: {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       };
-      if (existingClaims.has(docId)) {
-        await updateDoc(ref, common);
-      } else {
-        await setDoc(ref, {
+      await safeUpsert(
+        'leave_general_177',
+        docId,
+        existingClaims,
+        {
           officeId: safeOfficeId,
           districtId: safeDistrictId,
           userId: targetUid,
           refNumber: clipStr(cl.refNumber || docId, 64, docId),
           ...common,
           createdAt: serverTimestamp(),
-        });
-      }
+        },
+        common
+      );
       claimsImported += 1;
     } catch (err) {
       errors.push(`Claim "${cl.refNumber || cl.id}": ${err instanceof Error ? err.message : String(err)}`);
@@ -805,7 +907,7 @@ export async function migrateLeaveSheetToFirestore(params: {
 
   // 6. Attendance & Overtime Records
   let attendanceImported = 0;
-  await runConcurrent(sheetAttendance, 8, async (att, idx) => {
+  await runConcurrent(uniqueAttendance, 8, async (att, idx) => {
     try {
       const targetUid = mapUid(att.userId) || actorUid;
       const docId = makeDocId('latt', safeOfficeId, att.id || `${targetUid}_${att.date}`, idx);
@@ -822,7 +924,6 @@ export async function migrateLeaveSheetToFirestore(params: {
         },
         45
       );
-      const ref = doc(db, 'leave_attendance', docId);
       const common = {
         date: clipDate(att.date),
         overtimeHours: Math.max(0, Number(att.overtimeHours || 0)),
@@ -832,17 +933,19 @@ export async function migrateLeaveSheetToFirestore(params: {
         updatedByUid: actorUid,
         updatedAt: serverTimestamp(),
       };
-      if (existingAttendance.has(docId)) {
-        await updateDoc(ref, common);
-      } else {
-        await setDoc(ref, {
+      await safeUpsert(
+        'leave_attendance',
+        docId,
+        existingAttendance,
+        {
           officeId: safeOfficeId,
           districtId: safeDistrictId,
           userId: targetUid,
           ...common,
           createdAt: serverTimestamp(),
-        });
-      }
+        },
+        common
+      );
       attendanceImported += 1;
     } catch (err) {
       errors.push(`Attendance "${att.date || att.id}": ${err instanceof Error ? err.message : String(err)}`);
@@ -909,6 +1012,7 @@ export async function migratePersonalFilesSheetToFirestore(params: {
   officeId: string;
   districtId: string;
   includeDocs?: boolean;
+  pfmsCredentials?: { nicNo: string; password: string };
   getFirebaseIdToken: () => Promise<string | null>;
   onProgress?: (p: MigrationProgress) => void;
 }): Promise<PfmsMigrationResult> {
@@ -926,19 +1030,38 @@ export async function migratePersonalFilesSheetToFirestore(params: {
   const safeOfficeId = cleanIdPart(params.officeId, 'MATARA_KS');
   const safeDistrictId = cleanIdPart(params.districtId, 'MATARA');
 
-  params.onProgress?.({ stage: 'Connecting to Personal Files Google Sheet...', current: 0, total: 1 });
-  const idToken = await params.getFirebaseIdToken();
-  if (!idToken) {
-    throw new Error('Could not obtain Firebase Auth token. Please refresh and sign in again.');
-  }
+  let sessionToken = '';
+  const credNic = (params.pfmsCredentials?.nicNo || '').trim();
+  const credPass = params.pfmsCredentials?.password || '';
 
-  const sso = await postPfmsGas<{
-    ok?: boolean;
-    token?: string;
-    message?: string;
-  }>(trimmedUrl, { action: 'ssoFirebase', idToken });
-  if (!sso?.ok || !sso.token) {
-    throw new Error(sso?.message || 'SSO authentication against Personal Files Google Sheet failed.');
+  if (credNic && credPass) {
+    // Direct NIC+Password login runs locally inside Apps Script without calling UrlFetchApp.fetch.
+    params.onProgress?.({ stage: 'Signing in to Personal Files Google Sheet...', current: 0, total: 1 });
+    const loginRes = await postPfmsGas<{
+      ok?: boolean;
+      token?: string;
+      message?: string;
+    }>(trimmedUrl, { action: 'login', nicNo: credNic, password: credPass });
+    if (!loginRes?.ok || !loginRes.token) {
+      throw new Error(loginRes?.message || 'Personal Files login failed. Check your Admin NIC / Username and Password.');
+    }
+    sessionToken = loginRes.token;
+  } else {
+    params.onProgress?.({ stage: 'Connecting to Personal Files Google Sheet...', current: 0, total: 1 });
+    const idToken = await params.getFirebaseIdToken();
+    if (!idToken) {
+      throw new Error('Could not obtain Firebase Auth token. Please refresh and sign in again.');
+    }
+
+    const sso = await postPfmsGas<{
+      ok?: boolean;
+      token?: string;
+      message?: string;
+    }>(trimmedUrl, { action: 'ssoFirebase', idToken });
+    if (!sso?.ok || !sso.token) {
+      throw new Error(sso?.message || 'SSO authentication against Personal Files Google Sheet failed.');
+    }
+    sessionToken = sso.token;
   }
 
   params.onProgress?.({ stage: 'Reading Personal Files records...', current: 0, total: 1 });
@@ -946,7 +1069,7 @@ export async function migratePersonalFilesSheetToFirestore(params: {
     ok?: boolean;
     records?: StaffRecord[];
     message?: string;
-  }>(trimmedUrl, { action: 'getStaff', token: sso.token });
+  }>(trimmedUrl, { action: 'getStaff', token: sessionToken });
   if (!staffRes?.ok || !Array.isArray(staffRes.records)) {
     throw new Error(staffRes?.message || 'Failed to read staff records from Personal Files Google Sheet.');
   }
@@ -967,7 +1090,7 @@ export async function migratePersonalFilesSheetToFirestore(params: {
         try {
           const dRes = await postPfmsGas<{ ok?: boolean; docs?: StaffDocumentLink[] }>(trimmedUrl, {
             action: 'getStaffDocs',
-            token: sso.token,
+            token: sessionToken,
             nicNo: nicNorm,
           });
           if (dRes?.ok && Array.isArray(dRes.docs)) {
@@ -1012,7 +1135,11 @@ export async function migratePersonalFilesSheetToFirestore(params: {
     fetchExistingMetaMap('pfms_staff_docs', safeOfficeId),
   ]);
 
-  await runConcurrent(records, 8, async (rec) => {
+  const uniqueRecords = dedupeByKey(records, (rec, idx) => {
+    const nicNorm = normalizeNic(rec.NIC_NO || rec.STAFF_ID || '');
+    return nicNorm && nicNorm.length >= 2 ? `${safeOfficeId}_${cleanIdPart(nicNorm, 'STAFF')}` : `empty_${idx}`;
+  });
+  await runConcurrent(uniqueRecords, 8, async (rec) => {
     try {
       const nicNorm = normalizeNic(rec.NIC_NO || rec.STAFF_ID || '');
       if (!nicNorm || nicNorm.length < 2) {
@@ -1031,16 +1158,11 @@ export async function migratePersonalFilesSheetToFirestore(params: {
         cleanRecord[k] = typeof v === 'string' ? v.slice(0, 15000) : String(v ?? '').slice(0, 15000);
       }
 
-      const ref = doc(db, 'pfms_records', docId);
-      if (existingRecords.has(docId)) {
-        await updateDoc(ref, {
-          nicNo: nicNorm.slice(0, 32),
-          record: cleanRecord,
-          updatedByUid: actorUid,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(ref, {
+      await safeUpsert(
+        'pfms_records',
+        docId,
+        existingRecords,
+        {
           officeId: safeOfficeId,
           districtId: safeDistrictId,
           nicNo: nicNorm.slice(0, 32),
@@ -1048,8 +1170,14 @@ export async function migratePersonalFilesSheetToFirestore(params: {
           updatedByUid: actorUid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
-      }
+        },
+        {
+          nicNo: nicNorm.slice(0, 32),
+          record: cleanRecord,
+          updatedByUid: actorUid,
+          updatedAt: serverTimestamp(),
+        }
+      );
       recordsImported += 1;
     } catch (err) {
       errors.push(`PFMS "${rec.FULL_NAME || rec.NIC_NO}": ${err instanceof Error ? err.message : String(err)}`);

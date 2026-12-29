@@ -45,12 +45,28 @@ export const SheetsToFirestoreMigrationPanel: React.FC<SheetsToFirestoreMigratio
   onSwitchToFirestoreOnly,
 }) => {
   const isLeave = mode === 'leave_management';
-  const savedUrl = (isLeave ? config.leaveAppUrl : config.personalFilesAppUrl).trim();
-  const isAlreadyFirestoreOnly = !savedUrl;
+  const rawSavedUrl = (isLeave ? config.leaveAppUrl : config.personalFilesAppUrl).trim();
+  const isGasEndpoint = (u: string) =>
+    /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:$|\?)/i.test(u.trim());
+  const resolveInitialGasUrl = (): string => {
+    if (isGasEndpoint(rawSavedUrl)) return rawSavedUrl;
+    try {
+      const localKey = isLeave ? 'mds_apps_script_url' : 'matara_pfms_gas_webapp_url';
+      const localVal = (window.localStorage.getItem(localKey) || '').trim();
+      if (isGasEndpoint(localVal)) return localVal;
+    } catch {
+      // Ignore storage access errors
+    }
+    return '';
+  };
+  const isAlreadyFirestoreOnly = !rawSavedUrl;
 
-  const [sourceUrl, setSourceUrl] = useState(savedUrl);
+  const [sourceUrl, setSourceUrl] = useState(resolveInitialGasUrl);
   const [includeDocs, setIncludeDocs] = useState(true);
   const [autoDownloadBackup, setAutoDownloadBackup] = useState(true);
+  const [showPfmsLogin, setShowPfmsLogin] = useState(false);
+  const [pfmsNic, setPfmsNic] = useState('');
+  const [pfmsPassword, setPfmsPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<MigrationProgress | null>(null);
   const [leaveResult, setLeaveResult] = useState<LeaveMigrationResult | null>(null);
@@ -61,10 +77,10 @@ export const SheetsToFirestoreMigrationPanel: React.FC<SheetsToFirestoreMigratio
   const [cutoverDoneMsg, setCutoverDoneMsg] = useState('');
 
   useEffect(() => {
-    setSourceUrl(savedUrl);
+    setSourceUrl(resolveInitialGasUrl());
     setErrorMsg('');
     setCutoverDoneMsg('');
-  }, [savedUrl, mode]);
+  }, [rawSavedUrl, mode]);
 
   const handleRunImport = async () => {
     setErrorMsg('');
@@ -107,10 +123,15 @@ export const SheetsToFirestoreMigrationPanel: React.FC<SheetsToFirestoreMigratio
           officeId,
           districtId,
           includeDocs,
+          pfmsCredentials:
+            pfmsNic.trim() && pfmsPassword
+              ? { nicNo: pfmsNic.trim(), password: pfmsPassword }
+              : undefined,
           getFirebaseIdToken,
           onProgress: setProgress,
         });
         setPfmsResult(res);
+        setPfmsPassword('');
         if (autoDownloadBackup) {
           downloadJsonBackup(
             `personal_files_google_sheet_backup_${officeId}_${new Date().toISOString().slice(0, 10)}.json`,
@@ -119,7 +140,11 @@ export const SheetsToFirestoreMigrationPanel: React.FC<SheetsToFirestoreMigratio
         }
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMsg(msg);
+      if (!isLeave && /UrlFetchApp|script\.external_request|SSO verification failed/i.test(msg)) {
+        setShowPfmsLogin(true);
+      }
     } finally {
       setBusy(false);
     }
@@ -252,6 +277,61 @@ export const SheetsToFirestoreMigrationPanel: React.FC<SheetsToFirestoreMigratio
             </label>
           )}
         </div>
+
+        {!isLeave && (
+          <div className="pt-2 space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowPfmsLogin((prev) => !prev)}
+              className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 underline cursor-pointer"
+            >
+              {showPfmsLogin
+                ? t(
+                    lang,
+                    'විකල්ප Personal Files Admin පිවිසුම සඟවන්න',
+                    'Hide Personal Files Admin login',
+                    'Personal Files நிர்வாக உள்நுழைவை மறைக்கவும்'
+                  )
+                : t(
+                    lang,
+                    'SSO / UrlFetchApp දෝෂයක් එන්නේද? Personal Files Admin NIC & Password මගින් කෙලින්ම Import කරන්න',
+                    'Getting an SSO / UrlFetchApp error? Sign in with Personal Files Admin NIC & Password',
+                    'SSO / UrlFetchApp பிழையா? Personal Files நிர்வாக NIC & கடவுச்சொல் மூலம் இறக்குமதி செய்க'
+                  )}
+            </button>
+
+            {showPfmsLogin && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-amber-950/40 p-3 space-y-2">
+                <p className="text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                  {t(
+                    lang,
+                    'මෙම ක්‍රමය Google Apps Script හි UrlFetchApp අවසරය නොමැතිවම දත්ත කෙලින්ම ලබා ගනී (මුරපදය කිසිවිටෙක සුරකින්නේ නැත).',
+                    'This bypasses UrlFetchApp authorization and reads directly from your Google Sheet (your password is never stored).',
+                    'இது UrlFetchApp அனுமதியின்றி நேரடியாகத் தரவைப் பெறும் (கடவுச்சொல் சேமிக்கப்படாது).'
+                  )}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={pfmsNic}
+                    onChange={(e) => setPfmsNic(e.target.value)}
+                    placeholder={t(lang, 'Admin NIC / Username', 'Admin NIC / Username', 'Admin NIC / Username')}
+                    disabled={busy}
+                    className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                  />
+                  <input
+                    type="password"
+                    value={pfmsPassword}
+                    onChange={(e) => setPfmsPassword(e.target.value)}
+                    placeholder={t(lang, 'Personal Files Password', 'Personal Files Password', 'Personal Files Password')}
+                    disabled={busy}
+                    className="w-full px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Actions */}

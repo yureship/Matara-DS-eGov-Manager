@@ -33,7 +33,7 @@ function createDb() {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -285,18 +285,28 @@ export const subscribeToAuth = (
   });
 };
 
-// Startup Firestore connection check
+// Startup Firestore connection check (deferred briefly so boot UI renders before probing)
 async function testConnection() {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Firestore backend temporarily unreachable; client will reconnect automatically when network is healthy.');
+    const msg = error instanceof Error ? error.message : String(error);
+    if (
+      msg.includes('the client is offline') ||
+      msg.includes('Could not reach Cloud Firestore backend')
+    ) {
+      console.warn(
+        'Firestore backend temporarily unreachable; client will reconnect automatically when network is healthy.'
+      );
     }
   }
 }
-testConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testConnection();
+  }, 1500);
+}
 
 export enum OperationType {
   CREATE = 'create',
