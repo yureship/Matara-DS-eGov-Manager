@@ -220,7 +220,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
   ];
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-between overflow-x-hidden">
+    <div className="relative min-h-screen flex flex-col justify-between">
       {ambientBackdrop}
 
       {/* Top Bar — z-50 ensures Accessibility popover always renders cleanly above main content */}

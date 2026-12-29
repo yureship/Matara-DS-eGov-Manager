@@ -51,6 +51,7 @@ import {
   updateServiceAppointmentStatus,
 } from '../services/digitalGovernanceService';
 import { AccessibilityToolbar } from './AccessibilityToolbar';
+import { SriLankaEmblem } from './SriLankaEmblem';
 
 const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
   lang === 'si' ? si : lang === 'ta' ? ta : en;
@@ -1230,7 +1231,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
       <header className="sticky top-0 z-50 border-b border-violet-200/70 bg-white/85 backdrop-blur-lg dark:border-slate-800 dark:bg-slate-950/85 no-print">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            <img src="/logo.png" alt="Logo" className="h-9 w-9 rounded-xl object-contain shrink-0" />
+            <SriLankaEmblem className="h-10 w-10" />
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-violet-700 dark:text-violet-300">
                 {tr(lang, 'මහජන ඩිජිටල් සේවා පෝටලය', 'Public Citizen e-Service Portal', 'பொது e-சேவை இணையதளம்')}
