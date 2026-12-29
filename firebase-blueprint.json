@@ -938,6 +938,108 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "districtId", "actorUid", "actorId", "actorName", "actorRole", "action", "details", "timestamp", "createdAt"]
+    },
+    "CitizenRequestRecord": {
+      "title": "CitizenRequestRecord",
+      "description": "Public citizen online service request submitted without login (PII-protected; staff-only reads).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "serviceCategory": { "type": "string", "enum": ["certificate", "permit_license", "land_matter", "business_reg", "social_welfare", "general_inquiry"] },
+        "serviceType": { "type": "string", "maxLength": 160 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "citizenName": { "type": "string", "maxLength": 150 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "address": { "type": "string", "maxLength": 300 },
+        "gramaNiladhariDiv": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["submitted", "in_review", "approved", "completed", "rejected"] },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "internalRemarks": { "type": "string", "maxLength": 600 },
+        "assignedOfficerUid": { "type": "string", "maxLength": 128 },
+        "assignedOfficerName": { "type": "string", "maxLength": 150 },
+        "submittedDate": { "type": "string", "maxLength": 20 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "officeId", "districtId", "serviceCategory", "serviceType", "branchName", "citizenName", "nic", "phone", "description", "status", "submittedDate", "createdAt", "updatedAt"]
+    },
+    "ServiceAppointmentRecord": {
+      "title": "ServiceAppointmentRecord",
+      "description": "Public citizen online appointment booking (PII-protected; staff-only reads).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "serviceType": { "type": "string", "maxLength": 160 },
+        "citizenName": { "type": "string", "maxLength": 150 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "preferredDate": { "type": "string", "maxLength": 20 },
+        "timeSlot": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["booked", "confirmed", "completed", "cancelled"] },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "officeId", "districtId", "branchName", "serviceType", "citizenName", "nic", "phone", "preferredDate", "timeSlot", "status", "createdAt", "updatedAt"]
+    },
+    "CitizenStatusIndexRecord": {
+      "title": "CitizenStatusIndexRecord",
+      "description": "PII-free public tracking mirror for citizen requests and appointments.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entryType": { "type": "string", "enum": ["request", "appointment"] },
+        "serviceType": { "type": "string", "maxLength": 160 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["submitted", "in_review", "approved", "completed", "rejected", "booked", "confirmed", "cancelled"] },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "submittedDate": { "type": "string", "maxLength": 20 },
+        "appointmentSlot": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "officeId", "districtId", "entryType", "serviceType", "branchName", "status", "submittedDate", "updatedAt"]
+    },
+    "DigitalPaymentRecord": {
+      "title": "DigitalPaymentRecord",
+      "description": "GovPay, LankaQR, bank transfer, and cash receipt reconciliation ledger.",
+      "type": "object",
+      "properties": {
+        "paymentRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "feeCategory": { "type": "string", "enum": ["certificate_fee", "business_reg", "land_fee", "permit_fee", "copies_other"] },
+        "method": { "type": "string", "enum": ["govpay", "lanka_qr", "bank_transfer", "cash"] },
+        "amountLkr": { "type": "number" },
+        "payerName": { "type": "string", "maxLength": 150 },
+        "payerNic": { "type": "string", "maxLength": 20 },
+        "citizenRefNo": { "type": "string", "maxLength": 64 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "receiptRef": { "type": "string", "maxLength": 100 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["recorded", "verified", "disputed"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 150 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentRef", "officeId", "districtId", "feeCategory", "method", "amountLkr", "payerName", "branchName", "receiptRef", "paymentDate", "status", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1064,6 +1166,22 @@
     "/leave_audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/LeaveAuditLogRecord" },
       "description": "Immutable Leave module audit register."
+    },
+    "/citizen_requests/{refCode}": {
+      "schema": { "$ref": "#/entities/CitizenRequestRecord" },
+      "description": "Public citizen online service applications (PII-protected; staff-only reads)."
+    },
+    "/citizen_status_index/{refCode}": {
+      "schema": { "$ref": "#/entities/CitizenStatusIndexRecord" },
+      "description": "PII-free public status mirror accessible by exact reference code."
+    },
+    "/service_appointments/{refCode}": {
+      "schema": { "$ref": "#/entities/ServiceAppointmentRecord" },
+      "description": "Public citizen online appointments (PII-protected; staff-only reads)."
+    },
+    "/digital_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/DigitalPaymentRecord" },
+      "description": "GovPay, LankaQR, bank transfer, and cash receipt reconciliation ledger."
     }
   }
 }

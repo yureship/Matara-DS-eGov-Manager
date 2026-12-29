@@ -1079,6 +1079,132 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    // --- 2027 Digital Transformation Suite Validators ---
+    function isValidCitizenRequest(data) {
+      return data.keys().hasAll([
+          'refCode', 'officeId', 'districtId', 'serviceCategory', 'serviceType',
+          'branchName', 'citizenName', 'nic', 'phone', 'description',
+          'status', 'submittedDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'officeId', 'districtId', 'serviceCategory', 'serviceType',
+          'branchName', 'citizenName', 'nic', 'phone', 'address', 'gramaNiladhariDiv',
+          'description', 'status', 'publicNote', 'internalRemarks',
+          'assignedOfficerUid', 'assignedOfficerName', 'submittedDate',
+          'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.refCode) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.serviceCategory in ['certificate', 'permit_license', 'land_matter', 'business_reg', 'social_welfare', 'general_inquiry'] &&
+        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 160 &&
+        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
+        data.citizenName is string && data.citizenName.size() >= 2 && data.citizenName.size() <= 150 &&
+        data.nic is string && data.nic.size() >= 5 && data.nic.size() <= 20 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25 &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('gramaNiladhariDiv' in data) || (data.gramaNiladhariDiv is string && data.gramaNiladhariDiv.size() <= 120)) &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1500 &&
+        data.status in ['submitted', 'in_review', 'approved', 'completed', 'rejected'] &&
+        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
+        (!('internalRemarks' in data) || (data.internalRemarks is string && data.internalRemarks.size() <= 600)) &&
+        (!('assignedOfficerUid' in data) || (data.assignedOfficerUid is string && data.assignedOfficerUid.size() <= 128)) &&
+        (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 150)) &&
+        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 150)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceAppointment(data) {
+      return data.keys().hasAll([
+          'refCode', 'officeId', 'districtId', 'branchName', 'serviceType',
+          'citizenName', 'nic', 'phone', 'preferredDate', 'timeSlot',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'officeId', 'districtId', 'branchName', 'serviceType',
+          'citizenName', 'nic', 'phone', 'preferredDate', 'timeSlot',
+          'notes', 'status', 'publicNote', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.refCode) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
+        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 160 &&
+        data.citizenName is string && data.citizenName.size() >= 2 && data.citizenName.size() <= 150 &&
+        data.nic is string && data.nic.size() >= 5 && data.nic.size() <= 20 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25 &&
+        data.preferredDate is string && data.preferredDate.size() >= 4 && data.preferredDate.size() <= 20 &&
+        data.timeSlot is string && data.timeSlot.size() >= 2 && data.timeSlot.size() <= 40 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 600)) &&
+        data.status in ['booked', 'confirmed', 'completed', 'cancelled'] &&
+        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 150)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCitizenStatusIndex(data) {
+      return data.keys().hasAll([
+          'refCode', 'officeId', 'districtId', 'entryType', 'serviceType',
+          'branchName', 'status', 'submittedDate', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'officeId', 'districtId', 'entryType', 'serviceType',
+          'branchName', 'status', 'publicNote', 'submittedDate', 'appointmentSlot', 'updatedAt'
+        ]) &&
+        isValidId(data.refCode) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.entryType in ['request', 'appointment'] &&
+        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 160 &&
+        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
+        data.status in ['submitted', 'in_review', 'approved', 'completed', 'rejected', 'booked', 'confirmed', 'cancelled'] &&
+        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
+        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
+        (!('appointmentSlot' in data) || (data.appointmentSlot is string && data.appointmentSlot.size() <= 60)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDigitalPayment(data) {
+      return data.keys().hasAll([
+          'paymentRef', 'officeId', 'districtId', 'feeCategory', 'method',
+          'amountLkr', 'payerName', 'branchName', 'receiptRef', 'paymentDate',
+          'status', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'paymentRef', 'officeId', 'districtId', 'feeCategory', 'method',
+          'amountLkr', 'payerName', 'payerNic', 'citizenRefNo', 'branchName',
+          'receiptRef', 'paymentDate', 'status', 'remarks',
+          'recordedByUid', 'recordedByName', 'verifiedByUid', 'verifiedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.paymentRef) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.feeCategory in ['certificate_fee', 'business_reg', 'land_fee', 'permit_fee', 'copies_other'] &&
+        data.method in ['govpay', 'lanka_qr', 'bank_transfer', 'cash'] &&
+        data.amountLkr is number && data.amountLkr >= 0 && data.amountLkr <= 100000000 &&
+        data.payerName is string && data.payerName.size() >= 2 && data.payerName.size() <= 150 &&
+        (!('payerNic' in data) || (data.payerNic is string && data.payerNic.size() <= 20)) &&
+        (!('citizenRefNo' in data) || (data.citizenRefNo is string && data.citizenRefNo.size() <= 64)) &&
+        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
+        data.receiptRef is string && data.receiptRef.size() >= 1 && data.receiptRef.size() <= 100 &&
+        data.paymentDate is string && data.paymentDate.size() >= 4 && data.paymentDate.size() <= 20 &&
+        data.status in ['recorded', 'verified', 'disputed'] &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+        isValidId(data.recordedByUid) &&
+        data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 150 &&
+        (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128)) &&
+        (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 150)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection 1: Hidden Super Admins ---
     match /super_admins/{uid} {
       allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
@@ -1769,13 +1895,29 @@ service cloud.firestore {
     match /ai_usage_quotas/{quotaId} {
       allow get: if isValidId(quotaId) && (
         isSuperAdmin() ||
-        (isActiveStaff() && existing().officeId == staffOfficeId())
+        (isActiveStaff() && (
+          (resource == null && quotaId.matches('^quota_' + staffOfficeId() + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')) ||
+          (resource != null && existing().officeId == staffOfficeId())
+        ))
       );
       allow list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
 
-      allow create, update: if isValidId(quotaId) &&
+      allow create: if isValidId(quotaId) &&
         isValidAiUsageQuota(incoming()) &&
+        quotaId == 'quota_' + incoming().officeId + '_' + incoming().dateKey &&
         (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(quotaId) &&
+        isValidAiUsageQuota(incoming()) &&
+        (isSuperAdmin() || (
+          isActiveStaff() &&
+          existing().officeId == staffOfficeId() &&
+          incoming().officeId == staffOfficeId()
+        )) &&
+        incoming().officeId == existing().officeId &&
+        incoming().dateKey == existing().dateKey &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().updatedAt == request.time;
 
@@ -2226,6 +2368,178 @@ service cloud.firestore {
         incoming().createdAt == request.time;
 
       allow update, delete: if false;
+    }
+
+    // --- Collection 32: Public Citizen e-Service Requests (PII-protected) ---
+    match /citizen_requests/{refCode} {
+      allow get: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(refCode) &&
+        isValidCitizenRequest(incoming()) &&
+        incoming().refCode == refCode &&
+        incoming().status == 'submitted' &&
+        !('updatedByUid' in incoming()) &&
+        !('assignedOfficerUid' in incoming()) &&
+        !('internalRemarks' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(refCode) &&
+        isValidCitizenRequest(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().citizenName == existing().citizenName &&
+        incoming().nic == existing().nic &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'publicNote', 'internalRemarks',
+          'assignedOfficerUid', 'assignedOfficerName',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 33: PII-Free Citizen Status Index (Public Lookup by RefCode) ---
+    match /citizen_status_index/{refCode} {
+      allow get: if isValidId(refCode);
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(refCode) &&
+        isValidCitizenStatusIndex(incoming()) &&
+        incoming().refCode == refCode &&
+        incoming().status in ['submitted', 'booked'] &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(refCode) &&
+        isValidCitizenStatusIndex(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().entryType == existing().entryType &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'publicNote', 'appointmentSlot', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 34: Public Online Service Appointments (PII-protected) ---
+    match /service_appointments/{refCode} {
+      allow get: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(refCode) &&
+        isValidServiceAppointment(incoming()) &&
+        incoming().refCode == refCode &&
+        incoming().status == 'booked' &&
+        !('updatedByUid' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(refCode) &&
+        isValidServiceAppointment(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().citizenName == existing().citizenName &&
+        incoming().nic == existing().nic &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'publicNote', 'preferredDate', 'timeSlot',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 35: GovPay & LankaQR Digital Payments Ledger ---
+    match /digital_payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(paymentId) &&
+        isValidDigitalPayment(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().status == 'recorded' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(paymentId) &&
+        isValidDigitalPayment(incoming()) &&
+        incoming().paymentRef == existing().paymentRef &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'remarks', 'verifiedByUid', 'verifiedByName', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(paymentId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
     }
   }
 }
