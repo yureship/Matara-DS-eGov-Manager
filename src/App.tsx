@@ -182,6 +182,8 @@ import {
 import { compressProfileImageToDataUrl } from './utils/exportAndExcelUtils';
 import { APP_STRINGS, t } from './utils/i18n';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { SriLankaEmblem, StateEmblemWatermark } from './components/SriLankaEmblem';
 import {
   PendingAccessScreen,
@@ -927,6 +929,8 @@ function WorkspaceApp() {
           theme={theme}
           onToggleTheme={toggleTheme}
         />
+        <PWAInstallButton lang={lang} variant="floating" />
+        <OfflineIndicator lang={lang} />
         <HelpChatbotWidget
           lang={lang}
           activeView="login"
@@ -1765,12 +1769,14 @@ function WorkspaceApp() {
           </>
         )}
       </nav>
+      <PWAInstallButton lang={lang} variant="sidebar" />
     </div>
   );
 
   if (isStandaloneTab && (activeView === 'leave_management' || activeView === 'personal_files')) {
     return (
       <div className="relative min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950">
+        <OfflineIndicator lang={lang} />
         <div className="no-print h-10 px-4 bg-purple-950 dark:bg-slate-900 border-b border-white/10 flex items-center justify-between text-xs text-white shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <a
@@ -3472,6 +3478,7 @@ function WorkspaceApp() {
           {exitNotice}
         </div>
       )}
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }
