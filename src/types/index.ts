@@ -885,7 +885,7 @@ export interface HallStatusIndexRecord {
   updatedAt?: unknown;
 }
 
-export type CustomerFeedbackSource = 'public_portal' | 'tablet_kiosk' | 'excel_import';
+export type CustomerFeedbackSource = 'public_portal' | 'tablet_kiosk' | 'excel_import' | 'internal_staff';
 
 export interface CustomerFeedbackRecord {
   id: string;

@@ -2766,41 +2766,6 @@ export function LeaveModuleWorkspace({
 
             <button
               type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle light or dark mode"
-              className="inline-flex items-center gap-2 p-1.5 sm:px-3 sm:py-2 text-xs font-medium rounded-lg bg-white/85 dark:bg-slate-900/80 text-slate-800 dark:text-cyan-100 border border-white/90 dark:border-cyan-400/30 shadow-sm hover:bg-white dark:hover:bg-slate-800 transition-all whitespace-nowrap shrink-0"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-3.5 h-3.5 text-amber-300" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-[#1E3A5F]" />
-              )}
-              <span className="hidden sm:inline">{theme === 'dark' ? 'Light Glass' : 'Dark Neon'}</span>
-            </button>
-            <div
-              role="group"
-              aria-label="Select language"
-              className="inline-flex items-center gap-0.5 p-0.5 sm:p-1 rounded-lg bg-white/85 dark:bg-slate-900/80 border border-white/90 dark:border-white/15 shadow-sm shrink-0"
-            >
-              <Globe className="w-3.5 h-3.5 text-slate-600 dark:text-cyan-300 mx-1 hidden sm:inline shrink-0" />
-              {LANG_OPTIONS.map((opt) => (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => setLang(opt.code)}
-                  className={`px-1.5 sm:px-2 py-1 text-[11px] sm:text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                    lang === opt.code
-                      ? 'bg-[#1E3A5F] dark:bg-cyan-500/25 text-white dark:text-cyan-100'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/10'
-                  }`}
-                >
-                  <span className="sm:hidden">{opt.short}</span>
-                  <span className="hidden sm:inline">{opt.label}</span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
               onClick={() => setShowApplyModal(true)}
               className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 hover:brightness-110 border border-white/25 rounded-lg transition-all whitespace-nowrap shrink-0 shadow-sm dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.4)]"
             >
@@ -2822,9 +2787,9 @@ export function LeaveModuleWorkspace({
           </div>
         </header>
 
-        {/* Top Horizontal Navigation Strip (Matching Hall Reservation Layout) */}
-        <div className="no-print bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-1">
+        {/* Top Icon-Tile Navigation Strip (Matching Post Mail Layout) */}
+        <div className="no-print bg-white/80 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-2 sm:gap-3 overflow-x-auto flex-1 pb-0.5">
             {navItems
               .filter((n) => n.show)
               .map((item) => {
@@ -2834,30 +2799,42 @@ export function LeaveModuleWorkspace({
                     key={item.id}
                     type="button"
                     onClick={() => setActiveView(item.id)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-                      isAct
-                        ? 'bg-[#1E3A5F] dark:bg-cyan-600 text-white shadow-sm'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
-                    }`}
+                    className="group relative flex flex-col items-center gap-1.5 min-w-[68px] sm:min-w-[76px] px-1 py-0.5 transition-all cursor-pointer shrink-0"
                   >
-                    {item.icon}
-                    <span>{item.label}</span>
-                    {typeof item.count === 'number' && item.count > 0 && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md font-mono tabular-nums text-[10px] font-bold ${
-                          isAct
-                            ? 'bg-white/20 text-white'
-                            : 'bg-amber-500/20 text-amber-800 dark:text-cyan-300'
-                        }`}
-                      >
-                        {item.count}
-                      </span>
-                    )}
+                    <div
+                      className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all ${
+                        isAct
+                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-2 ring-blue-400/40'
+                          : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 group-hover:bg-slate-200/80 dark:group-hover:bg-slate-700/90 group-hover:text-slate-900 dark:group-hover:text-white'
+                      }`}
+                    >
+                      {item.icon}
+                      {typeof item.count === 'number' && item.count > 0 && (
+                        <span
+                          className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full font-mono tabular-nums text-[10px] font-bold flex items-center justify-center border ${
+                            isAct
+                              ? 'bg-amber-400 text-slate-950 border-white'
+                              : 'bg-rose-500 text-white border-white dark:border-slate-950'
+                          }`}
+                        >
+                          {item.count > 99 ? '99+' : item.count}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-[11px] font-bold leading-tight text-center whitespace-nowrap max-w-[100px] truncate ${
+                        isAct
+                          ? 'text-blue-600 dark:text-sky-400'
+                          : 'text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
                   </button>
                 );
               })}
           </div>
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 shrink-0">
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 shrink-0">
             <StaffAvatar name={currentUser.fullName} avatarUrl={currentUser.avatarUrl} size="sm" />
             <div className="leading-tight max-w-[180px]">
               <div className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">

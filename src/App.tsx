@@ -20,6 +20,7 @@ import {
   FolderKanban,
   FolderOpen,
   Globe,
+  Headphones,
   HeartHandshake,
   IdCard,
   Inbox,
@@ -230,6 +231,8 @@ import { HelpChatbotWidget } from './components/HelpChatbotWidget';
 import { AccessibilityToolbar } from './components/AccessibilityToolbar';
 import { PublicCitizenPortal } from './components/PublicCitizenPortal';
 import { CustomerFeedbackWorkspace } from './components/CustomerFeedbackWorkspace';
+import { DynamicFormsWorkspace } from './components/DynamicFormsWorkspace';
+import { ItHelpdeskWorkspace } from './components/ItHelpdeskWorkspace';
 import {
   buildBranchAssignmentFields,
   type CanonicalBranchKey,
@@ -269,6 +272,8 @@ type ActiveView =
   | 'sheets'
   | 'access'
   | 'official_files'
+  | 'dynamic_forms'
+  | 'it_helpdesk'
   | 'hall_reservation';
 
 const LANG_STORAGE_KEY = 'matara_ss_lang';
@@ -1986,6 +1991,8 @@ function WorkspaceApp() {
             { id: 'maintenance', Icon: Wrench, label: APP_STRINGS.nav.maintenance[lang] },
             { id: 'hall_reservation', Icon: Building2, label: APP_STRINGS.nav.hallReservation[lang] },
             { id: 'official_files', Icon: FolderKanban, label: t(lang, 'ලිපිගොනු කළමනාකරණය (OFMS)', 'Official File Management (OFMS)', 'அதிகாரப்பூர்வ கோப்பு முகாமைத்துவம்') },
+            { id: 'dynamic_forms', Icon: ClipboardList, label: t(lang, 'විශේෂිත පෝරම (Forms)', 'Dynamic Forms', 'தனிப்பயன் படிவங்கள்') },
+            { id: 'it_helpdesk', Icon: Headphones, label: t(lang, 'IT සහාය සේවාව (Helpdesk)', 'IT Helpdesk', 'IT உதவி மையம்') },
             { id: 'leave_management', Icon: CalendarCheck, label: APP_STRINGS.nav.leaveManagement[lang] },
             { id: 'personal_files', Icon: FolderOpen, label: APP_STRINGS.nav.personalFiles[lang] },
           ] as const
@@ -2946,6 +2953,53 @@ function WorkspaceApp() {
                       'district_secretary',
                       'district_admin',
                       'system_admin',
+                    ].includes(identity.effectiveRole || '')
+                  }
+                />
+              )}
+
+              {activeView === 'dynamic_forms' && (
+                <DynamicFormsWorkspace
+                  mode="staff"
+                  lang={lang}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  currentUserUid={user.uid}
+                  currentUserName={user.displayName || user.email || 'Officer'}
+                  canManage={
+                    showAdminTab ||
+                    [
+                      'divisional_secretary',
+                      'assistant_ds',
+                      'administrative_officer',
+                      'district_secretary',
+                      'district_admin',
+                      'system_admin',
+                      'section_head',
+                    ].includes(identity.effectiveRole || '')
+                  }
+                />
+              )}
+
+              {activeView === 'it_helpdesk' && (
+                <ItHelpdeskWorkspace
+                  mode="staff"
+                  lang={lang}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  currentUserUid={user.uid}
+                  currentUserName={user.displayName || user.email || 'Officer'}
+                  staffMembers={staffMembers}
+                  canManage={
+                    showAdminTab ||
+                    [
+                      'divisional_secretary',
+                      'assistant_ds',
+                      'administrative_officer',
+                      'district_secretary',
+                      'district_admin',
+                      'system_admin',
+                      'section_head',
                     ].includes(identity.effectiveRole || '')
                   }
                 />

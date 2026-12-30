@@ -79,8 +79,39 @@ function sanitizeRecordMap(record: StaffRecord): Record<string, string> {
   return clean;
 }
 
+export function isExecutiveDsAdsAo(input: {
+  role?: string;
+  designation?: string;
+  isExecutiveOversight?: boolean;
+}): boolean {
+  const role = String(input.role || '').trim().toLowerCase();
+  if (
+    input.isExecutiveOversight ||
+    role === 'divisional_secretary' ||
+    role === 'assistant_ds' ||
+    role === 'district_secretary' ||
+    role === 'administrative_officer'
+  ) {
+    return true;
+  }
+  const d = String(input.designation || '').trim().toLowerCase();
+  if (!d) return false;
+  return (
+    d.includes('divisional secretary') ||
+    d.includes('assistant divisional secretary') ||
+    d.includes('administrative officer') ||
+    d.includes('ප්‍රාදේශීය ලේකම්') ||
+    d.includes('සහකාර ප්‍රාදේශීය ලේකම්') ||
+    d.includes('පරිපාලන නිලධාර') ||
+    d.includes('பிரதேச செயலாளர்') ||
+    d.includes('உதவி பிரதேச செயலாளர்') ||
+    d.includes('நிர்வாக அதிகாரி')
+  );
+}
+
 function mapPortalRoleToPfmsRoles(p: {
   role?: string;
+  designation?: string;
   isSuperAdmin?: boolean;
   isSystemAdmin?: boolean;
   isExecutiveOversight?: boolean;
@@ -91,13 +122,7 @@ function mapPortalRoleToPfmsRoles(p: {
   if (p.isSystemAdmin || p.role === 'system_admin' || p.role === 'district_admin') {
     return ['SYSTEM_ADMIN', 'ADMIN_VIEWER', 'OFFICER'];
   }
-  if (
-    p.isExecutiveOversight ||
-    p.role === 'divisional_secretary' ||
-    p.role === 'assistant_ds' ||
-    p.role === 'district_secretary' ||
-    p.role === 'administrative_officer'
-  ) {
+  if (isExecutiveDsAdsAo(p)) {
     return ['ADMIN_VIEWER', 'OFFICER'];
   }
   if (p.role === 'section_head' || p.role === 'branch_staff_officer') {
@@ -111,6 +136,7 @@ function staffMemberToFallbackRecord(m: PortalStaffSyncInput, _officeName?: stri
   const nicRaw = String(m.nic || '').trim();
   const fallbackNic = nicRaw || `PORTAL-${m.uid.slice(0, 10)}`;
   const fallbackStaffId = nicRaw || m.uid.slice(0, 8).toUpperCase();
+  const isExec = isExecutiveDsAdsAo({ role: m.role, designation: m.designation });
   const resolved = resolveCanonicalBranch({
     division: m.staffDivision || m.division,
     designation: m.designation,
@@ -121,9 +147,9 @@ function staffMemberToFallbackRecord(m: PortalStaffSyncInput, _officeName?: stri
   rec.NIC_NO = fallbackNic;
   rec.FULL_NAME = m.displayName || m.email || 'Officer';
   rec.FULL_NAME_ENGLISH = m.displayName || m.email || 'Officer';
-  rec.DESIGNATION = m.designation || 'Officer';
-  rec.DIVISION = resolved ? resolved.shortSi : '';
-  rec.DIVISION_ENGLISH = resolved ? resolved.shortEn : '';
+  rec.DESIGNATION = m.designation || (isExec ? 'Executive Officer' : 'Officer');
+  rec.DIVISION = resolved ? resolved.shortSi : isExec ? 'ප්‍රාදේශීය ලේකම් / විධායක අංශය' : '';
+  rec.DIVISION_ENGLISH = resolved ? resolved.shortEn : isExec ? 'Executive Management' : '';
   rec.EMAIL = m.email || '';
   rec.STATUS = m.status === 'suspended' ? 'Inactive' : 'Active';
   return rec;
@@ -370,7 +396,12 @@ export const firestorePfmsAdapter = {
     const hasFullOfficeAccess =
       session.user.roles.includes('SUPER_ADMIN') ||
       session.user.roles.includes('SYSTEM_ADMIN') ||
-      session.user.roles.includes('ADMIN_VIEWER');
+      session.user.roles.includes('ADMIN_VIEWER') ||
+      isExecutiveDsAdsAo({
+        role: ctx.portalUser?.role,
+        designation: ctx.portalUser?.designation || session.user.designation,
+        isExecutiveOversight: ctx.portalUser?.isExecutiveOversight,
+      });
 
     if (hasFullOfficeAccess) {
       return { ok: true, records: merged };

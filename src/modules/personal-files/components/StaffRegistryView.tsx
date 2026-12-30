@@ -99,10 +99,25 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
       ),
     [lang]
   );
+  const isExecutiveLeadership = (designation?: string) => {
+    const d = String(designation || '').trim().toLowerCase();
+    return (
+      d.includes('divisional secretary') ||
+      d.includes('assistant divisional secretary') ||
+      d.includes('administrative officer') ||
+      d.includes('ප්‍රාදේශීය ලේකම්') ||
+      d.includes('සහකාර ප්‍රාදේශීය ලේකම්') ||
+      d.includes('පරිපාලන නිලධාර') ||
+      d.includes('பிரதேச செயலாளர்') ||
+      d.includes('உதவி பிரதேச செயலாளர்') ||
+      d.includes('நிர்வாக அதிகாரி')
+    );
+  };
   const unassignedStaff = useMemo(
     () =>
       staffList.filter(
         (s) =>
+          !isExecutiveLeadership(s.DESIGNATION) &&
           !resolveCanonicalBranch({
             division: getLocalizedField(s, lang, 'DIVISION') || s.DIVISION_ENGLISH || s.DIVISION,
             designation: s.DESIGNATION,
