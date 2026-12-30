@@ -1379,6 +1379,74 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "districtId", "uid", "name", "designation", "branchId", "updatedAt"]
+    },
+    "PostScanBlob": {
+      "title": "PostScanBlob",
+      "description": "Temporary base64 scan blob auto-deleted when the Post Mail item is marked Processed.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "inwardNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "direction": { "type": "string", "enum": ["inward", "inward_internal", "outward"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "dataUrl": { "type": "string", "minLength": 1, "maxLength": 900000 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "inwardNo", "direction", "fileName", "mimeType", "dataUrl", "uploadedByUid", "createdAt"]
+    },
+    "DynamicFormDefinition": {
+      "title": "DynamicFormDefinition",
+      "description": "Customizable internal or public office form/survey definition.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "allowPublic": { "type": "boolean" },
+        "fields": { "type": "array", "maxItems": 25 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "title", "isActive", "allowPublic", "fields", "createdAt", "updatedAt"]
+    },
+    "DynamicFormSubmission": {
+      "title": "DynamicFormSubmission",
+      "description": "Submitted response for a dynamic form.",
+      "type": "object",
+      "properties": {
+        "formId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "formTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "submittedByPhone": { "type": "string", "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "answers": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["formId", "formTitle", "officeId", "submittedByName", "isPublic", "answers", "createdAt"]
+    },
+    "ItHelpdeskTicket": {
+      "title": "ItHelpdeskTicket",
+      "description": "Staff or public IT support ticket with assignment and resolution history.",
+      "type": "object",
+      "properties": {
+        "ticketNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "requesterPhone": { "type": "string", "maxLength": 40 },
+        "source": { "type": "string", "enum": ["staff", "public"] },
+        "status": { "type": "string", "enum": ["open", "assigned", "in_progress", "resolved", "closed"] },
+        "history": { "type": "array", "maxItems": 25 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketNo", "officeId", "subject", "description", "requesterName", "source", "status", "history", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1569,6 +1637,22 @@
     "/public_branch_officers/{entryId}": {
       "schema": { "$ref": "#/entities/PublicBranchOfficerEntry" },
       "description": "PII-free public officer directory mirror per canonical branch for feedback forms."
+    },
+    "/post_scan_blobs/{blobId}": {
+      "schema": { "$ref": "#/entities/PostScanBlob" },
+      "description": "Temporary Firestore scan blobs auto-deleted when Post Mail status becomes Processed."
+    },
+    "/dynamic_forms/{formId}": {
+      "schema": { "$ref": "#/entities/DynamicFormDefinition" },
+      "description": "Dynamic form definitions for internal staff and public citizens."
+    },
+    "/dynamic_form_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/DynamicFormSubmission" },
+      "description": "Collected submissions for dynamic forms (staff-only reads)."
+    },
+    "/it_helpdesk_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/ItHelpdeskTicket" },
+      "description": "IT Helpdesk support tickets, technician assignments, and resolution history."
     }
   }
 }

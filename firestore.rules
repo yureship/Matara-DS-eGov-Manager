@@ -1653,7 +1653,7 @@ service cloud.firestore {
         reqStr(data, 'citizenName', 1, 150) &&
         reqStr(data, 'citizenPhone', 1, 40) &&
         optStr(data, 'comment', 600) &&
-        data.source in ['public_portal', 'tablet_kiosk', 'excel_import'] &&
+        data.source in ['public_portal', 'tablet_kiosk', 'excel_import', 'internal_staff'] &&
         reqStr(data, 'createdDate', 4, 20) &&
         data.year is number && data.year >= 2000 && data.year <= 2100 &&
         reqStr(data, 'month', 4, 10) &&
@@ -3437,7 +3437,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         (
           incoming().source in ['public_portal', 'tablet_kiosk'] ||
-          (incoming().source == 'excel_import' && (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())))
+          (incoming().source in ['excel_import', 'internal_staff'] && (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())))
         );
       allow update: if false;
       allow delete: if isValidId(feedbackId) && (
@@ -3455,6 +3455,87 @@ service cloud.firestore {
       allow delete: if isValidId(entryId) && (
         canAdminDeleteInOffice()
       );
+    }
+
+    // --- Collection 48: Temporary Post Mail Scan Blobs (auto-deleted when Processed) ---
+    match /post_scan_blobs/{blobId} {
+      allow get, list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(blobId) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().keys().hasAll(['officeId', 'inwardNo', 'direction', 'fileName', 'mimeType', 'dataUrl', 'uploadedByUid', 'createdAt']) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'inwardNo', 1, 80) &&
+        incoming().direction in ['inward', 'inward_internal', 'outward'] &&
+        reqStr(incoming(), 'fileName', 1, 180) &&
+        reqStr(incoming(), 'mimeType', 1, 100) &&
+        reqStr(incoming(), 'dataUrl', 1, 900000) &&
+        optStr(incoming(), 'uploadedByUid', 128) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(blobId) && (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId()));
+    }
+
+    // --- Collection 49: Dynamic Forms Definitions ---
+    match /dynamic_forms/{formId} {
+      allow get, list: if (existing().allowPublic == true && existing().isActive == true) ||
+        isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(formId) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'title', 1, 160) &&
+        optStr(incoming(), 'description', 500) &&
+        incoming().isActive is bool &&
+        incoming().allowPublic is bool &&
+        incoming().fields is list && incoming().fields.size() <= 25 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(formId) &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().officeId == existing().officeId &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(formId) && canAdminDeleteInOffice();
+    }
+
+    // --- Collection 50: Dynamic Form Submissions ---
+    match /dynamic_form_submissions/{submissionId} {
+      allow get, list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(submissionId) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'formId', 1, 80) &&
+        reqStr(incoming(), 'formTitle', 1, 160) &&
+        reqStr(incoming(), 'submittedByName', 1, 140) &&
+        optStr(incoming(), 'submittedByPhone', 40) &&
+        incoming().isPublic is bool &&
+        incoming().answers is map && incoming().answers.size() <= 30 &&
+        incoming().createdAt == request.time &&
+        (incoming().isPublic == true || isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId()));
+      allow update: if false;
+      allow delete: if isValidId(submissionId) && canAdminDeleteInOffice();
+    }
+
+    // --- Collection 51: IT Helpdesk Tickets ---
+    match /it_helpdesk_tickets/{ticketId} {
+      allow get, list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(ticketId) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'ticketNo', 1, 40) &&
+        reqStr(incoming(), 'subject', 1, 160) &&
+        reqStr(incoming(), 'description', 1, 1200) &&
+        reqStr(incoming(), 'requesterName', 1, 140) &&
+        optStr(incoming(), 'requesterPhone', 40) &&
+        incoming().source in ['staff', 'public'] &&
+        incoming().status == 'open' &&
+        incoming().history is list && incoming().history.size() <= 25 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().source == 'public' || isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId()));
+      allow update: if isValidId(ticketId) &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId())) &&
+        incoming().officeId == existing().officeId &&
+        incoming().status in ['open', 'assigned', 'in_progress', 'resolved', 'closed'] &&
+        incoming().history is list && incoming().history.size() <= 25 &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(ticketId) && canAdminDeleteInOffice();
     }
   }
 }
