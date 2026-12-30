@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  QrCode,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { DigitalQrApprovalStamp } from '../../../components/DigitalQrApprovalStamp.tsx';
 import { apiRequest, getAuthToken } from '../lib/api.ts';
 import { cleanTimeDisplay, formatHrsMinsText } from '../lib/claimFormExport.ts';
 import {
@@ -348,6 +350,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
   } | null>(null);
   const [actionNote, setActionNote] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+  const [qrPassTarget, setQrPassTarget] = useState<FieldDutyEntry | null>(null);
 
   // Claim Check Modal (single row)
   const [checkRowTarget, setCheckRowTarget] = useState<FieldDutyEntry | null>(null);
@@ -1413,6 +1416,17 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
+                              {fd.status === 'APPROVED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setQrPassTarget(fd)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-300 dark:border-emerald-500/40 rounded-lg"
+                                  title={pickLang(lang, 'QR Approval Seal', 'QR අනුමැති මුද්‍රාව', 'QR அனுமதி')}
+                                >
+                                  <QrCode className="w-3 h-3" />
+                                  <span>{pickLang(lang, 'QR Pass', 'QR අනුමැතිය', 'QR முத்திரை')}</span>
+                                </button>
+                              )}
                               {(fd.status === 'PENDING' || canSubjectOfficerEditEntry(fd)) && (
                                 <button
                                   type="button"
@@ -1759,17 +1773,29 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                               </div>
                             )}
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            {canSubjectOfficerEditEntry(fd) && (
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(fd)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/10 hover:bg-white border border-slate-300 dark:border-white/15 rounded-lg"
-                              >
-                                <Pencil className="w-3 h-3" />
-                                <span>{pickLang(lang, 'Edit', 'සංස්කරණය', 'திருத்து')}</span>
-                              </button>
-                            )}
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {fd.status === 'APPROVED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setQrPassTarget(fd)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-300 dark:border-emerald-500/40 rounded-lg"
+                                >
+                                  <QrCode className="w-3 h-3" />
+                                  <span>{pickLang(lang, 'QR Pass', 'QR අනුමැතිය', 'QR முத்திரை')}</span>
+                                </button>
+                              )}
+                              {canSubjectOfficerEditEntry(fd) && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(fd)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/10 hover:bg-white border border-slate-300 dark:border-white/15 rounded-lg"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>{pickLang(lang, 'Edit', 'සංස්කරණය', 'திருத்து')}</span>
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -2487,6 +2513,86 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
         </div>
       )}
 
+      {/* FIELD DUTY QR DEPARTURE APPROVAL PASS */}
+      {qrPassTarget && createPortal(
+        <div className="fixed inset-0 z-[80] bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto podu-print-portal">
+          <div className="bg-white text-slate-900 border border-slate-300 rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-4 podu-print-container">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  {pickLang(
+                    lang,
+                    'Field Duty Departure Approval Pass (QR Verified)',
+                    'ක්ෂේත්‍ර රාජකාරි බැහැර යාමේ QR අනුමැති පත්‍රිකාව',
+                    'களக் கடமை புறப்பாடு QR அனுமதி'
+                  )}
+                </h3>
+                <p className="text-xs text-slate-600 font-mono">
+                  {qrPassTarget.refNumber} · {qrPassTarget.dutyDate}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 no-print">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E3A5F] text-white text-xs font-semibold"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{pickLang(lang, 'Print', 'මුද්‍රණය', 'அச்சிடு')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrPassTarget(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-4">
+              <div>
+                <span className="text-[10px] text-slate-500 block">Officer / නිලධාරියා</span>
+                <strong>{qrPassTarget.employeeName}</strong> ({qrPassTarget.employeeCode})
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 block">Designation / Division</span>
+                <strong>{qrPassTarget.designation}</strong> · {qrPassTarget.division}
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 block">Out / Return / Field Hours</span>
+                <strong className="font-mono">
+                  {cleanTimeDisplay(qrPassTarget.outTime)} – {cleanTimeDisplay(qrPassTarget.inTime || qrPassTarget.serviceEndTime)} ({qrPassTarget.fieldHours}h)
+                </strong>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-500 block">Destination / Duty Location</span>
+                <strong>{qrPassTarget.location}</strong>
+              </div>
+              <div className="sm:col-span-2">
+                <span className="text-[10px] text-slate-500 block">Purpose / රාජකාරි කටයුත්ත</span>
+                <strong>{qrPassTarget.purpose}</strong>
+              </div>
+            </div>
+
+            <DigitalQrApprovalStamp
+              verifyCode={`FD-${(qrPassTarget.refNumber || qrPassTarget.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 14)}`}
+              officeName={qrPassTarget.division || 'Matara Divisional Secretariat'}
+              docType="field_duty"
+              docRef={qrPassTarget.refNumber}
+              docTitle={`Field Duty Departure Pass (${qrPassTarget.dutyDate})`}
+              subjectName={qrPassTarget.employeeName}
+              approvedByName={qrPassTarget.approvedBy || qrPassTarget.approveOfficerName || qrPassTarget.employeeName}
+              approvedByDesignation={qrPassTarget.checkedByName ? `Approved & Checked (${qrPassTarget.checkedByName})` : 'Approving Officer'}
+              approvedAtIso={qrPassTarget.approvedAt || qrPassTarget.createdAt}
+              summaryNote={`${qrPassTarget.location} · ${qrPassTarget.fieldHours}h`}
+              lang={lang === 'si' ? 'si' : lang === 'ta' ? 'ta' : 'en'}
+            />
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* PRINTABLE MONTHLY FIELD DUTY STATEMENT PORTAL (A4 Portrait) */}
       {printReport && (
         <FieldDutyPrintModal
@@ -2684,6 +2790,22 @@ const FieldDutyPrintModal: React.FC<FieldDutyPrintModalProps> = ({ report, lang,
                   : 'Signature & Date: .........................'}
               </div>
             </div>
+          </div>
+
+          <div className="mt-5 pt-2">
+            <DigitalQrApprovalStamp
+              verifyCode={`FDR-${(report.officer.employeeCode || report.officer.nic || 'STAFF').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8)}-${report.month.replace(/[^0-9]/g, '')}`}
+              officeName={report.officer.division || 'Matara Divisional Secretariat'}
+              docType="field_duty"
+              docRef={`${report.officer.employeeCode}/${report.month}`}
+              docTitle={`Monthly Field Duty Register (${report.month})`}
+              subjectName={report.officer.fullName}
+              approvedByName={latestChecker?.checkedByName || report.rows.find((r) => r.status === 'APPROVED')?.approvedBy || report.officer.fullName}
+              approvedByDesignation={latestChecker?.checkedByName ? 'Claim / Checking Officer' : 'Approving Officer'}
+              summaryNote={`${report.rows.length} outings · ${approvedHours}h Approved`}
+              lang={lang === 'si' ? 'si' : lang === 'ta' ? 'ta' : 'en'}
+              compact
+            />
           </div>
         </div>
       </div>

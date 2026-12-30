@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Plus, Save, Trash2, X } from 'lucide-react';
 import {
   EducationQualificationItem,
@@ -75,7 +76,8 @@ export const StaffEditorModal: React.FC<StaffEditorModalProps> = ({
     !hasRole(currentUser, 'SYSTEM_ADMIN') &&
     !hasRole(currentUser, 'SUPER_ADMIN');
   const allowedSubjectDesigs = currentUser.assignedDesignations || [];
-  const canPickAnyDesig = !isSubjectOnly || allowedSubjectDesigs.includes('*');
+  const canPickAnyDesig =
+    !isSubjectOnly || allowedSubjectDesigs.includes('*') || allowedSubjectDesigs.length === 0;
 
   const setField = (key: StaffColumnKey, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -169,9 +171,9 @@ export const StaffEditorModal: React.FC<StaffEditorModalProps> = ({
     );
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
-      <div className="w-full max-w-4xl max-h-[92vh] glass-modal rounded-2xl flex flex-col overflow-hidden">
+  return createPortal(
+    <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+      <div className="w-full max-w-4xl max-h-[92vh] glass-modal rounded-2xl flex flex-col overflow-hidden shadow-2xl">
         <div className="px-6 py-4 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-white">
@@ -806,6 +808,7 @@ export const StaffEditorModal: React.FC<StaffEditorModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

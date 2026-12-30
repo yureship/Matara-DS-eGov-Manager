@@ -47,6 +47,13 @@ import {
   normalizeHalfDayEdge,
   validateLeaveAgainstCode,
 } from './leaveRules.ts';
+import {
+  CANONICAL_LEAVE_DIVISIONS,
+  UNASSIGNED_CANONICAL_BRANCH_LABEL,
+  isCanonicalLeaveDivision,
+  matchCanonicalBranchFromText,
+  resolveCanonicalBranch,
+} from '../../../utils/canonicalBranches';
 
 export interface LeaveFirestoreUserInput {
   uid: string;
@@ -55,6 +62,8 @@ export interface LeaveFirestoreUserInput {
   displayName: string;
   designation?: string;
   division?: string;
+  assignedBranches?: string[];
+  assignedSections?: string[];
   role: string;
   isSuperAdmin?: boolean;
   isSystemAdmin?: boolean;
@@ -66,6 +75,8 @@ export interface LeaveFirestoreStaffMemberInput {
   displayName: string;
   designation?: string;
   staffDivision?: string;
+  assignedBranches?: string[];
+  assignedSections?: string[];
   nic?: string;
   email?: string;
   role?: string;
@@ -141,6 +152,16 @@ function mapPortalRoleToLeaveRole(p: {
   return 'USER';
 }
 
+function resolveLeaveDivisionValue(input: {
+  division?: string;
+  designation?: string;
+  assignedBranches?: string[];
+  assignedSections?: string[];
+}): string {
+  const resolved = resolveCanonicalBranch(input);
+  return resolved ? resolved.leaveLabel : UNASSIGNED_CANONICAL_BRANCH_LABEL;
+}
+
 function makeDefaultStaffUser(
   m: {
     uid: string;
@@ -149,13 +170,15 @@ function makeDefaultStaffUser(
     displayName: string;
     designation?: string;
     division?: string;
+    assignedBranches?: string[];
+    assignedSections?: string[];
     role?: string;
     photoURL?: string;
     isSuperAdmin?: boolean;
     isSystemAdmin?: boolean;
     isExecutiveOversight?: boolean;
   },
-  officeName: string | undefined,
+  _officeName: string | undefined,
   rules: CircularRules
 ): StaffUser {
   const mappedRole = mapPortalRoleToLeaveRole(m);
@@ -167,7 +190,12 @@ function makeDefaultStaffUser(
     email: m.email || '',
     fullName: m.displayName || m.email || 'Officer',
     designation: m.designation || 'Officer',
-    division: m.division || officeName || 'Administration & Establishment',
+    division: resolveLeaveDivisionValue({
+      division: m.division,
+      designation: m.designation,
+      assignedBranches: m.assignedBranches,
+      assignedSections: m.assignedSections,
+    }),
     role: mappedRole,
     appointmentType: 'PERMANENT',
     active: true,
@@ -260,19 +288,8 @@ async function getOfficeConfig(ctx: LeaveFirestoreContext): Promise<{
         rules: { ...DEFAULT_CIRCULAR_RULES, ...(d.rules || {}) },
         holidays: mergeWithDefaultHolidays(Array.isArray(d.holidays) ? d.holidays : DEFAULT_HOLIDAYS),
         catalogs: {
-          divisions: (() => {
-            const loaded = d.catalogs?.divisions?.length ? d.catalogs.divisions : [];
-            if (loaded.length === 0) return [...DEFAULT_DIVISIONS];
-            const lowSet = new Set(loaded.map((x) => String(x || '').trim().toLowerCase()));
-            const merged = [...loaded];
-            for (const def of DEFAULT_DIVISIONS) {
-              const core = def.split('(')[0].trim().toLowerCase();
-              if (!lowSet.has(def.toLowerCase()) && !Array.from(lowSet).some((k) => k.includes(core))) {
-                merged.push(def);
-              }
-            }
-            return merged;
-          })(),
+          // Enforce strictly the exact 10 canonical branches
+          divisions: [...CANONICAL_LEAVE_DIVISIONS],
           designations: d.catalogs?.designations?.length ? d.catalogs.designations : DEFAULT_DESIGNATIONS,
           gnDivisions: d.catalogs?.gnDivisions?.length ? d.catalogs.gnDivisions : DEFAULT_GN_DIVISIONS,
         },
@@ -286,7 +303,7 @@ async function getOfficeConfig(ctx: LeaveFirestoreContext): Promise<{
     rules: { ...DEFAULT_CIRCULAR_RULES },
     holidays: [...DEFAULT_HOLIDAYS],
     catalogs: {
-      divisions: [...DEFAULT_DIVISIONS],
+      divisions: [...CANONICAL_LEAVE_DIVISIONS],
       designations: [...DEFAULT_DESIGNATIONS],
       gnDivisions: [...DEFAULT_GN_DIVISIONS],
     },
@@ -352,19 +369,23 @@ async function loadMergedUsers(
     const data = d.data() as { userId?: string; profileData?: Partial<StaffUser>; leaveRole?: UserRole };
     const uid = String(data.userId || '').trim();
     if (!uid || !data.profileData) continue;
+    const rawSavedDiv = String(data.profileData.division || '').trim();
+    const matchedSaved = matchCanonicalBranchFromText(rawSavedDiv);
+    const normalizedSavedDiv = matchedSaved ? matchedSaved.leaveLabel : UNASSIGNED_CANONICAL_BRANCH_LABEL;
     const merged: StaffUser = {
       ...makeDefaultStaffUser(
         {
           uid,
           displayName: String(data.profileData.fullName || 'Officer'),
           designation: String(data.profileData.designation || 'Officer'),
-          division: String(data.profileData.division || ctx.officeName || 'Administration & Establishment'),
+          division: normalizedSavedDiv,
         },
         ctx.officeName,
         rules
       ),
       ...data.profileData,
       id: uid,
+      division: normalizedSavedDiv,
       role: (data.leaveRole || data.profileData.role || 'USER') as UserRole,
     };
     savedMap.set(uid, merged);
@@ -374,6 +395,12 @@ async function loadMergedUsers(
   for (const m of ctx.portalStaffMembers || []) {
     if (!m || !m.uid || m.status === 'suspended' || m.status === 'rejected') continue;
     const existing = byId.get(m.uid);
+    const portalCanonicalDiv = resolveLeaveDivisionValue({
+      division: m.staffDivision,
+      designation: m.designation,
+      assignedBranches: m.assignedBranches,
+      assignedSections: m.assignedSections,
+    });
     if (!existing) {
       byId.set(
         m.uid,
@@ -385,6 +412,8 @@ async function loadMergedUsers(
             displayName: m.displayName,
             designation: m.designation,
             division: m.staffDivision,
+            assignedBranches: m.assignedBranches,
+            assignedSections: m.assignedSections,
             role: m.role,
             photoURL: m.photoURL,
           },
@@ -393,9 +422,12 @@ async function loadMergedUsers(
         )
       );
     } else {
-      // Keep portal display name/nic/designation updated if saved profile has defaults
+      const nextDiv = isCanonicalLeaveDivision(portalCanonicalDiv)
+        ? portalCanonicalDiv
+        : existing.division;
       byId.set(m.uid, {
         ...existing,
+        division: isCanonicalLeaveDivision(nextDiv) ? nextDiv : UNASSIGNED_CANONICAL_BRANCH_LABEL,
         email: existing.email || m.email || '',
         nic: existing.nic || m.nic || '',
         avatarUrl: existing.avatarUrl || clipDataUrl(m.photoURL || '', 60_000) || '',
@@ -1842,7 +1874,23 @@ export async function handleFirestoreLeaveApi<T>(
     const bindFp = Boolean(body.bindFingerprintIds);
     const unmatched: { fingerprintId: string; staffName: string; date: string }[] = [];
     let importedCount = 0;
+    let updatedFieldDutyCount = 0;
     const nowIso = new Date().toISOString();
+
+    const existingFieldDuties = await fetchFieldDuties(ctx);
+    const fdByUserDate = new Map<string, FieldDutyEntry[]>();
+    for (const fd of existingFieldDuties) {
+      const key = `${fd.userId}_${fd.dutyDate}`;
+      const list = fdByUserDate.get(key) || [];
+      list.push(fd);
+      fdByUserDate.set(key, list);
+    }
+
+    const toMinutes = (hhmm: string): number | null => {
+      const mt = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+      if (!mt) return null;
+      return Number(mt[1]) * 60 + Number(mt[2]);
+    };
 
     for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i];
@@ -1861,6 +1909,11 @@ export async function handleFirestoreLeaveApi<T>(
         await saveStaffProfileDoc(ctx, targetUser, actorUid, savedMap.has(targetUser.id));
         savedMap.set(targetUser.id, targetUser);
       }
+      const fpArr = String(r.officeArrivalTime || '').trim();
+      const fpOut = String(r.outTime || '').trim();
+      const fpIn = String(r.inTime || '').trim();
+      const fpEnd = String(r.serviceEndTime || '').trim();
+
       const id = `att_${safeOfficeId}_${cleanIdPart(targetUser.id)}_${dt.replace(/[^0-9]/g, '') || i}`;
       const rec: AttendanceRecord = {
         id,
@@ -1871,10 +1924,10 @@ export async function handleFirestoreLeaveApi<T>(
         designation: targetUser.designation,
         division: targetUser.division,
         date: dt,
-        officeArrivalTime: String(r.officeArrivalTime || ''),
-        outTime: String(r.outTime || ''),
-        inTime: String(r.inTime || ''),
-        serviceEndTime: String(r.serviceEndTime || ''),
+        officeArrivalTime: fpArr,
+        outTime: fpOut,
+        inTime: fpIn,
+        serviceEndTime: fpEnd,
         punches: Array.isArray(r.punches) ? (r.punches as string[]) : undefined,
         source: 'FINGERPRINT_PDF',
         lateMinutes: 0,
@@ -1898,10 +1951,55 @@ export async function handleFirestoreLeaveApi<T>(
         updatedAt: serverTimestamp(),
       });
       importedCount += 1;
+
+      // Auto-correct any matching Field Duty records on that date with verified fingerprint times
+      const matchingFds = fdByUserDate.get(`${targetUser.id}_${dt}`) || [];
+      for (const fd of matchingFds) {
+        const nextArr = fpArr || fd.officeArrivalTime || '';
+        const nextOut = fpOut || fd.outTime;
+        const nextIn = fpIn || fd.inTime || '';
+        const nextEnd = fpEnd && fpEnd !== nextOut ? fpEnd : fd.serviceEndTime || '';
+        const changed =
+          nextArr !== (fd.officeArrivalTime || '') ||
+          nextOut !== fd.outTime ||
+          nextIn !== (fd.inTime || '') ||
+          (nextEnd && nextEnd !== (fd.serviceEndTime || ''));
+        if (!changed) continue;
+        let nextHours = fd.fieldHours;
+        const sMin = toMinutes(nextOut);
+        const eMin = toMinutes(nextEnd || nextIn);
+        if (sMin !== null && eMin !== null && eMin > sMin) {
+          nextHours = round2((eMin - sMin) / 60);
+        }
+        const updatedFd: FieldDutyEntry = {
+          ...fd,
+          officeArrivalTime: nextArr,
+          outTime: nextOut,
+          inTime: nextIn,
+          serviceEndTime: nextEnd,
+          fieldHours: nextHours,
+          editedBy: fd.editedBy || 'Fingerprint Auto-Sync',
+          editedAt: nowIso,
+          editNote: 'Auto-synced arrival/out/in times from fingerprint attendance record',
+          updatedAt: nowIso,
+        };
+        await updateDoc(doc(db, 'leave_field_duties', fd.id), {
+          details: stripUndefined(updatedFd),
+          updatedByUid: cleanIdPart(actorUid),
+          updatedAt: serverTimestamp(),
+        });
+        updatedFieldDutyCount += 1;
+      }
     }
 
-    await appendLeaveAudit(ctx, me, 'IMPORT_FINGERPRINT_PDF', undefined, `Imported ${importedCount} fingerprint rows`);
-    return { importedCount, updatedFieldDutyCount: 0, unmatched } as T;
+    await appendLeaveAudit(
+      ctx,
+      me,
+      'IMPORT_FINGERPRINT_PDF',
+      undefined,
+      `Imported ${importedCount} fingerprint rows; auto-updated ${updatedFieldDutyCount} field duty record(s)`
+    );
+    return { importedCount, updatedFieldDutyCount, unmatched } as T;
   }
 
   if (path === '/api/attendance' && m === 'POST') {

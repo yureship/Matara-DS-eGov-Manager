@@ -3264,7 +3264,7 @@ const General35APrintModal: React.FC<{ claim: General177Claim; lang: Lang; onClo
             <DigitalQrApprovalStamp
               verifyCode={`G35A-${(claim.voucherNo || claim.refNumber || claim.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
               officeName={claim.headquarters || 'Matara Divisional Secretariat'}
-              docType="general_177"
+              docType="podu_35a"
               docRef={claim.voucherNo || claim.refNumber}
               docTitle={`General 35A Overtime Voucher (${claim.claimMonth})`}
               subjectName={claim.employeeName}

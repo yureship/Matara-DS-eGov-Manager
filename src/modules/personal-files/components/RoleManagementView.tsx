@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
   KeyRound,
@@ -25,6 +26,7 @@ interface RoleManagementViewProps {
   staffList: StaffRecord[];
   lang: TrilingualLang;
   onSelfDemoted: () => void;
+  onRolesSaved?: (targetNic: string) => void;
 }
 
 export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
@@ -32,6 +34,7 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
   staffList,
   lang,
   onSelfDemoted,
+  onRolesSaved,
 }) => {
   const ui = getUi(lang);
   const t = ui.roles;
@@ -121,9 +124,14 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
 
   const toggleRole = (role: RoleType) => {
     if (role === 'OFFICER') return;
-    setEditRoles((prev) =>
-      prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]
-    );
+    setEditRoles((prev) => {
+      const removing = prev.includes(role);
+      const next = removing ? prev.filter((r) => r !== role) : [...prev, role];
+      if (!removing && role === 'SUBJECT_OFFICER' && editDesignations.length === 0) {
+        setEditDesignations(['*']);
+      }
+      return next;
+    });
   };
 
   const toggleDesignation = (desig: string) => {
@@ -150,8 +158,10 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
         setMessage(
           `${editingUser.fullName || editingUser.fullNameEnglish || editingUser.nicNo} (${editingUser.nicNo}) සඳහා භූමිකා සාර්ථකව යාවත්කාලීන කරන ලදී.`
         );
+        const savedNic = editingUser.nicNo;
         setEditingUser(null);
         await loadData();
+        onRolesSaved?.(savedNic);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'භූමිකා යාවත්කාලීන කිරීමේ දෝෂයකි.');
@@ -382,15 +392,16 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
       </div>
 
       {/* Role Editor Modal */}
-      {editingUser && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => !savingRoles && setEditingUser(null)}
-        >
+      {editingUser &&
+        createPortal(
           <div
-            className="w-full max-w-3xl max-h-[90vh] glass-modal rounded-2xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => !savingRoles && setEditingUser(null)}
           >
+            <div
+              className="w-full max-w-3xl max-h-[90vh] glass-modal rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="px-6 py-4 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-4 shrink-0">
               <div>
                 <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
@@ -521,7 +532,8 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* System Admin Transfer & Common Password */}

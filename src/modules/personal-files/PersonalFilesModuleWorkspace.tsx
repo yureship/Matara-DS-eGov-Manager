@@ -10,6 +10,7 @@ import {
   ClipboardPaste,
   CloudCog,
   FileText,
+  IdCard,
   Menu,
   Moon,
   ShieldAlert,
@@ -18,6 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { OfficerNameBoardAndIdCardModal } from '../../components/OfficerNameBoardAndIdCard';
 import { DeploymentAndIdeasView } from './components/DeploymentAndIdeasView';
 import { HrAlertsView } from './components/HrAlertsView';
 import { RoleManagementView } from './components/RoleManagementView';
@@ -133,6 +135,7 @@ export function PersonalFilesModuleWorkspace({
   const [lang, setLang] = useState<TrilingualLang>(mainLang);
   const [theme, setTheme] = useState<ThemeMode>(mainTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showSelfNameBoard, setShowSelfNameBoard] = useState(false);
   const [globalNotice, setGlobalNotice] = useState('');
   const [ssoBusy, setSsoBusy] = useState(false);
   const ssoAttemptedRef = useRef(false);
@@ -836,6 +839,9 @@ export function PersonalFilesModuleWorkspace({
                 staff={myStaffRecord}
                 currentUser={user}
                 lang={lang}
+                officeId={officeId}
+                districtId={districtId}
+                officeName={officeName}
                 onLangChange={setLang}
                 onEdit={(rec) => setEditingStaff(rec)}
               />
@@ -885,8 +891,22 @@ export function PersonalFilesModuleWorkspace({
                   {ui.noProfileFoundDesc}
                 </p>
 
-                {canViewAll && (
-                  <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSelfNameBoard(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer"
+                  >
+                    <IdCard className="w-4 h-4" />
+                    <span>
+                      {lang === 'si'
+                        ? 'නාම පුවරුව සහ නිල හැඳුනුම්පත (QR)'
+                        : lang === 'ta'
+                          ? 'பெயர்ப்பலகை & அடையாள அட்டை'
+                          : 'Print Name Board & ID Card (QR)'}
+                    </span>
+                  </button>
+                  {canViewAll && (
                     <button
                       type="button"
                       onClick={() => setActiveTab('registry')}
@@ -895,8 +915,8 @@ export function PersonalFilesModuleWorkspace({
                       <Users className="w-4 h-4" />
                       <span>{ui.nav.registry}</span>
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )
           )}
@@ -908,6 +928,9 @@ export function PersonalFilesModuleWorkspace({
                 staff={selectedStaff}
                 currentUser={user}
                 lang={lang}
+                officeId={officeId}
+                districtId={districtId}
+                officeName={officeName}
                 onLangChange={setLang}
                 onEdit={(rec) => setEditingStaff(rec)}
                 onBack={() => setSelectedStaff(null)}
@@ -956,6 +979,15 @@ export function PersonalFilesModuleWorkspace({
               staffList={staffList}
               lang={lang}
               onSelfDemoted={handleSelfDemoted}
+              onRolesSaved={async (savedNic) => {
+                if (normalizeNic(savedNic) === normalizeNic(session.user.nicNo)) {
+                  const res = await pfmsApi.launchPortalFirestore();
+                  if (res.ok && res.session) {
+                    setSession(res.session);
+                    await loadStaffRecords(res.session);
+                  }
+                }
+              }}
             />
           )}
 
@@ -1035,6 +1067,28 @@ export function PersonalFilesModuleWorkspace({
           availableDesignations={availableDesignations}
           onSave={handleSaveStaff}
           onClose={() => setEditingStaff(undefined)}
+        />
+      )}
+
+      {showSelfNameBoard && (
+        <OfficerNameBoardAndIdCardModal
+          profile={{
+            uid: portalUser?.uid,
+            nic: user.nicNo,
+            staffId: user.staffId || user.nicNo,
+            fullNameSi: user.fullName || user.fullNameEnglish || user.nicNo,
+            fullNameEn: user.fullNameEnglish || user.fullName || user.nicNo,
+            designationSi: user.designation || 'Officer',
+            designationEn: user.designation || 'Officer',
+            division: user.division || '',
+            officeId,
+            districtId,
+            officeNameSi: officeName || 'මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය',
+            officeNameEn: officeName || 'Matara Divisional Secretariat',
+            officeNameTa: officeName || 'மாத்தறை பிரதேச செயலகம்',
+          }}
+          lang={lang}
+          onClose={() => setShowSelfNameBoard(false)}
         />
       )}
     </div>

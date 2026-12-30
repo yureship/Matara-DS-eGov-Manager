@@ -74,6 +74,9 @@ export const APP_STRINGS = {
     postMail: { si: 'තැපැල් හා ලේඛන (Post)', en: 'Post & Mail', ta: 'தபால் பதிவு' },
     inventory: { si: 'ඉන්වෙන්ටරි / භාණ්ඩ', en: 'Inventory Register', ta: 'சரக்குப் பதிவேடு' },
     maintenance: { si: 'නඩත්තු කටයුතු', en: 'Maintenance', ta: 'பராமரிப்பு' },
+    hallReservation: { si: 'ශාලා වෙන්කිරීම', en: 'Hall Reservation', ta: 'மண்டப முன்பதிவு' },
+    monthlyDiary: { si: 'මාසික වැඩසටහන සහ දිනපොත (Diary)', en: 'Monthly Program & Diary', ta: 'மாதாந்த திட்டம் & நாட்குறிப்பு' },
+    dutyTracking: { si: 'රාජකාරි පැවරීම සහ පසු විපරම', en: 'My Duties & Tracking', ta: 'கடமை ஒப்படைப்பு' },
     leaveManagement: { si: 'නිවාඩු කළමනාකරණය (Leave)', en: 'Leave Management', ta: 'விடுமுறை முகாமைத்துவம்' },
     personalFiles: { si: 'පුද්ගලික ලිපිගොනු (Personal File)', en: 'Personal Files', ta: 'தனிப்பட்ட கோப்புகள்' },
     registry: { si: 'ප්‍රතිලාභී ලේඛනය (66 GN)', en: 'Beneficiaries (66 GN)', ta: 'பயனாளிகள்' },
@@ -81,6 +84,7 @@ export const APP_STRINGS = {
     orgs: { si: 'ස්වේච්ඡා සංවිධාන (14c)', en: 'NGOs (14c)', ta: 'தொண்டு அமைப்புகள்' },
     sheets: { si: 'Google Sheets', en: 'Google Sheets', ta: 'Google Sheets' },
     access: { si: 'නිලධාරී ප්‍රවේශ පාලනය', en: 'Staff & Access Control', ta: 'அணுகல் கட்டுப்பாடு' },
+    customerFeedback: { si: 'පාරිභෝගික තෘප්තිමත්භාවය (Feedback)', en: 'Customer Feedback', ta: 'வாடிக்கையாளர் கருத்து' },
   },
   actions: {
     signOut: { si: 'ඉවත් වන්න', en: 'Sign Out', ta: 'வெளியேறு' },

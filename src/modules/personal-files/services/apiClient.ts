@@ -300,11 +300,14 @@ export const pfmsApi = {
         assignedDesignations,
       });
     }
-    if (session.mode === 'firestore') {
-      return {
-        ok: true,
-        message: 'Officer portal roles in Unified Cloud Mode are synchronized from System Access Control.',
-      };
+    if (session.mode === 'firestore' && pfmsFirestoreContext) {
+      return firestorePfmsAdapter.assignRoles(
+        pfmsFirestoreContext,
+        session,
+        targetNic,
+        roles,
+        assignedDesignations
+      );
     }
     return sandboxApi.assignRoles(session.token, targetNic, roles, assignedDesignations);
   },

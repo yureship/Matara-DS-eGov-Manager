@@ -14,18 +14,9 @@ import type {
   WorkStationType,
 } from '../types/leave.ts';
 
-export const DEFAULT_DIVISIONS: string[] = [
-  'Establishments (ආයතන අංශය)',
-  'Administration (පාලන අංශය)',
-  'Accounts (ගිණුම් අංශය)',
-  'Registrar (රෙජිස්ට්‍රාර් අංශය)',
-  'Samurdhi (සමෘද්ධි අංශය)',
-  'Lands (ඉඩම් අංශය)',
-  'Development (සංවර්ධන අංශය)',
-  'Grama Niladhari (ග්‍රාම නිලධාරී අංශය)',
-  'Social Services (සමාජ සේවා අංශය)',
-  'Pensions (විශ්‍රාම වැටුප් අංශය)',
-];
+import { CANONICAL_LEAVE_DIVISIONS } from '../../../utils/canonicalBranches';
+
+export const DEFAULT_DIVISIONS: string[] = [...CANONICAL_LEAVE_DIVISIONS];
 
 export const DEFAULT_DESIGNATIONS: string[] = [
   'Divisional Secretary',

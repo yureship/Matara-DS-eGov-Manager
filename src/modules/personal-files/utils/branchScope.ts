@@ -1,73 +1,18 @@
 import type { StaffRecord } from '../types/staff';
 
+import { CANONICAL_BRANCHES_10 } from '../../../utils/canonicalBranches';
+
 interface BranchGroupDef {
   key: string;
   label: string;
   keywords: string[];
 }
 
-export const PFMS_BRANCH_GROUPS: BranchGroupDef[] = [
-  {
-    key: 'B01',
-    label: 'ආයතන අංශය (Establishments)',
-    keywords: ['ආයතන', 'establish', 'தாபன'],
-  },
-  {
-    key: 'B02',
-    label: 'පාලන අංශය (Administration)',
-    keywords: ['පාලන', 'admin', 'நிருவாக', 'நிர்வாக'],
-  },
-  {
-    key: 'B03',
-    label: 'ගිණුම් අංශය (Accounts)',
-    keywords: ['ගිණුම්', 'account', 'finance', 'මුදල්', 'கணக்கு'],
-  },
-  {
-    key: 'B04',
-    label: 'රෙජිස්ට්‍රාර් අංශය (Registrar)',
-    keywords: ['රෙජිස්ට්‍රාර්', 'රෙජිස්ට', 'registrar', 'பதிவாளர்'],
-  },
-  {
-    key: 'B05',
-    label: 'සමෘද්ධි අංශය (Samurdhi)',
-    keywords: ['සමෘද්ධි', 'samurdhi', 'சமுர்த்தி'],
-  },
-  {
-    key: 'B06',
-    label: 'ඉඩම් අංශය (Lands)',
-    keywords: ['ඉඩම්', 'land', 'காணி'],
-  },
-  {
-    key: 'B07',
-    label: 'සංවර්ධන අංශය (Development)',
-    keywords: ['සංවර්ධන', 'develop', 'planning', 'සැලසුම්', 'அபிவிருத்தி', 'திட்டமிடல்'],
-  },
-  {
-    key: 'B08',
-    label: 'ග්‍රාම නිලධාරී අංශය (Grama Niladhari)',
-    keywords: ['ග්‍රාම නිලධාර', 'grama niladhari', 'grama seva', 'கிராம உத்தியோகத்தர்', 'கிராம'],
-  },
-  {
-    key: 'SOCIAL',
-    label: 'සමාජ සේවා අංශය (Social Services)',
-    keywords: ['සමාජ සේවා', 'සමාජ', 'social service', 'social', 'welfare', 'සුබසාධන', 'சமூக'],
-  },
-  {
-    key: 'B09',
-    label: 'විශ්‍රාම වැටුප් අංශය (Pensions)',
-    keywords: ['විශ්‍රාම', 'වැටුප්', 'pension', 'w&op', 'ஓய்வூதிய'],
-  },
-  {
-    key: 'VIDATHA',
-    label: 'විදාතා අංශය (Vidatha)',
-    keywords: ['විදාතා', 'vidatha', 'விதாதா'],
-  },
-  {
-    key: 'DISASTER',
-    label: 'ආපදා කළමනාකරණ අංශය (Disaster Management)',
-    keywords: ['ආපදා', 'disaster', 'அனர்த்த'],
-  },
-];
+export const PFMS_BRANCH_GROUPS: BranchGroupDef[] = CANONICAL_BRANCHES_10.map((b) => ({
+  key: b.key,
+  label: b.pfmsLabel,
+  keywords: b.keywords,
+}));
 
 const BRANCH_GROUP_BY_KEY = new Map(PFMS_BRANCH_GROUPS.map((g) => [g.key, g]));
 

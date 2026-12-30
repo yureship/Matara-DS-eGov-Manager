@@ -7,12 +7,14 @@ import {
   Edit3,
   ExternalLink,
   FolderOpen,
+  IdCard,
   MessageCircle,
   Phone,
   Plus,
   Printer,
   Trash2,
 } from 'lucide-react';
+import { OfficerNameBoardAndIdCardModal } from '../../../components/OfficerNameBoardAndIdCard';
 import { pfmsApi } from '../services/apiClient';
 import {
   AuthSession,
@@ -49,6 +51,9 @@ interface StaffDossierViewProps {
   staff: StaffRecord;
   currentUser: UserAccount;
   lang: TrilingualLang;
+  officeId?: string;
+  districtId?: string;
+  officeName?: string;
   onLangChange: (lang: TrilingualLang) => void;
   onEdit?: (staff: StaffRecord) => void;
   onBack?: () => void;
@@ -59,6 +64,9 @@ export const StaffDossierView: React.FC<StaffDossierViewProps> = ({
   staff,
   currentUser,
   lang,
+  officeId = 'MATARA_KS',
+  districtId = 'MATARA',
+  officeName = 'මාතර ප්‍රාදේශීය ලේකම් කාර්යාලය',
   onLangChange,
   onEdit,
   onBack,
@@ -66,6 +74,7 @@ export const StaffDossierView: React.FC<StaffDossierViewProps> = ({
   const ui = getUi(lang);
   const t = ui.dossier;
   const [copiedRow, setCopiedRow] = useState(false);
+  const [showNameBoardModal, setShowNameBoardModal] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [docs, setDocs] = useState<StaffDocumentLink[]>([]);
   const [showDocForm, setShowDocForm] = useState(false);
@@ -286,6 +295,20 @@ export const StaffDossierView: React.FC<StaffDossierViewProps> = ({
           )}
           <button
             type="button"
+            onClick={() => setShowNameBoardModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-amber-100 bg-amber-100/90 dark:bg-amber-500/20 border border-amber-300/80 dark:border-amber-400/35 hover:bg-amber-200 dark:hover:bg-amber-500/30 rounded-xl whitespace-nowrap shrink-0 transition-colors"
+          >
+            <IdCard className="w-3.5 h-3.5" />
+            <span>
+              {lang === 'si'
+                ? 'නාම පුවරුව & ID (QR)'
+                : lang === 'ta'
+                  ? 'பெயர்ப்பலகை & ID'
+                  : 'Name Board & ID'}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-800 dark:bg-teal-600 rounded-xl hover:bg-teal-900 dark:hover:bg-teal-500 whitespace-nowrap shrink-0 transition-colors"
           >
@@ -294,6 +317,31 @@ export const StaffDossierView: React.FC<StaffDossierViewProps> = ({
           </button>
         </div>
       </div>
+
+      {showNameBoardModal && (
+        <OfficerNameBoardAndIdCardModal
+          profile={{
+            nic: staff.NIC_NO,
+            staffId: staff.STAFF_ID || staff.NIC_NO,
+            fullNameSi: staff.FULL_NAME || staff.FULL_NAME_ENGLISH || staff.NIC_NO,
+            fullNameTa: staff.FULL_NAME_TAMIL || '',
+            fullNameEn: staff.FULL_NAME_ENGLISH || staff.FULL_NAME || staff.NIC_NO,
+            designationSi: staff.DESIGNATION || 'Officer',
+            designationTa: '',
+            designationEn: staff.DESIGNATION || 'Officer',
+            division: staff.DIVISION || staff.DIVISION_ENGLISH || '',
+            officeId,
+            districtId,
+            officeNameSi: officeName,
+            officeNameEn: officeName,
+            officeNameTa: officeName,
+            phone: staff.PHONE_NO,
+            email: staff.EMAIL,
+          }}
+          lang={lang}
+          onClose={() => setShowNameBoardModal(false)}
+        />
+      )}
 
       {/* Assigned Subject Officer Contact Card (Shown on Own Profile) */}
       {isOwnProfile && (
