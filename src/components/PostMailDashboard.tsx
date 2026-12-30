@@ -55,7 +55,10 @@ import {
 } from '../services/firestoreService';
 import {
   analyzeScannedLetterWithAi,
+  deleteFirestoreTempScan,
   ExternalStorageProvider,
+  isFirestoreTempScanUrl,
+  loadFirestoreTempScanDataUrl,
   loadPostScanStorageConfig,
   PostScanStorageConfig,
   readFileAsNormalizedPayload,
@@ -282,6 +285,8 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
 
   // Scanned Document Viewer Modal (available to routed Branch Heads & Officers)
   const [viewScanTarget, setViewScanTarget] = useState<GovernancePlanRecord | null>(null);
+  const [resolvedBlobUrl, setResolvedBlobUrl] = useState<string>('');
+  const [loadingBlobPreview, setLoadingBlobPreview] = useState(false);
 
   // Routed Officer Inspect & Action Modal (compatible with canActOnRoutedMail in firestore.rules)
   const [inspectTarget, setInspectTarget] = useState<GovernancePlanRecord | null>(null);
@@ -294,6 +299,26 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   useEffect(() => {
     void loadPostScanStorageConfig().then(setStorageConfig);
   }, []);
+
+  useEffect(() => {
+    const rawUrl = viewScanTarget?.fields?.scanFileUrl || '';
+    if (!viewScanTarget || !isFirestoreTempScanUrl(rawUrl)) {
+      setResolvedBlobUrl('');
+      setLoadingBlobPreview(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingBlobPreview(true);
+    void loadFirestoreTempScanDataUrl(rawUrl).then((dataUrl) => {
+      if (!cancelled) {
+        setResolvedBlobUrl(dataUrl || '');
+        setLoadingBlobPreview(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewScanTarget]);
 
   const canEnterMail =
     identity.isSuperAdmin ||
@@ -538,6 +563,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   };
 
   const isExternalStorageReady =
+    storageConfig.provider === 'firestore_temp' ||
     (storageConfig.provider === 'cloudinary' &&
       Boolean(storageConfig.cloudinaryCloudName.trim() && storageConfig.cloudinaryUploadPreset.trim())) ||
     ((storageConfig.provider === 'apps_script_drive' || storageConfig.provider === 'cloudflare_r2') &&
@@ -595,6 +621,8 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             fileName: payload.fileName,
             inwardNo: inwardNo.trim() || 'MAIL',
             direction,
+            officeId: identity.officeId,
+            uploadedByUid: user.uid,
           });
           setScanFileUrl(uploaded.fileUrl);
           setScanPreviewUrl(uploaded.previewUrl);
@@ -667,6 +695,8 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         fileName: pendingScanLocal.fileName,
         inwardNo: inwardNo.trim() || 'MAIL',
         direction,
+        officeId: identity.officeId,
+        uploadedByUid: user.uid,
       });
       setScanFileUrl(uploaded.fileUrl);
       setScanPreviewUrl(uploaded.previewUrl);
@@ -711,7 +741,12 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
           ? 'submitted'
           : 'draft';
 
-      const cleanScanUrl = scanFileUrl.trim();
+      const shouldAutoDeleteTemp =
+        mailStatus === 'Processed' && isFirestoreTempScanUrl(scanFileUrl.trim());
+      if (shouldAutoDeleteTemp) {
+        await deleteFirestoreTempScan(scanFileId.trim() || scanFileUrl.trim());
+      }
+      const cleanScanUrl = shouldAutoDeleteTemp ? '' : scanFileUrl.trim();
       const fields: Record<string, string> = {
         ...(editingLetter?.fields || {}),
         direction,
@@ -732,14 +767,16 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         mailStatus,
         remarks: remarks.trim(),
         scanFileUrl: cleanScanUrl,
-        scanPreviewUrl: (scanPreviewUrl.trim() || cleanScanUrl),
-        scanDownloadUrl: (scanDownloadUrl.trim() || cleanScanUrl),
-        scanFileId: scanFileId.trim(),
+        scanPreviewUrl: shouldAutoDeleteTemp ? '' : (scanPreviewUrl.trim() || cleanScanUrl),
+        scanDownloadUrl: shouldAutoDeleteTemp ? '' : (scanDownloadUrl.trim() || cleanScanUrl),
+        scanFileId: shouldAutoDeleteTemp ? '' : scanFileId.trim(),
         scanFileName: scanFileName.trim(),
         scanMimeType: scanMimeType.trim(),
-        scanStorageProvider: cleanScanUrl
-          ? scanStorageProvider.trim() || 'External Link'
-          : '',
+        scanStorageProvider: shouldAutoDeleteTemp
+          ? 'Auto-Deleted (Completed)'
+          : cleanScanUrl
+            ? scanStorageProvider.trim() || 'External Link'
+            : '',
       };
       const divName = targetBranchDef?.divisionName || 'පාලන අංශය (Administration Division)';
       const yr = (receivedDate || todayIso).slice(0, 4);
@@ -816,6 +853,12 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
               aoSignedAt: new Date().toISOString(),
             }
           : {};
+      const existingScanUrl = inspectTarget.fields?.scanFileUrl || '';
+      const autoDeleteOnDone =
+        actionStatus === 'Processed' && isFirestoreTempScanUrl(existingScanUrl);
+      if (autoDeleteOnDone) {
+        await deleteFirestoreTempScan(inspectTarget.fields?.scanFileId || existingScanUrl);
+      }
       await updateGovernancePlan(
         inspectTarget.id,
         {
@@ -826,6 +869,15 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             officerActionNote: actionNote.trim(),
             officerActionBy: currentOfficerName,
             officerActionDate: todayIso,
+            ...(autoDeleteOnDone
+              ? {
+                  scanFileUrl: '',
+                  scanPreviewUrl: '',
+                  scanDownloadUrl: '',
+                  scanFileId: '',
+                  scanStorageProvider: 'Auto-Deleted (Completed)',
+                }
+              : {}),
             ...aoSignPatch,
           },
           status: govStatus,
@@ -2174,13 +2226,26 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
               <div className="flex items-center gap-2">
                 {viewScanTarget.fields?.scanFileUrl && (
                   <a
-                    href={viewScanTarget.fields.scanFileUrl}
-                    target="_blank"
+                    href={
+                      isFirestoreTempScanUrl(viewScanTarget.fields.scanFileUrl)
+                        ? resolvedBlobUrl || '#'
+                        : viewScanTarget.fields.scanFileUrl
+                    }
+                    download={
+                      isFirestoreTempScanUrl(viewScanTarget.fields.scanFileUrl)
+                        ? viewScanTarget.fields.scanFileName || 'scanned_letter'
+                        : undefined
+                    }
+                    target={isFirestoreTempScanUrl(viewScanTarget.fields.scanFileUrl) ? undefined : '_blank'}
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{t(lang, 'නව පිටුවක විවෘත කරන්න', 'Open External File', 'வெளி இணைப்பில் திற')}</span>
+                    <span>
+                      {isFirestoreTempScanUrl(viewScanTarget.fields.scanFileUrl)
+                        ? t(lang, 'බාගන්න', 'Download', 'பதிவிறக்கு')
+                        : t(lang, 'නව පිටුවක විවෘත කරන්න', 'Open External File', 'வெளி இணைப்பில் திற')}
+                    </span>
                   </a>
                 )}
                 <button
@@ -2192,21 +2257,47 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 </button>
               </div>
             </div>
+            {isFirestoreTempScanUrl(viewScanTarget.fields?.scanFileUrl) && (
+              <div className="px-5 py-2 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                {t(
+                  lang,
+                  'මෙම ලිපිය තාවකාලිකව Firebase Firestore හි ගබඩා කර ඇත. ක්‍රියාමාර්ගය "Processed" (අවසන්) කළ පසු මෙය ස්වයංක්‍රීයව ඉවත් වේ.',
+                  'Temporarily stored in Firebase Firestore — will be automatically deleted once the letter is marked Processed.',
+                  'Firestore இல் தற்காலிகமாக சேமிக்கப்பட்டுள்ளது — முடிந்ததும் தானாக நீக்கப்படும்.'
+                )}
+              </div>
+            )}
             <div className="flex-1 bg-slate-100 dark:bg-slate-950 p-4 overflow-auto flex items-center justify-center min-h-[420px]">
-              {(viewScanTarget.fields?.scanMimeType || '').startsWith('image/') &&
-              !(viewScanTarget.fields?.scanPreviewUrl || '').includes('drive.google.com') ? (
-                <img
-                  src={viewScanTarget.fields?.scanPreviewUrl || viewScanTarget.fields?.scanFileUrl}
-                  alt={viewScanTarget.titleOrItem}
-                  className="max-w-full max-h-[72vh] rounded-xl shadow-md object-contain"
-                />
-              ) : (
-                <iframe
-                  src={viewScanTarget.fields?.scanPreviewUrl || viewScanTarget.fields?.scanFileUrl}
-                  title={viewScanTarget.titleOrItem}
-                  className="w-full h-[72vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"
-                />
-              )}
+              {loadingBlobPreview ? (
+                <div className="text-sm font-semibold text-slate-500">
+                  {t(lang, 'ගොනුව පූරණය වෙමින්...', 'Loading scanned document...', 'ஏற்றுகிறது...')}
+                </div>
+              ) : (() => {
+                const effectiveSrc = isFirestoreTempScanUrl(viewScanTarget.fields?.scanFileUrl)
+                  ? resolvedBlobUrl
+                  : viewScanTarget.fields?.scanPreviewUrl || viewScanTarget.fields?.scanFileUrl || '';
+                if (!effectiveSrc) {
+                  return (
+                    <div className="text-sm text-slate-500">
+                      {t(lang, 'මෙම ගොනුව දැනටමත් ස්වයංක්‍රීයව ඉවත් කර ඇත හෝ හමු නොවීය.', 'Scan file has been auto-deleted or is unavailable.', 'ஆவணம் நீக்கப்பட்டுள்ளது.')}
+                    </div>
+                  );
+                }
+                return (viewScanTarget.fields?.scanMimeType || '').startsWith('image/') &&
+                  !effectiveSrc.includes('drive.google.com') ? (
+                  <img
+                    src={effectiveSrc}
+                    alt={viewScanTarget.titleOrItem}
+                    className="max-w-full max-h-[72vh] rounded-xl shadow-md object-contain"
+                  />
+                ) : (
+                  <iframe
+                    src={effectiveSrc}
+                    title={viewScanTarget.titleOrItem}
+                    className="w-full h-[72vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"
+                  />
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -2222,9 +2313,9 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 <span>
                   {t(
                     lang,
-                    'Scan ලිපි බාහිර ගබඩා සැකසුම් (Firebase Storage රහිත)',
-                    'Unlimited External Scan Storage Config',
-                    'வெளி ஸ்கேன் சேமிப்பக அமைப்பு'
+                    'Scan ලිපි ගබඩා සැකසුම් (Firestore Auto-Delete / Google Drive)',
+                    'Scan Letter Storage Settings (Firestore / Google Drive)',
+                    'ஸ்கேன் சேமிப்பக அமைப்பு'
                   )}
                 </span>
               </h3>
@@ -2236,9 +2327,9 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-[11px] text-emerald-900 dark:text-emerald-200">
               {t(
                 lang,
-                'Scan කරන ලද ලිපිවල ගොනු Firebase Firestore හෝ Firebase Storage තුළ ගබඩා නොකරන අතර, ඔබේ කාර්යාලයේ Google Drive, Cloudflare R2 හෝ Cloudinary වෙත සෘජුවම උඩුගත වී එහි සබැඳිය පමණක් අංශ නිලධාරීන්ට පෙන්වයි.',
-                'Scanned letters bypass Firebase Storage & Firestore byte limits completely. Upload directly to your office Google Drive (Apps Script), Cloudflare R2 Worker, or Cloudinary CDN (25GB free) and share instant view links with routed officers.',
-                'ஸ்கேன் கோப்புகள் Firebase இல் சேமிக்கப்படாமல் Google Drive / Cloudflare R2 / Cloudinary இல் நேரடியாக சேமிக்கப்படும்.'
+                'ඔබට තාවකාලිකව Firebase Firestore තුළ ගබඩා කර (ලිපිය "Processed" ලෙස අවසන් කළ වහාම ස්වයංක්‍රීයව ඉවත් වේ), නැතහොත් දීර්ඝ කාලීනව Google Drive, Cloudflare R2 හෝ Cloudinary තුළ සුරැකිය හැක.',
+                'Store scans temporarily in Firebase Firestore (automatically deleted once the letter is marked Processed), or archive permanently in your office Google Drive, Cloudflare R2, or Cloudinary.',
+                'கடிதம் முடிந்ததும் தானாக நீக்கப்படும் வகையில் Firestore இல், அல்லது நிரந்தரமாக Google Drive / Cloudflare R2 / Cloudinary இல் சேமிக்கவும்.'
               )}
             </div>
 
@@ -2256,8 +2347,11 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 }
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
               >
+                <option value="firestore_temp">
+                  {t(lang, 'Firebase Firestore (තාවකාලික — අවසන් වූ පසු Auto-Delete)', 'Firebase Firestore (Temporary — Auto-Delete on Complete)', 'Firebase Firestore (தானியங்கி நீக்கம்)')}
+                </option>
                 <option value="apps_script_drive">
-                  {t(lang, 'Google Drive — කාර්යාල Apps Script (15GB / Workspace Unlimited)', 'Google Drive via Apps Script (DriveApp)', 'Google Drive (Apps Script)')}
+                  {t(lang, 'Google Drive — කාර්යාල Apps Script (15GB / Workspace Archive)', 'Google Drive via Apps Script (DriveApp Archive)', 'Google Drive (Apps Script)')}
                 </option>
                 <option value="cloudflare_r2">
                   {t(lang, 'Cloudflare R2 Object Storage — Cloudflare Worker', 'Cloudflare R2 via Worker Proxy', 'Cloudflare R2 Worker')}

@@ -1,12 +1,34 @@
 import { User } from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from './firebase';
 import { getSheetSetting, listAllSheetSettings, saveSheetSetting } from './firestoreService';
 import { SystemSetting } from '../types';
 
+export const POST_SCAN_BLOBS_COLLECTION = 'post_scan_blobs';
+export const FS_BLOB_PREFIX = 'fsblob://';
+
 export type ExternalStorageProvider =
+  | 'firestore_temp'
   | 'apps_script_drive'
   | 'cloudflare_r2'
   | 'cloudinary'
   | 'manual_link';
+
+export function isFirestoreTempScanUrl(url?: string): boolean {
+  return String(url || '').startsWith(FS_BLOB_PREFIX);
+}
+
+export function extractFirestoreBlobId(urlOrId?: string): string {
+  const raw = String(urlOrId || '').trim();
+  return raw.startsWith(FS_BLOB_PREFIX) ? raw.slice(FS_BLOB_PREFIX.length) : raw;
+}
 
 export interface PostScanStorageConfig {
   provider: ExternalStorageProvider;
@@ -77,17 +99,19 @@ export async function loadPostScanStorageConfig(): Promise<PostScanStorageConfig
   }
 
   const provider: ExternalStorageProvider =
-    sheetTitle === 'cloudflare_r2'
-      ? 'cloudflare_r2'
-      : sheetTitle === 'apps_script_drive'
-        ? 'apps_script_drive'
-        : sheetTitle === 'manual_link'
-          ? 'manual_link'
-          : endpoint
-            ? endpoint.includes('workers.dev')
-              ? 'cloudflare_r2'
-              : 'apps_script_drive'
-            : localCfg.provider || 'apps_script_drive';
+    sheetTitle === 'firestore_temp'
+      ? 'firestore_temp'
+      : sheetTitle === 'cloudflare_r2'
+        ? 'cloudflare_r2'
+        : sheetTitle === 'apps_script_drive'
+          ? 'apps_script_drive'
+          : sheetTitle === 'manual_link'
+            ? 'manual_link'
+            : endpoint
+              ? endpoint.includes('workers.dev')
+                ? 'cloudflare_r2'
+                : 'apps_script_drive'
+              : localCfg.provider || 'firestore_temp';
 
   return {
     provider,
@@ -204,6 +228,76 @@ export async function analyzeScannedLetterWithAi(params: {
   return json as unknown as ScannedLetterAiResult;
 }
 
+async function ensureUnderFirestoreLimit(
+  fileBase64: string,
+  mimeType: string
+): Promise<{ base64: string; mimeType: string }> {
+  // Firestore doc hard limit is 1 MiB; keep dataUrl safely <= ~780 KB
+  const MAX_B64_CHARS = 760_000;
+  if (fileBase64.length <= MAX_B64_CHARS) {
+    return { base64: fileBase64, mimeType };
+  }
+  if (!mimeType.startsWith('image/')) {
+    throw new Error(
+      'This PDF is larger than ~550 KB for temporary Firestore storage. Please switch Storage Provider to Google Drive or compress the PDF.'
+    );
+  }
+  const img = new Image();
+  const srcUrl = `data:${mimeType};base64,${fileBase64}`;
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('Could not compress image for Firestore storage.'));
+    img.src = srcUrl;
+  });
+
+  const scales = [1600, 1280, 1024, 800];
+  const qualities = [0.76, 0.62, 0.48];
+  for (const maxDim of scales) {
+    const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * ratio));
+    canvas.height = Math.max(1, Math.round(img.height * ratio));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const q of qualities) {
+      const dataUrl = canvas.toDataURL('image/jpeg', q);
+      const b64 = dataUrl.split(',')[1] || '';
+      if (b64.length <= MAX_B64_CHARS) {
+        return { base64: b64, mimeType: 'image/jpeg' };
+      }
+    }
+  }
+  throw new Error(
+    'Image could not be compressed under Firestore 1MB limit. Use Google Drive storage for large high-resolution scans.'
+  );
+}
+
+export async function loadFirestoreTempScanDataUrl(blobIdOrUrl: string): Promise<string | null> {
+  const blobId = extractFirestoreBlobId(blobIdOrUrl);
+  if (!blobId) return null;
+  try {
+    const snap = await getDoc(doc(db, POST_SCAN_BLOBS_COLLECTION, blobId));
+    if (!snap.exists()) return null;
+    const data = snap.data() as { dataUrl?: string };
+    return data.dataUrl || null;
+  } catch (err) {
+    console.warn('Could not load temporary Firestore scan blob:', err);
+    return null;
+  }
+}
+
+export async function deleteFirestoreTempScan(blobIdOrUrl?: string): Promise<void> {
+  const blobId = extractFirestoreBlobId(blobIdOrUrl);
+  if (!blobId) return;
+  try {
+    await deleteDoc(doc(db, POST_SCAN_BLOBS_COLLECTION, blobId));
+  } catch (err) {
+    // Non-fatal if already removed
+    console.warn('Auto-delete Firestore scan blob skipped/failed:', err);
+  }
+}
+
 export async function uploadScanToExternalStorage(params: {
   config: PostScanStorageConfig;
   fileBase64: string;
@@ -211,8 +305,39 @@ export async function uploadScanToExternalStorage(params: {
   fileName: string;
   inwardNo: string;
   direction: 'inward' | 'inward_internal' | 'outward';
+  officeId?: string;
+  uploadedByUid?: string;
 }): Promise<UploadedScanMetadata> {
-  const { config, fileBase64, mimeType, fileName, inwardNo, direction } = params;
+  const { config, fileBase64, mimeType, fileName, inwardNo, direction, officeId, uploadedByUid } = params;
+
+  if (config.provider === 'firestore_temp') {
+    try {
+      const compact = await ensureUnderFirestoreLimit(fileBase64, mimeType);
+      const dataUrl = `data:${compact.mimeType};base64,${compact.base64}`;
+      const ref = await addDoc(collection(db, POST_SCAN_BLOBS_COLLECTION), {
+        officeId: String(officeId || 'MATARA_KS').trim().slice(0, 64),
+        inwardNo: String(inwardNo || 'MAIL').trim().slice(0, 80),
+        direction,
+        fileName: String(fileName || 'scan').trim().slice(0, 180),
+        mimeType: compact.mimeType,
+        dataUrl,
+        uploadedByUid: String(uploadedByUid || '').trim().slice(0, 128),
+        createdAt: serverTimestamp(),
+      });
+      const blobUrl = `${FS_BLOB_PREFIX}${ref.id}`;
+      return {
+        fileId: ref.id,
+        fileUrl: blobUrl,
+        previewUrl: blobUrl,
+        downloadUrl: blobUrl,
+        fileName,
+        mimeType: compact.mimeType,
+        storageProvider: 'Firebase Firestore (Auto-Delete)',
+      };
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, POST_SCAN_BLOBS_COLLECTION);
+    }
+  }
 
   if (config.provider === 'cloudinary') {
     if (!config.cloudinaryCloudName.trim() || !config.cloudinaryUploadPreset.trim()) {

@@ -21,6 +21,9 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
     { id: 'b01_7', si: 'කාර්යාලීය විනය කටයුතු', en: 'Office Disciplinary Matters', ta: 'அலுவலக ஒழுக்காற்று நடவடிக்கைகள்' },
     { id: 'b01_8', si: 'තොරතුරු අයිතිය (RTI) සම්බන්ධ කටයුතු', en: 'Right to Information (RTI) Matters', ta: 'தகவல் அறியும் உரிமை (RTI) சேவைகள்' },
     { id: 'b01_9', si: 'අභ්‍යන්තර පාලන කටයුතු', en: 'Internal Control & Compliance', ta: 'உள் கட்டுப்பாட்டு நடவடிக்கைகள்' },
+    { id: 'b01_10', si: 'වත්කම් කළමනාකරණය', en: 'Asset Management', ta: 'சொத்து மேலாண்மை' },
+    { id: 'b01_11', si: 'පුහුණු, සම්මන්ත්‍රණ හා සුභසාධන කටයුතු', en: 'Training, Seminars & Welfare Activities', ta: 'பயிற்சி, கருத்தரங்கு மற்றும் நலன்புரி நடவடிக்கைகள்' },
+    { id: 'b01_12', si: 'වාර්ෂික කාර්ය සාධන වාර්තා හා සේවා වාර්තා යාවත්කාලීන කිරීම', en: 'Annual Performance & Service Record Updates', ta: 'வருடாந்த செயற்திறன் மற்றும் சேவைப் பதிவேடு புதுப்பித்தல்' },
   ],
   // 02. පාලන අංශය (Administration)
   B02: [
@@ -32,6 +35,7 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
     { id: 'b02_6', si: 'ආදායම් / වටිනාකම් / තක්සේරු සහතික ආදි සහතික නිකුත් කිරීම', en: 'Income / Valuation / Appraisal Certificates', ta: 'வருமானம் / மதிப்பீட்டுச் சான்றிதழ்கள் வழங்குதல்' },
     { id: 'b02_7', si: 'ව්‍යාපාර නාම ලියාපදිංචි කටයුතු', en: 'Business Name Registration', ta: 'வணிகப் பெயர் பதிவு நடவடிக்கைகள்' },
     { id: 'b02_8', si: 'ජාතික හැඳුනුම්පත් සකස් කිරීම', en: 'National Identity Card (NIC) Preparation', ta: 'தேசிய அடையாள அட்டை தயாரிப்பு' },
+    { id: 'b02_9', si: 'විදාතා (VIDATHA) හා තාක්ෂණික නවෝත්පාදන සේවා', en: 'Vidatha & Technology Transfer Services', ta: 'விதாதா தொழில்நுட்ப சேவைகள்' },
   ],
   // 03. ගිණුම් අංශය (Accounts)
   B03: [
@@ -46,17 +50,21 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
   ],
   // 04. රෙජිස්ට්‍රාර් අංශය (Registrar)
   B04: [
-    { id: 'b04_1', si: 'උප්පැන්න, විවාහ හා මරණ ලියාපදිංචි කිරීම', en: 'Birth, Marriage & Death Registration', ta: 'பிறப்பு, திருமணம் மற்றும் இறப்புப் பதிவு' },
-    { id: 'b04_2', si: 'සහතික පිටපත් නිකුත් කිරීම', en: 'Issuance of Certified Copies', ta: 'சான்றிதழ் நகல்கள் வழங்குதல்' },
-    { id: 'b04_3', si: 'නම් හා විස්තර සංශෝධන කටයුතු', en: 'Amendments of Names & Registry Particulars', ta: 'பெயர் மற்றும் பதிவுத் திருத்தங்கள்' },
-    { id: 'b04_4', si: 'විවාහ රෙජිස්ට්‍රාර් කටයුතු සම්බන්ධීකරණය', en: 'Marriage Registrar Coordination', ta: 'திருமணப் பதிவாளர் ஒருங்கிணைப்பு' },
+    { id: 'b04_1', si: 'උප්පැන්න ලියාපදිංචි කිරීම හා පිටපත් නිකුත් කිරීම', en: 'Birth Registration & Certified Copies', ta: 'பிறப்புப் பதிவு மற்றும் சான்றிதழ் நகல்கள்' },
+    { id: 'b04_2', si: 'මරණ ලියාපදිංචි කිරීම හා පිටපත් නිකුත් කිරීම', en: 'Death Registration & Certified Copies', ta: 'இறப்புப் பதிவு மற்றும் சான்றிதழ் நகல்கள்' },
+    { id: 'b04_3', si: 'විවාහ ලියාපදිංචි කිරීම හා පිටපත් නිකුත් කිරීම', en: 'Marriage Registration & Certified Copies', ta: 'திருமணப் பதிவு மற்றும் சான்றிதழ் நகல்கள்' },
+    { id: 'b04_4', si: 'නම්, උපන් දින හා විස්තර සංශෝධන කටයුතු', en: 'Corrections & Amendments to Civil Certificates', ta: 'பெயர் மற்றும் பதிவுத் திருத்தங்கள்' },
+    { id: 'b04_5', si: 'ප්‍රමාද වී උප්පැන්න හා මරණ ලියාපදිංචි කිරීම', en: 'Late Birth & Death Registration', ta: 'தாமதமான பிறப்பு மற்றும் இறப்புப் பதிவு' },
+    { id: 'b04_6', si: 'රෙජිස්ට්‍රාර්වරුන් අධීක්ෂණය හා සම්බන්ධීකරණය', en: 'Supervision & Coordination of Registrars', ta: 'பதிவாளர்கள் மேற்பார்வை மற்றும் ஒருங்கிணைப்பு' },
   ],
   // 05. සමෘද්ධි අංශය (Samurdhi)
   B05: [
-    { id: 'b05_1', si: 'සමෘද්ධි හා අස්වැසුම සහනාධාර කටයුතු', en: 'Samurdhi & Aswesuma Relief Benefits', ta: 'சமுர்த்தி மற்றும் அஸ்வெசும நிவாரணச் சேவைகள்' },
-    { id: 'b05_2', si: 'ජීවනෝපාය සංවර්ධන ව්‍යාපෘති', en: 'Livelihood Development Projects', ta: 'வாழ்வாதார அபிவிருத்தித் திட்டங்கள்' },
-    { id: 'b05_3', si: 'සමෘද්ධි බැංකු හා ක්ෂුද්‍ර මූල්‍ය කටයුතු', en: 'Samurdhi Bank & Microfinance Services', ta: 'சமுர்த்தி வங்கி மற்றும் நுண்நிதி சேவைகள்' },
-    { id: 'b05_4', si: 'සමාජ ආරක්ෂණ හා ප්‍රජා සවිබලගැන්වීම', en: 'Social Security & Community Empowerment', ta: 'சமூகப் பாதுகாப்பு மற்றும் சமுதாய வலுவூட்டல்' },
+    { id: 'b05_1', si: 'සමෘද්ධි සහනාධාර ලබාදීම හා යාවත්කාලීන කිරීම', en: 'Samurdhi Allowance Provision & Updates', ta: 'சமுர்த்தி உதவி வழங்கல் மற்றும் புதுப்பித்தல்' },
+    { id: 'b05_2', si: 'අස්වැසුම හා දිළිඳුකම පිටුදැකීමේ සුභසාධන කටයුතු', en: 'Aswesuma & Poverty Alleviation Welfare', ta: 'அஸ்வெசும மற்றும் வறுமை ஒழிப்பு நலன்புரி' },
+    { id: 'b05_3', si: 'ජීවනෝපාය හා ස්වයං රැකියා සංවර්ධන ව්‍යාපෘති', en: 'Livelihood & Self-Employment Projects', ta: 'வாழ்வாதார மற்றும் சுயதொழில் திட்டங்கள்' },
+    { id: 'b05_4', si: 'සමෘද්ධි බැංකු හා ක්ෂුද්‍ර මූල්‍ය ණය සේවා', en: 'Samurdhi Bank & Microfinance Loan Services', ta: 'சமுர்த்தி வங்கி மற்றும் நுண்நிதி கடன் சேவைகள்' },
+    { id: 'b05_5', si: 'සමාජ ආරක්ෂණ අරමුදල් හා හදිසි ආධාර ගෙවීම්', en: 'Social Security Fund & Emergency Relief', ta: 'சமூகப் பாதுகாப்பு நிதி மற்றும் அவசர உதவி' },
+    { id: 'b05_6', si: 'ප්‍රජා සංවර්ධන හා සමෘද්ධි සංගම් සම්බන්ධීකරණය', en: 'Community Empowerment & Society Coordination', ta: 'சமுதாய வலுவூட்டல் மற்றும் சங்க ஒருங்கிணைப்பு' },
   ],
   // 06. ඉඩම් අංශය (Lands)
   B06: [
@@ -79,9 +87,11 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
   // 08. ග්‍රාම නිලධාරී අංශය (Grama Niladhari)
   B08: [
     { id: 'b08_1', si: 'පදිංචි හා චරිත සහතික නිකුත් කිරීම / නිර්දේශ කිරීම', en: 'Residence & Character Certificate Verification', ta: 'வசிப்பிடம் மற்றும் நன்னடத்தைச் சான்றிதழ்' },
-    { id: 'b08_2', si: 'ජාතික හැඳුනුම්පත් හා ඡන්ද නාමලේඛන කටයුතු', en: 'NIC & Electoral Register Verification', ta: 'தேசிய அடையாள அட்டை & வாக்காளர் இடாப்பு' },
-    { id: 'b08_3', si: 'ආපදා, සුබසාධන හා ක්ෂේත්‍ර පරීක්ෂණ වාර්තා', en: 'Disaster, Welfare & Field Investigation Reports', ta: 'அனர்த்தம் மற்றும் கள ஆய்வு அறிக்கைகள்' },
-    { id: 'b08_4', si: 'ග්‍රාම නිලධාරී පරිපාලන සේවා', en: 'Grama Niladhari Administrative Coordination', ta: 'கிராம உத்தியோகத்தர் நிர்வாக சேவைகள்' },
+    { id: 'b08_2', si: 'ජාතික හැඳුනුම්පත් අයදුම්පත් සත්‍යාපනය', en: 'NIC Application Verification', ta: 'தேசிய அடையாள அட்டை விண்ணப்ப உறுதிப்படுத்தல்' },
+    { id: 'b08_3', si: 'ඡන්ද නාමලේඛන හා පවුල් තොරතුරු යාවත්කාලීන කිරීම', en: 'Electoral Register & Household Record Updates', ta: 'வாக்காளர் இடாப்பு மற்றும் குடும்பப் பதிவேடு' },
+    { id: 'b08_4', si: 'ආදායම්, ඉඩම් හා දේපළ ක්ෂේත්‍ර පරීක්ෂණ වාර්තා', en: 'Income, Land & Property Field Reports', ta: 'வருமானம் மற்றும் காணி கள ஆய்வு அறிக்கைகள்' },
+    { id: 'b08_5', si: 'ආපදා හා සුබසාධන සහන කටයුතු සම්බන්ධීකරණය', en: 'Disaster Relief & Welfare Field Coordination', ta: 'அனர்த்த நிவாரணம் மற்றும் நலன்புரி ஒருங்கிணைப்பு' },
+    { id: 'b08_6', si: 'ග්‍රාම නිලධාරී පරිපාලන හා කාර්යාල සම්බන්ධීකරණ සේවා', en: 'Grama Niladhari Administrative Coordination', ta: 'கிராம உத்தியோகத்தர் நிர்வாக சேவைகள்' },
   ],
   // 09. සමාජ සේවා අංශය (Built dynamically below combining 18 built-in + 9 extra = 27+ subjects)
   SOCIAL: [
@@ -91,9 +101,8 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
     { id: 'soc_22', si: '22. ග්‍රාමීය ආර්ථික සංවර්ධන හා ක්ෂුද්‍ර ව්‍යවසාය', en: '22. Rural Economic Development', ta: '22. கிராமிய பொருளாதார அபிவிருத்தி' },
     { id: 'soc_23', si: '23. ප්‍රාදේශීය ඒකාබද්ධතා හා සංඛ්‍යාලේඛන', en: '23. Regional Integration & Statistics', ta: '23. பிரதேச ஒருங்கிணைப்பு & புள்ளிவிவரம்' },
     { id: 'soc_24', si: '24. මහජනාධාර / වැඩිහිටි / ආබාධිත හා වකුගඩු ගෙවීම්', en: '24. Public Assistance, Elderly, Disability & Kidney Allowances', ta: '24. பொது உதவி, முதியோர், மாற்றுத்திறனாளி கொடுப்பனவு' },
-    { id: 'soc_25', si: '25. විදාතා (VIDATHA) හා තාක්ෂණික නවෝත්පාදන සේවා', en: '25. Vidatha & Technology Transfer Services', ta: '25. விதாதா தொழில்நுட்ப சேவைகள்' },
-    { id: 'soc_26', si: '26. ජාතික භාෂා හා ප්‍රජා සංහිඳියා සේවා', en: '26. National Integration & Official Languages', ta: '26. தேசிய ஒருமைப்பாடு மற்றும் அரச கரும மொழிகள்' },
-    { id: 'soc_27', si: '27. අනෙකුත් සමාජ සුබසාධන හා සහන සේවා', en: '27. Other Social Welfare & Relief Services', ta: '27. பிற சமூக நலன்புரி சேவைகள்' },
+    { id: 'soc_26', si: '25. ජාතික භාෂා හා ප්‍රජා සංහිඳියා සේවා', en: '25. National Integration & Official Languages', ta: '25. தேசிய ஒருமைப்பாடு மற்றும் அரச கரும மொழிகள்' },
+    { id: 'soc_27', si: '26. අනෙකුත් සමාජ සුබසාධන හා සහන සේවා', en: '26. Other Social Welfare & Relief Services', ta: '26. பிற சமூக நலன்புரி சேவைகள்' },
   ],
   // 10. විශ්‍රාම වැටුප් අංශය (Pensions)
   B09: [

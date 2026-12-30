@@ -1056,62 +1056,127 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
       )}
 
       {/* Reports View */}
-      {activeTab === 'reports' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-950 dark:text-white">
-                {t(lang, 'අංශ අනුව ඉන්වෙන්ටරි සාරාංශය', 'Division-Wise Inventory Summary', 'பிரிவு வாரியான இருப்புச் சுருக்கம்')}
-              </h3>
-              <p className="text-xs text-slate-500 font-mono-tabular">
-                {t(lang, 'මුළු ඇස්තමේන්තු වටිනාකම:', 'Total Estimated Valuation:', 'மொத்த மதிப்பீடு:')} Rs. {stats.totalValue.toLocaleString()}
-              </p>
+      {activeTab === 'reports' && (() => {
+        const itItems = inventoryRecords.filter((r) => {
+          const cat = String(r.fields?.category || r.fields?.itemCategory || r.fields?.itemName || '').toLowerCase();
+          return cat.includes('it') || cat.includes('computer') || cat.includes('hardware') || cat.includes('laptop') || cat.includes('printer') || cat.includes('පරිගණක');
+        });
+        const itValue = itItems.reduce((sum, r) => sum + (Number(r.fields?.estimatedValue) || 0), 0);
+        return (
+        <div className="space-y-4">
+          {/* Annual Board of Survey Summary Banner */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200 dark:border-indigo-800/70 shadow-sm p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-extrabold text-indigo-950 dark:text-indigo-200">
+                  {t(
+                    lang,
+                    'වාර්ෂික භාණ්ඩ සමීක්ෂණ වාර්තාව (Annual Board of Survey)',
+                    'Annual Board of Survey — Asset Verification Summary',
+                    'வருடாந்த பொருள் கணக்கெடுப்பு அறிக்கை (Board of Survey)'
+                  )}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  {t(
+                    lang,
+                    'IT දෘඩාංග, කාර්යාල උපකරණ සහ සියලුම වත්කම්වල තත්ත්වය, බෙදාහැරීම සහ වාර්ෂික සමීක්ෂණ සාරාංශය.',
+                    'Centralized audit snapshot for IT Hardware, office equipment condition, branch distribution, and annual Board of Survey sign-off.',
+                    'IT வன்பொருள், அலுவலக உபகரணங்களின் நிலை மற்றும் வருடாந்த கணக்கெடுப்புச் சுருக்கம்.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="no-print inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{t(lang, 'සමීක්ෂණ වාර්තාව මුද්‍රණය', 'Print Board of Survey', 'கணக்கெடுப்பை அச்சிடு')}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>{t(lang, 'වාර්තාව මුද්‍රණය', 'Print Report', 'அறிக்கை அச்சிடு')}</span>
-            </button>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 border border-slate-200/70 dark:border-slate-700">
+                <div className="font-semibold text-slate-500">{t(lang, 'මුළු වත්කම්', 'Total Assets', 'மொத்த சொத்து')}</div>
+                <div className="mt-1 text-xl font-extrabold font-mono-tabular text-slate-900 dark:text-white">{inventoryRecords.length}</div>
+              </div>
+              <div className="rounded-xl bg-sky-50 dark:bg-sky-950/40 p-3 border border-sky-200/70 dark:border-sky-800">
+                <div className="font-semibold text-sky-700 dark:text-sky-300">{t(lang, 'IT දෘඩාංග (Hardware)', 'IT Hardware Assets', 'IT வன்பொருள்')}</div>
+                <div className="mt-1 text-xl font-extrabold font-mono-tabular text-sky-900 dark:text-sky-100">{itItems.length}</div>
+                <div className="text-[10px] font-mono-tabular text-sky-700/80 dark:text-sky-300/80">Rs. {itValue.toLocaleString()}</div>
+              </div>
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 p-3 border border-emerald-200/70 dark:border-emerald-800">
+                <div className="font-semibold text-emerald-700 dark:text-emerald-300">{t(lang, 'භාවිතයේ / ගබඩාවේ', 'Active / In Store', 'பயன்பாட்டில் / கிடங்கு')}</div>
+                <div className="mt-1 text-xl font-extrabold font-mono-tabular text-emerald-900 dark:text-emerald-100">{stats.inUse + stats.inStore}</div>
+              </div>
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 p-3 border border-rose-200/70 dark:border-rose-800">
+                <div className="font-semibold text-rose-700 dark:text-rose-300">{t(lang, 'හානි වූ / සමීක්ෂණ අවශ්‍ය', 'Damaged / Unserviceable', 'சேதமடைந்தவை')}</div>
+                <div className="mt-1 text-xl font-extrabold font-mono-tabular text-rose-900 dark:text-rose-100">{stats.damaged}</div>
+              </div>
+            </div>
+            <div className="hidden print:grid grid-cols-3 gap-8 pt-8 text-xs text-slate-700 border-t border-slate-300">
+              <div>_________________________<br />Board President</div>
+              <div>_________________________<br />Subject Officer (Inventory)</div>
+              <div>_________________________<br />Divisional Secretary / AO</div>
+            </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                  <th className="py-3 px-4 font-bold">{t(lang, 'අංශය / කොට්ඨාසය', 'Branch / Division', 'பிரிவு')}</th>
-                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'මුළු', 'Total', 'மொத்தம்')}</th>
-                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'ගබඩාවේ', 'In Store', 'கிடங்கில்')}</th>
-                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'භාවිතයේ', 'In Use', 'பயன்பாட்டில்')}</th>
-                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'හානි වූ', 'Damaged', 'சேதமடைந்த')}</th>
-                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'වටිනාකම (රු.)', 'Est. Value (LKR)', 'மதிப்பு (LKR)')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {branchSummary.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
-                      {t(lang, 'තවම ඉන්වෙන්ටරි වාර්තා නොමැත.', 'No inventory records yet.', 'இருப்புப் பதிவுகள் இல்லை.')}
-                    </td>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                  {t(lang, 'අංශ අනුව ඉන්වෙන්ටරි සාරාංශය', 'Division-Wise Inventory Summary', 'பிரிவு வாரியான இருப்புச் சுருக்கம்')}
+                </h3>
+                <p className="text-xs text-slate-500 font-mono-tabular">
+                  {t(lang, 'මුළු ඇස්තමේන්තු වටිනාකම:', 'Total Estimated Valuation:', 'மொத்த மதிப்பீடு:')} Rs. {stats.totalValue.toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>{t(lang, 'වාර්තාව මුද්‍රණය', 'Print Report', 'அறிக்கை அச்சிடு')}</span>
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                    <th className="py-3 px-4 font-bold">{t(lang, 'අංශය / කොට්ඨාසය', 'Branch / Division', 'பிரிவு')}</th>
+                    <th className="py-3 px-4 font-bold text-right">{t(lang, 'මුළු', 'Total', 'மொத்தம்')}</th>
+                    <th className="py-3 px-4 font-bold text-right">{t(lang, 'ගබඩාවේ', 'In Store', 'கிடங்கில்')}</th>
+                    <th className="py-3 px-4 font-bold text-right">{t(lang, 'භාවිතයේ', 'In Use', 'பயன்பாட்டில்')}</th>
+                    <th className="py-3 px-4 font-bold text-right">{t(lang, 'හානි වූ', 'Damaged', 'சேதமடைந்த')}</th>
+                    <th className="py-3 px-4 font-bold text-right">{t(lang, 'වටිනාකම (රු.)', 'Est. Value (LKR)', 'மதிப்பு (LKR)')}</th>
                   </tr>
-                ) : (
-                  branchSummary.map(([div, s]) => (
-                    <tr key={div} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{getBranchLabel(div, lang)}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-tabular font-bold">{s.total}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-tabular text-emerald-700 dark:text-emerald-300">{s.inStore}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-tabular text-sky-700 dark:text-sky-300">{s.inUse}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-tabular text-rose-700 dark:text-rose-300">{s.damaged}</td>
-                      <td className="py-2.5 px-4 text-right font-mono-tabular">{s.value.toLocaleString()}</td>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {branchSummary.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-500">
+                        {t(lang, 'තවම ඉන්වෙන්ටරි වාර්තා නොමැත.', 'No inventory records yet.', 'இருப்புப் பதிவுகள் இல்லை.')}
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    branchSummary.map(([div, s]) => (
+                      <tr key={div} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{getBranchLabel(div, lang)}</td>
+                        <td className="py-2.5 px-4 text-right font-mono-tabular font-bold">{s.total}</td>
+                        <td className="py-2.5 px-4 text-right font-mono-tabular text-emerald-700 dark:text-emerald-300">{s.inStore}</td>
+                        <td className="py-2.5 px-4 text-right font-mono-tabular text-sky-700 dark:text-sky-300">{s.inUse}</td>
+                        <td className="py-2.5 px-4 text-right font-mono-tabular text-rose-700 dark:text-rose-300">{s.damaged}</td>
+                        <td className="py-2.5 px-4 text-right font-mono-tabular">{s.value.toLocaleString()}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Export View */}
       {activeTab === 'export' && (

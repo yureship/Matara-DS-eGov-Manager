@@ -56,6 +56,7 @@ import { AccessibilityToolbar } from './AccessibilityToolbar';
 import { SriLankaEmblem } from './SriLankaEmblem';
 import { PublicHallReservationView } from './PublicHallReservationView';
 import { CustomerFeedbackWorkspace } from './CustomerFeedbackWorkspace';
+import { ServiceGuideChecklist } from './ServiceGuideChecklist';
 
 const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
   lang === 'si' ? si : lang === 'ta' ? ta : en;
@@ -1365,7 +1366,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
             }`}
           >
             <FilePlus2 className="h-4 w-4 shrink-0" />
-            <span>{tr(lang, 'අයදුම් කරන්න', 'Apply Online', 'விண்ணப்பிக்க')}</span>
+            <span>{tr(lang, 'සේවා මාර්ගෝපදේශය', 'Service Guide', 'சேவை வழிகாட்டி')}</span>
           </button>
           <button
             type="button"
@@ -1465,150 +1466,14 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
         ) : publicTab === 'hall_reservation' ? (
           <PublicHallReservationView lang={lang} initialRefCode={initialHallRef} />
         ) : publicTab === 'apply' ? (
-          <form onSubmit={handleSubmitRequest} className="glass-surface rounded-3xl p-5 sm:p-7 space-y-4">
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <ClipboardList className="h-5 w-5 text-violet-600 dark:text-violet-400" />
-              {tr(lang, 'මාර්ගගත සේවා අයදුම්පත', 'Online Service Application', 'இணைய சேவை விண்ணப்பம்')}
-            </h2>
-
-            {formError && (
-              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
-                {formError}
-              </div>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'සේවා වර්ගය *', 'Service Category *', 'சேவை வகை *')}
-                <select
-                  value={serviceCategory}
-                  onChange={(e) => handleCategoryChange(e.target.value as CitizenServiceCategory)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                >
-                  {SERVICE_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {tr(lang, c.si, c.en, c.ta)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'අදාළ අංශය *', 'Responsible Branch *', 'சம்பந்தப்பட்ட பிரிவு *')}
-                <select
-                  value={branchName}
-                  onChange={(e) => setBranchName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                >
-                  {CITIZEN_BRANCH_OPTIONS.map((b) => (
-                    <option key={b.id} value={b.en}>
-                      {tr(lang, b.si, b.en, b.ta)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              {tr(lang, 'අවශ්‍ය සේවාව කෙටියෙන් *', 'Requested Service Title *', 'வேண்டப்படும் சேவை *')}
-              <input
-                type="text"
-                required
-                value={serviceType}
-                onChange={(e) => setServiceType(e.target.value)}
-                placeholder={tr(lang, 'උදා: උප්පැන්න සහතික පිටපතක් / ව්‍යාපාර නාම ලියාපදිංචිය', 'e.g., Certified copy of Birth Certificate', 'எ.கா., பிறப்பு சான்றிதழ் நகல்')}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-              />
-            </label>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'සම්පූර්ණ නම *', 'Full Name *', 'முழுப் பெயர் *')}
-                <input
-                  type="text"
-                  required
-                  value={citizenName}
-                  onChange={(e) => setCitizenName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-              </label>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'ජා.හැ.අංකය (NIC) *', 'NIC Number *', 'தேசிய அடையாள அட்டை *')}
-                <input
-                  type="text"
-                  required
-                  value={nic}
-                  onChange={(e) => setNic(e.target.value)}
-                  placeholder="901234567V"
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-              </label>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'දුරකථන අංකය *', 'Phone Number *', 'தொலைபேசி எண் *')}
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="07X-XXXXXXX"
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-              </label>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'ලිපිනය', 'Address', 'முகவரி')}
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-              </label>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                {tr(lang, 'ග්‍රාම නිලධාරී වසම', 'Grama Niladhari Division', 'கிராம உத்தியோகத்தர் பிரிவு')}
-                <input
-                  type="text"
-                  value={gnDiv}
-                  onChange={(e) => setGnDiv(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-                />
-              </label>
-            </div>
-
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-              {tr(lang, 'ඉල්ලීමේ විස්තරය *', 'Request Details *', 'கோரிக்கை விபரம் *')}
-              <textarea
-                rows={4}
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
-              />
-            </label>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <a
-                href="https://govpay.lk"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-300"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                {tr(lang, 'GovPay නිල ගෙවීම් ද්වාරය (govpay.lk)', 'Official GovPay Portal (govpay.lk)', 'அதிகாரப்பூர்வ GovPay (govpay.lk)')}
-              </a>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="glass-cta rounded-xl px-6 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {submitting
-                  ? tr(lang, 'යවමින් පවතී...', 'Submitting...', 'அனுப்புகிறது...')
-                  : tr(lang, 'අයදුම්පත යොමු කරන්න', 'Submit Application', 'விண்ணப்பத்தைச் சமர்ப்பி')}
-              </button>
-            </div>
-          </form>
+          <ServiceGuideChecklist
+            lang={lang}
+            onNavigateTab={(nextTab) => {
+              setPublicTab(nextTab);
+              setConfirmation(null);
+              setFormError(null);
+            }}
+          />
         ) : publicTab === 'track' ? (
           <div className="glass-surface rounded-3xl p-5 sm:p-7 space-y-5">
             <h2 className="text-lg font-bold flex items-center gap-2">

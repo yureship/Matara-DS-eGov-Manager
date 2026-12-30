@@ -2,14 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react';
 import * as XLSX from 'xlsx';
 import {
+  BarChart3,
   CheckCircle2,
   ClipboardCheck,
   Copy,
   Download,
   ExternalLink,
   Maximize2,
+  MessageSquarePlus,
   Minimize2,
   Moon,
+  PieChart,
   Printer,
   QrCode,
   RefreshCw,
@@ -69,11 +72,71 @@ const BEHAVIOR_SCALE = [
   { value: 1, emoji: '😞', si: 'ඉතා අඩුයි', en: 'Very Poor', ta: 'மிகக் குறைவு', activeCls: 'border-rose-500 bg-rose-50 ring-2 ring-rose-500/30 dark:bg-rose-950/60 dark:border-rose-400', textCls: 'text-rose-700 dark:text-rose-300' },
 ];
 
-const SOURCE_LABELS: Record<CustomerFeedbackSource, { si: string; en: string; ta: string; cls: string }> = {
-  public_portal: { si: 'වෙබ් පෝටලය', en: 'Web Portal', ta: 'இணைய தளம்', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200' },
-  tablet_kiosk: { si: 'ටැබ්ලට් කියොස්ක්', en: 'Tablet Kiosk', ta: 'டேப்லெட் கியோஸ்க்', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200' },
-  excel_import: { si: 'Excel ආනයන', en: 'Excel Import', ta: 'Excel இறக்குமதி', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200' },
+const SOURCE_LABELS: Record<CustomerFeedbackSource, { si: string; en: string; ta: string; cls: string; color: string }> = {
+  public_portal: { si: 'වෙබ් පෝටලය', en: 'Web Portal', ta: 'இணைய தளம்', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200', color: '#0284c7' },
+  tablet_kiosk: { si: 'ටැබ්ලට් කියොස්ක්', en: 'Tablet Kiosk', ta: 'டேப்லெட் கியோஸ்க்', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200', color: '#7c3aed' },
+  excel_import: { si: 'Excel ආනයන', en: 'Excel Import', ta: 'Excel இறக்குமதி', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200', color: '#d97706' },
+  internal_staff: { si: 'අභ්‍යන්තර නිලධාරී', en: 'Internal Officer', ta: 'உள் அதிகாரி', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200', color: '#059669' },
 };
+
+const RATING_COLORS: Record<number, string> = {
+  5: '#4f46e5',
+  4: '#10b981',
+  3: '#f59e0b',
+  2: '#f97316',
+  1: '#e11d48',
+};
+
+function DonutChartSvg({
+  segments,
+  centerValue,
+  centerLabel,
+}: {
+  segments: Array<{ label: string; value: number; color: string }>;
+  centerValue: string;
+  centerLabel: string;
+}) {
+  const total = segments.reduce((s, x) => s + x.value, 0);
+  const r = 54;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+
+  return (
+    <div className="relative mx-auto flex h-40 w-40 items-center justify-center shrink-0">
+      <svg viewBox="0 0 140 140" className="h-40 w-40 -rotate-90">
+        <circle cx="70" cy="70" r={r} fill="none" stroke="currentColor" strokeWidth="18" className="text-slate-200/80 dark:text-slate-800" />
+        {total > 0 &&
+          segments
+            .filter((s) => s.value > 0)
+            .map((seg) => {
+              const frac = seg.value / total;
+              const dash = frac * c;
+              const curOffset = offset;
+              offset += dash;
+              return (
+                <circle
+                  key={seg.label}
+                  cx="70"
+                  cy="70"
+                  r={r}
+                  fill="none"
+                  stroke={seg.color}
+                  strokeWidth="18"
+                  strokeDasharray={`${dash} ${c - dash}`}
+                  strokeDashoffset={-curOffset}
+                />
+              );
+            })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-xl font-extrabold text-slate-900 dark:text-white leading-none">{centerValue}</span>
+        <span className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          {centerLabel}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 const OTHER_TASK_VALUE = '__OTHER__';
 
@@ -140,8 +203,12 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
   const [staffNotice, setStaffNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [filterBranch, setFilterBranch] = useState<string>('all');
   const [filterMonth, setFilterMonth] = useState<string>('');
+  const [filterDateFrom, setFilterDateFrom] = useState<string>('');
+  const [filterDateTo, setFilterDateTo] = useState<string>('');
+  const [filterRating, setFilterRating] = useState<string>('all');
   const [filterSource, setFilterSource] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [staffSubTab, setStaffSubTab] = useState<'analytics' | 'internal_form'>('analytics');
 
   const kioskUrl = useMemo(() => {
     if (typeof window === 'undefined') return '/?view=citizen&tab=feedback&kiosk=1';
@@ -318,10 +385,29 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         citizenName: citizenName.trim(),
         citizenPhone: citizenPhone.trim(),
         comment: comment.trim() || undefined,
-        source: mode === 'kiosk' ? 'tablet_kiosk' : 'public_portal',
+        source:
+          mode === 'staff'
+            ? 'internal_staff'
+            : mode === 'kiosk'
+              ? 'tablet_kiosk'
+              : 'public_portal',
       });
       resetForm();
-      setSubmittedOk(true);
+      if (mode === 'staff') {
+        setStaffNotice({
+          type: 'ok',
+          text: tr(
+            lang,
+            'අභ්‍යන්තර නිලධාරී ප්‍රතිවාරය සාර්ථකව සුරකින ලදී.',
+            'Internal officer feedback saved successfully.',
+            'உள் அதிகாரி கருத்து சேமிக்கப்பட்டது.'
+          ),
+        });
+        setStaffSubTab('analytics');
+        await loadStaffRecords();
+      } else {
+        setSubmittedOk(true);
+      }
     } catch {
       setFormError(
         tr(
@@ -510,7 +596,16 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
     return records.filter((r) => {
       if (filterBranch !== 'all' && r.branchId !== filterBranch) return false;
       if (filterMonth && r.month !== filterMonth) return false;
+      if (filterDateFrom && r.createdDate < filterDateFrom) return false;
+      if (filterDateTo && r.createdDate > filterDateTo) return false;
       if (filterSource !== 'all' && r.source !== filterSource) return false;
+      if (filterRating !== 'all') {
+        const avgR = (r.serviceQualityRating + r.staffBehaviorRating) / 2;
+        if (filterRating === '5' && r.serviceQualityRating !== 5) return false;
+        if (filterRating === '4plus' && avgR < 4) return false;
+        if (filterRating === '3orless' && avgR > 3) return false;
+        if (filterRating === '2orless' && avgR > 2) return false;
+      }
       if (!q) return true;
       return (
         r.taskTitle.toLowerCase().includes(q) ||
@@ -521,16 +616,27 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         r.branchLabel.toLowerCase().includes(q)
       );
     });
-  }, [records, filterBranch, filterMonth, filterSource, searchQuery]);
+  }, [records, filterBranch, filterMonth, filterDateFrom, filterDateTo, filterRating, filterSource, searchQuery]);
 
   const stats = useMemo(() => {
     const total = filteredRecords.length;
     if (!total) {
-      return { total: 0, avgQuality: 0, avgBehavior: 0, avgVisits: 0, kiosk: 0, web: 0, excel: 0 };
+      return {
+        total: 0,
+        avgQuality: 0,
+        avgBehavior: 0,
+        avgVisits: 0,
+        kiosk: 0,
+        web: 0,
+        excel: 0,
+        internal: 0,
+        satisfactionPct: 0,
+      };
     }
     const sumQ = filteredRecords.reduce((acc, r) => acc + r.serviceQualityRating, 0);
     const sumB = filteredRecords.reduce((acc, r) => acc + r.staffBehaviorRating, 0);
     const sumV = filteredRecords.reduce((acc, r) => acc + r.visitCount, 0);
+    const positive = filteredRecords.filter((r) => (r.serviceQualityRating + r.staffBehaviorRating) / 2 >= 4).length;
     return {
       total,
       avgQuality: sumQ / total,
@@ -539,16 +645,45 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
       kiosk: filteredRecords.filter((r) => r.source === 'tablet_kiosk').length,
       web: filteredRecords.filter((r) => r.source === 'public_portal').length,
       excel: filteredRecords.filter((r) => r.source === 'excel_import').length,
+      internal: filteredRecords.filter((r) => r.source === 'internal_staff').length,
+      satisfactionPct: Math.round((positive / total) * 100),
     };
   }, [filteredRecords]);
 
+  const ratingDistribution = useMemo(() => {
+    const total = filteredRecords.length;
+    return [5, 4, 3, 2, 1].map((star) => {
+      const count = filteredRecords.filter((r) => r.serviceQualityRating === star).length;
+      const pct = total ? Math.round((count / total) * 100) : 0;
+      return { star, count, pct, color: RATING_COLORS[star] };
+    });
+  }, [filteredRecords]);
+
+  const sourceSegments = useMemo(() => {
+    return (['tablet_kiosk', 'public_portal', 'internal_staff', 'excel_import'] as CustomerFeedbackSource[]).map(
+      (srcKey) => {
+        const count = filteredRecords.filter((r) => r.source === srcKey).length;
+        const meta = SOURCE_LABELS[srcKey];
+        return {
+          key: srcKey,
+          label: tr(lang, meta.si, meta.en, meta.ta),
+          value: count,
+          pct: filteredRecords.length ? Math.round((count / filteredRecords.length) * 100) : 0,
+          color: meta.color,
+        };
+      }
+    );
+  }, [filteredRecords, lang]);
+
   const branchBreakdown = useMemo(() => {
+    const total = filteredRecords.length;
     return CANONICAL_BRANCHES_10.map((b) => {
       const items = filteredRecords.filter((r) => r.branchId === b.key);
       const count = items.length;
       const avgQ = count ? items.reduce((s, x) => s + x.serviceQualityRating, 0) / count : 0;
       const avgB = count ? items.reduce((s, x) => s + x.staffBehaviorRating, 0) / count : 0;
-      return { branch: b, count, avgQ, avgB };
+      const sharePct = total ? Math.round((count / total) * 100) : 0;
+      return { branch: b, count, avgQ, avgB, sharePct };
     });
   }, [filteredRecords]);
 
@@ -1057,7 +1192,7 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:py-8 space-y-6">
           <div className="space-y-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-indigo-700 dark:text-indigo-300 leading-snug">
-              {tr(lang, 'පාරිභෝගික තෘප්තිමත්භාවය ඇගයීමේ පෝරමය', 'Customer Satisfaction Feedback Form', 'வாடிக்கையாளர் திருப்தி மதிப்பீட்டுப் படிவம்')}
+              {tr(lang, 'මහජන ප්‍රතිවාර — FOS / සේවාව ඇගයීම', 'Citizen Feedback — FOS / Rate My Service', 'மக்கள் கருத்து — FOS / சேவை மதிப்பீடு')}
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
               {tr(
@@ -1081,7 +1216,7 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-indigo-700 dark:text-indigo-300 leading-snug">
-              {tr(lang, 'පාරිභෝගික තෘප්තිමත්භාවය ඇගයීමේ පෝරමය', 'Customer Satisfaction Feedback Form', 'வாடிக்கையாளர் திருப்தி மதிப்பீட்டுப் படிவம்')}
+              {tr(lang, 'මහජන ප්‍රතිවාර — FOS / සේවාව ඇගයීම', 'Citizen Feedback — FOS / Rate My Service', 'மக்கள் கருத்து — FOS / சேவை மதிப்பீடு')}
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
               {tr(
@@ -1113,14 +1248,14 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         <div className="space-y-1">
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
             <Star className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
-            {tr(lang, 'පාරිභෝගික තෘප්තිමත්භාවය සහ ප්‍රතිවාර', 'Customer Feedback & Satisfaction Analytics', 'வாடிக்கையாளர் கருத்து மற்றும் பகுப்பாய்வு')}
+            {tr(lang, 'මහජන ප්‍රතිවාර — FOS / සේවාව ඇගයීම', 'Citizen Feedback — FOS / Rate My Service', 'மக்கள் கருத்து — FOS / சேவை மதிப்பீடு')}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {tr(
               lang,
-              'අංශ 10 සඳහා ලැබුණු මහජන ඇගයීම්, ටැබ්ලට් කියොස්ක් QR ප්‍රතිවාර සහ නිලධාරී ප්‍රගති විශ්ලේෂණය.',
-              'Track citizen satisfaction across all 10 branches, launch tablet kiosk mode, sync public officers, and import/export Excel reports.',
-              '10 பிரிவுகளிலும் மக்கள் கருத்துகளையும் டேப்லெட் கியோஸ்க் அறிக்கைகளையும் நிர்வகிக்கவும்.'
+              'අංශ 10 සඳහා මහජන ඇගයීම්, අභ්‍යන්තර නිලධාරී ප්‍රතිවාර, Pie/Column ප්‍රස්ථාර සහ මුද්‍රණ වාර්තා.',
+              'Analyze citizen satisfaction & internal officer feedback across all 10 branches with charts, filters, kiosk mode, and printable reports.',
+              '10 பிரிவுகளிலும் மக்கள் மற்றும் அதிகாரி கருத்துகளை வரைபடங்களுடன் பகுப்பாய்வு செய்யவும்.'
             )}
           </p>
         </div>
@@ -1216,8 +1351,66 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         </div>
       )}
 
+      {/* Staff Mode Sub-Navigation: Analytics vs Internal Officer Feedback */}
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setStaffSubTab('analytics')}
+          className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            staffSubTab === 'analytics'
+              ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+              : 'glass-card-subtle text-slate-700 hover:bg-white dark:text-slate-200 dark:hover:bg-slate-800'
+          }`}
+        >
+          <BarChart3 className="h-4 w-4" />
+          <span>{tr(lang, 'ප්‍රස්ථාර සහ විශ්ලේෂණය', 'Analytics & Reports', 'பகுப்பாய்வு மற்றும் அறிக்கைகள்')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setStaffSubTab('internal_form')}
+          className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            staffSubTab === 'internal_form'
+              ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+              : 'glass-card-subtle text-slate-700 hover:bg-white dark:text-slate-200 dark:hover:bg-slate-800'
+          }`}
+        >
+          <MessageSquarePlus className="h-4 w-4" />
+          <span>{tr(lang, 'අභ්‍යන්තර නිලධාරී ප්‍රතිවාර ඇතුළත් කරන්න', 'Internal Officer Feedback', 'உள் அதிகாரி கருத்துப் பதிவு')}</span>
+        </button>
+      </div>
+
+      {staffSubTab === 'internal_form' ? (
+        <div className="space-y-4 no-print">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+            {tr(
+              lang,
+              'මෙම පෝරමය මගින් කාර්යාල නිලධාරීන්ට අභ්‍යන්තර සේවා / ලිපි / අංශ ප්‍රතිවාර "Internal Officer" ලෙස සටහන් කළ හැක.',
+              'Submit internal service or inter-branch feedback recorded under the Internal Officer source.',
+              'உள் சேவை அல்லது பிரிவு இடையிலான கருத்துகளை "Internal Officer" எனப் பதிவு செய்க.'
+            )}
+          </div>
+          {renderFeedbackFormBody(false)}
+        </div>
+      ) : (
+        <>
+      {/* Printable Report Header */}
+      <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4 space-y-1">
+        <h2 className="text-lg font-extrabold text-slate-900">
+          {officeName} — Citizen Feedback (FOS / Rate My Service) Report
+        </h2>
+        <p className="text-xs text-slate-700">
+          Printed: {new Date().toISOString().slice(0, 10)} · Branch: {filterBranch === 'all' ? 'All 10 Branches' : filterBranch} · Source: {filterSource} · Rating: {filterRating}
+          {filterMonth ? ` · Month: ${filterMonth}` : ''}
+          {filterDateFrom || filterDateTo ? ` · Dates: ${filterDateFrom || 'Start'} → ${filterDateTo || 'Now'}` : ''}
+          {searchQuery ? ` · Search: "${searchQuery}"` : ''}
+        </p>
+        <p className="text-xs font-bold text-slate-900">
+          Responses: {stats.total} · Avg Quality: {stats.total ? stats.avgQuality.toFixed(2) : '—'}/5 · Avg Behavior: {stats.total ? stats.avgBehavior.toFixed(2) : '—'}/5 · Positive (4★+): {stats.satisfactionPct}%
+        </p>
+      </div>
+
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="glass-card-subtle rounded-2xl p-4">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             {tr(lang, 'මුළු ප්‍රතිවාර', 'Total Responses', 'மொத்த கருத்துகள்')}
@@ -1242,74 +1435,250 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
         </div>
         <div className="glass-card-subtle rounded-2xl p-4">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            {tr(lang, 'තෘප්තිමත් ප්‍රතිශතය (4★+)', 'Positive (4★+)', 'திருப்தி (4★+)')}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-violet-700 dark:text-violet-300">
+            {stats.total ? `${stats.satisfactionPct}%` : '—'}
+          </p>
+        </div>
+        <div className="glass-card-subtle rounded-2xl p-4">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             {tr(lang, 'සාමාන්‍ය පැමිණි වාර', 'Avg Visits', 'சராசரி வருகை')}
           </p>
           <p className="mt-1 text-2xl font-extrabold text-amber-700 dark:text-amber-300">
             {stats.total ? stats.avgVisits.toFixed(1) : '—'}
           </p>
         </div>
-        <div className="glass-card-subtle rounded-2xl p-4 col-span-2 md:col-span-1">
+        <div className="glass-card-subtle rounded-2xl p-4">
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             {tr(lang, 'මූලාශ්‍ර', 'Sources', 'மூலம்')}
           </p>
-          <p className="mt-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 space-x-2">
-            <span>Kiosk: {stats.kiosk}</span>
-            <span>Web: {stats.web}</span>
-            <span>XLS: {stats.excel}</span>
+          <p className="mt-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 leading-snug">
+            Kiosk: {stats.kiosk} · Web: {stats.web}<br />
+            Staff: {stats.internal} · XLS: {stats.excel}
           </p>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="glass-surface rounded-3xl p-4 flex flex-wrap items-center gap-3 no-print">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={tr(lang, 'කාර්යය / නිලධාරියා / නම / දුරකථන සොයන්න...', 'Search task, officer, citizen, phone...', 'தேடுக...')}
-            className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-          />
+      <div className="glass-surface rounded-3xl p-4 space-y-3 no-print">
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="relative md:col-span-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={tr(lang, 'කාර්යය / නිලධාරියා / නම / දුරකථන සොයන්න...', 'Search task, officer, citizen, phone...', 'தேடுக...')}
+              className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            />
+          </div>
+
+          <select
+            value={filterBranch}
+            onChange={(e) => setFilterBranch(e.target.value)}
+            className="md:col-span-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          >
+            <option value="all">{tr(lang, 'සියලුම අංශ (10)', 'All 10 Branches', 'அனைத்துப் பிரிவுகள் (10)')}</option>
+            {CANONICAL_BRANCHES_10.map((b) => (
+              <option key={b.key} value={b.key}>
+                {getCanonicalBranchLabel(b, lang)}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filterSource}
+            onChange={(e) => setFilterSource(e.target.value)}
+            className="md:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          >
+            <option value="all">{tr(lang, 'සියලු මූලාශ්‍ර', 'All Sources', 'அனைத்து மூலங்கள்')}</option>
+            <option value="tablet_kiosk">Tablet Kiosk</option>
+            <option value="public_portal">Web Portal</option>
+            <option value="internal_staff">Internal Officer</option>
+            <option value="excel_import">Excel Import</option>
+          </select>
+
+          <select
+            value={filterRating}
+            onChange={(e) => setFilterRating(e.target.value)}
+            className="md:col-span-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          >
+            <option value="all">{tr(lang, 'සියලු ඇගයීම් (1–5★)', 'All Ratings (1–5★)', 'அனைத்து மதிப்பீடுகள்')}</option>
+            <option value="5">5★ {tr(lang, 'ඉතා හොඳයි පමණක්', 'Excellent Only', 'மிக நன்று மட்டும்')}</option>
+            <option value="4plus">4★+ {tr(lang, 'හොඳ / ඉතා හොඳ', 'Positive (4★+)', 'நன்று & மிக நன்று')}</option>
+            <option value="3orless">≤ 3★ {tr(lang, 'සාමාන්‍ය / අඩු', 'Needs Attention (≤3★)', 'கவனம் தேவை (≤3★)')}</option>
+            <option value="2orless">≤ 2★ {tr(lang, 'අඩු / ඉතා අඩු', 'Critical (≤2★)', 'மிகக் குறைவு (≤2★)')}</option>
+          </select>
         </div>
 
-        <select
-          value={filterBranch}
-          onChange={(e) => setFilterBranch(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-        >
-          <option value="all">{tr(lang, 'සියලුම අංශ (10)', 'All 10 Branches', 'அனைத்துப் பிரிவுகள் (10)')}</option>
-          {CANONICAL_BRANCHES_10.map((b) => (
-            <option key={b.key} value={b.key}>
-              {getCanonicalBranchLabel(b, lang)}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <span>{tr(lang, 'මාසය:', 'Month:', 'மாதம்:')}</span>
+            <input
+              type="month"
+              value={filterMonth}
+              onChange={(e) => setFilterMonth(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <span>{tr(lang, 'සිට:', 'From:', 'முதல்:')}</span>
+            <input
+              type="date"
+              value={filterDateFrom}
+              onChange={(e) => setFilterDateFrom(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <span>{tr(lang, 'දක්වා:', 'To:', 'வரை:')}</span>
+            <input
+              type="date"
+              value={filterDateTo}
+              onChange={(e) => setFilterDateTo(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            />
+          </label>
+          {(filterBranch !== 'all' || filterMonth || filterDateFrom || filterDateTo || filterRating !== 'all' || filterSource !== 'all' || searchQuery) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilterBranch('all');
+                setFilterMonth('');
+                setFilterDateFrom('');
+                setFilterDateTo('');
+                setFilterRating('all');
+                setFilterSource('all');
+                setSearchQuery('');
+              }}
+              className="ml-auto rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200 cursor-pointer"
+            >
+              {tr(lang, 'පෙරහන් හිස් කරන්න', 'Clear Filters', 'வடிகட்டிகளை நீக்கு')}
+            </button>
+          )}
+        </div>
+      </div>
 
-        <input
-          type="month"
-          value={filterMonth}
-          onChange={(e) => setFilterMonth(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-        />
+      {/* Visual Charts Row: Pie/Donut Charts & Rating % Breakdown */}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="glass-surface rounded-3xl p-5 space-y-4">
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <PieChart className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            {tr(lang, 'ඇගයීම් ප්‍රතිශත ව්‍යාප්තිය (Pie)', 'Rating Distribution (Pie)', 'மதிப்பீட்டுப் பகிர்வு (Pie)')}
+          </h2>
+          <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-4">
+            <DonutChartSvg
+              segments={ratingDistribution.map((d) => ({
+                label: `${d.star}★`,
+                value: d.count,
+                color: d.color,
+              }))}
+              centerValue={stats.total ? `${stats.satisfactionPct}%` : '0%'}
+              centerLabel="4★–5★"
+            />
+            <div className="w-full space-y-2">
+              {ratingDistribution.map((d) => (
+                <div key={d.star} className="space-y-0.5 text-xs">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
+                      {d.star}★
+                    </span>
+                    <span className="font-mono text-slate-600 dark:text-slate-300">
+                      {d.count} ({d.pct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-full rounded-full" style={{ width: `${d.pct}%`, backgroundColor: d.color }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
 
-        <select
-          value={filterSource}
-          onChange={(e) => setFilterSource(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-        >
-          <option value="all">{tr(lang, 'සියලු මූලාශ්‍ර', 'All Sources', 'அனைத்து மூலங்கள்')}</option>
-          <option value="tablet_kiosk">Tablet Kiosk</option>
-          <option value="public_portal">Web Portal</option>
-          <option value="excel_import">Excel Import</option>
-        </select>
+        <div className="glass-surface rounded-3xl p-5 space-y-4">
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <PieChart className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            {tr(lang, 'මූලාශ්‍ර ප්‍රතිශතය (Source Share)', 'Feedback Sources (Pie)', 'கருத்து மூலங்கள் (Pie)')}
+          </h2>
+          <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-4">
+            <DonutChartSvg
+              segments={sourceSegments.map((s) => ({
+                label: s.label,
+                value: s.value,
+                color: s.color,
+              }))}
+              centerValue={String(stats.total)}
+              centerLabel={tr(lang, 'මුළු', 'Total', 'மொத்தம்')}
+            />
+            <div className="w-full space-y-2.5">
+              {sourceSegments.map((s) => (
+                <div key={s.key} className="flex items-center justify-between gap-2 text-xs font-bold">
+                  <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 truncate">
+                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                    {s.label}
+                  </span>
+                  <span className="font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    {s.value} ({s.pct}%)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Vertical Column Chart: Branch Average Scores */}
+        <div className="glass-surface rounded-3xl p-5 space-y-4">
+          <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-blue-600 dark:text-sky-400" />
+            {tr(lang, 'අංශ අනුව තීරු ප්‍රස්ථාරය (Column)', 'Branch Avg Column Chart', 'பிரிவு சராசரி வரைபடம்')}
+          </h2>
+          <div className="flex items-end justify-between gap-1.5 h-40 pt-3 border-b border-slate-200 dark:border-slate-700">
+            {branchBreakdown.map((item) => {
+              const qHeight = item.count ? Math.max(8, Math.round((item.avgQ / 5) * 100)) : 2;
+              const bHeight = item.count ? Math.max(8, Math.round((item.avgB / 5) * 100)) : 2;
+              const code = item.branch.code || item.branch.key;
+              return (
+                <div
+                  key={`col-${item.branch.key}`}
+                  className="flex flex-1 flex-col items-center justify-end h-full group"
+                  title={`${getCanonicalBranchLabel(item.branch, lang)}: Q ${item.avgQ.toFixed(1)}, B ${item.avgB.toFixed(1)} (${item.count})`}
+                >
+                  <div className="flex items-end justify-center gap-0.5 w-full flex-1">
+                    <div
+                      className="w-2.5 sm:w-3 rounded-t bg-indigo-500 transition-all"
+                      style={{ height: `${qHeight}%`, opacity: item.count ? 1 : 0.2 }}
+                    />
+                    <div
+                      className="w-2.5 sm:w-3 rounded-t bg-emerald-500 transition-all"
+                      style={{ height: `${bHeight}%`, opacity: item.count ? 1 : 0.2 }}
+                    />
+                  </div>
+                  <span className="mt-1 text-[9px] font-bold text-slate-600 dark:text-slate-400">{code}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-center gap-4 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded bg-indigo-500" />
+              {tr(lang, 'සේවා ගුණාත්මකභාවය', 'Service Quality', 'சேவைத் தரம்')}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded bg-emerald-500" />
+              {tr(lang, 'කාර්ය මණ්ඩල හැසිරීම', 'Staff Behavior', 'பணியாளர் நடத்தை')}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Analytics Grid: Branch breakdown & Officer summary */}
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7 glass-surface rounded-3xl p-5 space-y-3">
           <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-            {tr(lang, 'අංශ 10 අනුව සේවා තෘප්තිමත්භාවය', 'Satisfaction by Branch (10 Canonical Branches)', 'பிரிவு வாரியான திருப்தி')}
+            {tr(lang, 'අංශ 10 අනුව සේවා තෘප්තිමත්භාවය (%)', 'Satisfaction by Branch (10 Canonical Branches)', 'பிரிவு வாரியான திருப்தி')}
           </h2>
           <div className="space-y-2.5">
             {branchBreakdown.map((item) => {
@@ -1322,8 +1691,8 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
                     </span>
                     <span className="font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {item.count > 0
-                        ? `${item.count} · Q: ${item.avgQ.toFixed(1)} · B: ${item.avgB.toFixed(1)}`
-                        : '0'}
+                        ? `${item.count} (${item.sharePct}%) · Q: ${item.avgQ.toFixed(1)} · B: ${item.avgB.toFixed(1)} · ${pct}%`
+                        : '0 (0%)'}
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
@@ -1459,6 +1828,8 @@ export const CustomerFeedbackWorkspace: React.FC<CustomerFeedbackWorkspaceProps>
           </tbody>
         </table>
       </div>
+        </>
+      )}
 
       {/* Staff-launched Kiosk Modal */}
       {kioskModalOpen && (

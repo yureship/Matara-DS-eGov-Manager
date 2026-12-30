@@ -174,14 +174,14 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
   }> = [
     {
       tab: 'apply',
-      title: t(lang, 'මාර්ගගත සේවා අයදුම්පත', 'Online Service Application', 'இணையவழி சேவை விண்ணப்பம்'),
+      title: t(lang, 'සේවා මාර්ගෝපදේශය සහ ලේඛන පිරික්සුම් ලැයිස්තුව', 'Service Guide & Document Checklist', 'சேவை வழிகாட்டி & ஆவணப் பட்டியல்'),
       desc: t(
         lang,
-        'බලපත්‍ර, ව්‍යාපාර ලියාපදිංචිය (පාලන), ආබාධිත/වැඩිහිටි ආධාර (සමාජ සේවා), සහතික, ඉඩම් සහ විශ්‍රාම වැටුප්.',
-        'Permits & business reg (Admin), social welfare (Social Services), certificates, lands & pensions.',
-        'அனுமதிப்பத்திரம், வணிகப் பதிவு, சமூக சேவை, சான்றிதழ், காணி & ஓய்வூதியம்.'
+        'මාර්ගගත අයදුම් කිරීම ළඟදීම — කාර්යාලයට පැමිණීමට පෙර අංශ 10 සේවා සහ රැගෙන ආ යුතු ලේඛන මෙතැනින් පරීක්ෂා කර මුද්‍රණය කරගන්න.',
+        'Online applications coming soon — browse all 10 branches, check required documents before visiting, and print your checklist.',
+        'இணைய விண்ணப்பம் விரைவில் — 10 பிரிவுகளின் தேவையான ஆவணங்களை முன்னதாகப் பார்த்து அச்சிடுங்கள்.'
       ),
-      meta: t(lang, '01. පිවිසුම අවශ්‍ය නැත', '01. No login required', '01. உள்நுழைவு தேவையில்லை'),
+      meta: t(lang, '01. අංශ 10 මාර්ගෝපදේශය · පිවිසුම අවශ්‍ය නැත', '01. Coming Soon Online · Checklist Ready', '01. விரைவில் · ஆவணப் பட்டியல்'),
       icon: <FileCheck2 className="w-5 h-5" />,
       accentClass: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300',
     },
@@ -251,9 +251,9 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       tab: 'feedback',
       title: t(
         lang,
-        'පාරිභෝගික තෘප්තිමත්භාවය ඇගයීම',
-        'Customer Satisfaction Feedback',
-        'வாடிக்கையாளர் திருப்தி மதிப்பீடு'
+        'මහජන ප්‍රතිවාර — FOS / සේවාව ඇගයීම',
+        'Citizen Feedback — FOS / Rate My Service',
+        'மக்கள் கருத்து — FOS / சேவை மதிப்பீடு'
       ),
       desc: t(
         lang,
@@ -263,9 +263,9 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       ),
       meta: t(
         lang,
-        '06. සේවා ඇගයීම · ටැබ්ලට් කියොස්ක් / QR',
-        '06. Public Rating · Tablet Kiosk / QR',
-        '06. மதிப்பீடு · கியோஸ்க் / QR'
+        '06. FOS / සේවා ඇගයීම · ටැබ්ලට් කියොස්ක් / QR',
+        '06. FOS / Rate My Service · Kiosk & QR',
+        '06. FOS / மதிப்பீடு · கியோஸ்க் / QR'
       ),
       icon: <Star className="w-5 h-5" />,
       accentClass: 'bg-indigo-500/15 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-300',
