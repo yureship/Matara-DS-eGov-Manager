@@ -70,6 +70,11 @@ import { StaffLeaveLookupTab } from './StaffLeaveLookupTab.tsx';
 import { Podu190Modal } from './Podu190Modal.tsx';
 import { BulkPodu190Modal } from './BulkPodu190Modal.tsx';
 import { StaffAvatar } from './StaffAvatar.tsx';
+import {
+  CANONICAL_BRANCHES_10,
+  isCanonicalLeaveDivision,
+  type CanonicalBranchKey,
+} from '../../../utils/canonicalBranches';
 
 interface AdminConsoleProps {
   currentUser: StaffUser;
@@ -82,6 +87,7 @@ interface AdminConsoleProps {
   auditLogs: AuditLogEntry[];
   lang?: Lang;
   onRefresh: () => void;
+  onAssignStaffBranch?: (userIdOrNic: string, branchKey: CanonicalBranchKey) => Promise<void>;
 }
 
 export const AdminConsole: React.FC<AdminConsoleProps> = ({
@@ -95,6 +101,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   auditLogs,
   lang = 'en',
   onRefresh,
+  onAssignStaffBranch,
 }) => {
   const canManageUsers = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'SYSTEM_ADMIN';
   // Manual entry, prior-year history import, and balance adjustments are strictly Leave Officer duties
@@ -109,6 +116,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   >(canEditStaffId ? 'users' : 'audit');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [staffSearch, setStaffSearch] = useState('');
+  const [divisionFilter, setDivisionFilter] = useState<string>('ALL');
+  const [assignBranchDraft, setAssignBranchDraft] = useState<Record<string, CanonicalBranchKey>>({});
+  const [assignBusyId, setAssignBusyId] = useState<string | null>(null);
 
   // Inline Staff ID editor state
   const [editingStaffIdUserId, setEditingStaffIdUserId] = useState<string | null>(null);
@@ -183,7 +193,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
   const [newEmpCode, setNewEmpCode] = useState('');
   const [newFingerprintId, setNewFingerprintId] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
-  const [newDivision, setNewDivision] = useState<DivisionName>('Administration & Establishment');
+  const [newDivision, setNewDivision] = useState<DivisionName>(CANONICAL_BRANCHES_10[0].leaveLabel);
   const [newGnDivision, setNewGnDivision] = useState('');
   const [newWorkStation, setNewWorkStation] = useState<WorkStationType | ''>('');
   const [newFpPolicy, setNewFpPolicy] = useState<FingerprintPolicyMode | ''>('');
@@ -382,11 +392,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
     );
   }, [users, currentUser]);
 
+  const unassignedUsers = useMemo(() => {
+    return users.filter((u) => !isCanonicalLeaveDivision(u.division));
+  }, [users]);
+
   const filteredUsers = useMemo(() => {
     const q = staffSearch.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      if (divisionFilter === '__UNASSIGNED__') {
+        if (isCanonicalLeaveDivision(u.division)) return false;
+      } else if (divisionFilter !== 'ALL' && u.division !== divisionFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         u.employeeCode.toLowerCase().includes(q) ||
         (u.fingerprintId || '').toLowerCase().includes(q) ||
         u.fullName.toLowerCase().includes(q) ||
@@ -396,8 +415,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
         u.division.toLowerCase().includes(q) ||
         (u.gnDivision || '').toLowerCase().includes(q) ||
         u.role.toLowerCase().includes(q)
-    );
-  }, [users, staffSearch]);
+      );
+    });
+  }, [users, staffSearch, divisionFilter]);
 
   const past5Years = useMemo(() => getPastYearsList(new Date().getFullYear(), 5), []);
 
@@ -1176,7 +1196,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
           designation,
           nic,
           email,
-          division: divMatch || catalogs.divisions[0] || 'Administration & Establishment',
+          division: divMatch || catalogs.divisions[0] || CANONICAL_BRANCHES_10[0].leaveLabel,
           gnDivision: gnDivision || undefined,
           workStation,
           role: validRole,
@@ -1219,7 +1239,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
           designation: u.designation || 'Staff Officer',
           nic: u.nic.toUpperCase().replace(/\s+/g, ''),
           email: u.email || '',
-          division: divMatch || catalogs.divisions[0] || 'Administration & Establishment',
+          division: divMatch || catalogs.divisions[0] || CANONICAL_BRANCHES_10[0].leaveLabel,
           gnDivision: u.gnDivision || undefined,
           workStation,
           role: validRole,
@@ -1660,6 +1680,25 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                   className="pl-8 pr-3 py-1.5 w-64 text-xs rounded-lg glass-input"
                 />
               </div>
+              <select
+                value={divisionFilter}
+                onChange={(e) => setDivisionFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs rounded-lg glass-input"
+              >
+                <option value="ALL">
+                  {pickLang(lang, `All 10 Branches (${users.length})`, `සියලු අංශ 10 (${users.length})`)}
+                </option>
+                {CANONICAL_BRANCHES_10.map((b) => (
+                  <option key={b.key} value={b.leaveLabel}>
+                    {lang === 'si' ? b.labelSi : lang === 'ta' ? b.labelTa : b.labelEn}
+                  </option>
+                ))}
+                {unassignedUsers.length > 0 && (
+                  <option value="__UNASSIGNED__">
+                    {pickLang(lang, `Unassigned (${unassignedUsers.length})`, `අංශ 10ට අයත් නොවන (${unassignedUsers.length})`)}
+                  </option>
+                )}
+              </select>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1771,6 +1810,110 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
                 >
                   {commonPwSyncBusy ? 'Updating...' : 'Confirm → Leave@2026'}
                 </button>
+              </div>
+            </div>
+          )}
+
+          {unassignedUsers.length > 0 && (
+            <div className="px-6 py-4 bg-amber-50/90 dark:bg-amber-950/35 border-b border-amber-200/80 dark:border-amber-500/30 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-amber-950 dark:text-amber-200">
+                    {pickLang(
+                      lang,
+                      `Unassigned / Other-Branch Officers (${unassignedUsers.length})`,
+                      `අංශ 10ට අයත් නොවන / නොපවරන ලද නිලධාරීන් (${unassignedUsers.length})`
+                    )}
+                  </div>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                    {pickLang(
+                      lang,
+                      'These officers are not assigned to one of the 10 canonical branches. Only Super Admin can assign/change their branch here.',
+                      'මෙම නිලධාරීන් ප්‍රධාන අංශ 10ට අනුයුක්ත වී නොමැත. Super Admin හට පමණක් ඔවුන්ගේ අංශය මෙතැනින් පැවරිය හැක.'
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDivisionFilter((prev) => (prev === '__UNASSIGNED__' ? 'ALL' : '__UNASSIGNED__'))}
+                  className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-amber-400/70 bg-white/85 dark:bg-slate-900/70 text-amber-900 dark:text-amber-200 cursor-pointer"
+                >
+                  {divisionFilter === '__UNASSIGNED__'
+                    ? pickLang(lang, 'Show All Staff', 'සියලු නිලධාරීන් පෙන්වන්න')
+                    : pickLang(lang, 'Filter Unassigned', 'වගුවේ පෙරන්න')}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                {unassignedUsers.map((u) => {
+                  const chosen = assignBranchDraft[u.id] || CANONICAL_BRANCHES_10[0].key;
+                  return (
+                    <div
+                      key={`leave-unassigned-${u.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white/85 dark:bg-slate-900/70 border border-amber-200/80 dark:border-amber-500/20 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-slate-900 dark:text-white truncate">{u.fullName}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {u.designation} · {u.division || '—'} {u.nic ? `(${u.nic})` : ''}
+                        </div>
+                      </div>
+                      {currentUser.role === 'SUPER_ADMIN' && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <select
+                            value={chosen}
+                            onChange={(e) =>
+                              setAssignBranchDraft((prev) => ({
+                                ...prev,
+                                [u.id]: e.target.value as CanonicalBranchKey,
+                              }))
+                            }
+                            className="px-2 py-1 text-[11px] rounded-lg glass-input"
+                          >
+                            {CANONICAL_BRANCHES_10.map((b) => (
+                              <option key={b.key} value={b.key}>
+                                {lang === 'si' ? b.labelSi : lang === 'ta' ? b.labelTa : b.labelEn}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={assignBusyId === u.id}
+                            onClick={async () => {
+                              const found = CANONICAL_BRANCHES_10.find((b) => b.key === chosen);
+                              if (!found) return;
+                              setAssignBusyId(u.id);
+                              setFeedback(null);
+                              try {
+                                await apiRequest(`/api/users/${encodeURIComponent(u.id)}`, {
+                                  method: 'PATCH',
+                                  body: { division: found.leaveLabel },
+                                });
+                                if (onAssignStaffBranch) {
+                                  await onAssignStaffBranch(u.nic || u.id, chosen);
+                                }
+                                setFeedback({
+                                  type: 'ok',
+                                  text: `${u.fullName} → ${found.labelSi}`,
+                                });
+                                onRefresh();
+                              } catch (err) {
+                                setFeedback({
+                                  type: 'err',
+                                  text: err instanceof Error ? err.message : 'Branch assignment failed',
+                                });
+                              } finally {
+                                setAssignBusyId(null);
+                              }
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#1E3A5F] hover:brightness-110 dark:bg-cyan-600 text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            {assignBusyId === u.id ? '...' : pickLang(lang, 'Assign', 'පවරන්න')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -2425,75 +2568,32 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({
 
       {tab === 'catalogs' && canEditStaffId && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Divisions */}
+          {/* Divisions (Locked to 10 Canonical Branches) */}
           <div className="glass-surface rounded-2xl p-5 space-y-4">
             <div className="flex items-center gap-2 border-b border-slate-200/70 dark:border-white/10 pb-3">
               <Building2 className="w-4 h-4 text-[#1E3A5F] dark:text-cyan-300" />
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                Divisions ({catalogs.divisions.length})
+                {pickLang(lang, '10 Canonical Branches (Divisions)', 'ප්‍රධාන අංශ 10 (Divisions)')}
               </h3>
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAddCatalogItem('divisions', newCatalogDiv, () => setNewCatalogDiv(''), 'Division');
-              }}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                required
-                placeholder="Add new division..."
-                value={newCatalogDiv}
-                onChange={(e) => setNewCatalogDiv(e.target.value)}
-                className="flex-1 px-3 py-1.5 text-xs rounded-lg glass-input"
-              />
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#1E3A5F] to-sky-700 dark:from-cyan-600 dark:to-indigo-600 border border-white/25 rounded-lg"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
-            </form>
-            <div className="max-h-72 overflow-y-auto divide-y divide-slate-200/50 dark:divide-white/10 text-xs">
-              {catalogs.divisions.map((d) => {
-                const isConfirming = confirmDeleteCatalog?.kind === 'divisions' && confirmDeleteCatalog.name === d;
-                return (
-                  <div key={d} className="py-2 flex items-center justify-between gap-2 text-slate-800 dark:text-slate-200 font-medium">
-                    <span className="truncate" title={d}>{d}</span>
-                    {isConfirming ? (
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          disabled={deletingCatalog}
-                          onClick={() => handleDeleteCatalogItem('divisions', d, 'Division')}
-                          className="px-2 py-0.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded disabled:opacity-50"
-                        >
-                          Confirm
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteCatalog(null)}
-                          className="px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={catalogs.divisions.length <= 1}
-                        title={catalogs.divisions.length <= 1 ? 'At least one Division must remain' : `Delete "${d}"`}
-                        onClick={() => setConfirmDeleteCatalog({ kind: 'divisions', name: d })}
-                        className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded hover:bg-red-50 dark:hover:bg-red-950/50 disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              {pickLang(
+                lang,
+                'Divisions are standardized across e-Gov Manager, Leave Management, and Personal Files to the exact 10 branches below.',
+                'e-Gov Manager, Leave සහ Personal Files පද්ධති 3 තුළම පහත ප්‍රධාන අංශ 10 පමණක් භාවිතා වේ.'
+              )}
+            </p>
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-200/50 dark:divide-white/10 text-xs">
+              {CANONICAL_BRANCHES_10.map((b) => (
+                <div key={b.key} className="py-2 flex items-center justify-between gap-2 text-slate-800 dark:text-slate-200 font-medium">
+                  <span className="truncate" title={b.leaveLabel}>
+                    {lang === 'si' ? b.labelSi : lang === 'ta' ? b.labelTa : b.labelEn}
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-300 shrink-0">
+                    {b.key}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 

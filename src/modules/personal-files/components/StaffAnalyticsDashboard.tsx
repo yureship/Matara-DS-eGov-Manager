@@ -9,7 +9,15 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { StaffRecord, TrilingualLang, UserAccount } from '../types/staff';
+import {
+  StaffRecord,
+  TrilingualLang,
+  UserAccount,
+} from '../types/staff';
+import {
+  CANONICAL_BRANCHES_10,
+  resolveCanonicalBranch,
+} from '../../../utils/canonicalBranches';
 import { getUi } from '../utils/i18n';
 import {
   formatRoleLabel,
@@ -321,9 +329,14 @@ export const StaffAnalyticsDashboard: React.FC<StaffAnalyticsDashboardProps> = (
       const desigKey = rawDesig || UNSPECIFIED_DESIG_KEY;
       desigMap.set(desigKey, (desigMap.get(desigKey) || 0) + 1);
 
-      const branchName = String(getLocalizedField(rec, lang, 'DIVISION') || '').trim();
-      if (branchName) {
-        branchMap.set(branchName, (branchMap.get(branchName) || 0) + 1);
+      const resolvedBranch = resolveCanonicalBranch({
+        division: getLocalizedField(rec, lang, 'DIVISION') || rec.DIVISION_ENGLISH || rec.DIVISION,
+        designation: rec.DESIGNATION,
+      });
+      if (resolvedBranch) {
+        const branchLabel =
+          lang === 'si' ? resolvedBranch.shortSi : lang === 'ta' ? resolvedBranch.shortTa : resolvedBranch.shortEn;
+        branchMap.set(branchLabel, (branchMap.get(branchLabel) || 0) + 1);
       } else {
         unassignedBranchCount += 1;
       }
@@ -348,6 +361,12 @@ export const StaffAnalyticsDashboard: React.FC<StaffAnalyticsDashboardProps> = (
       }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
+    const canonicalOrder = new Map<string, number>();
+    CANONICAL_BRANCHES_10.forEach((b, idx) => {
+      const lbl = lang === 'si' ? b.shortSi : lang === 'ta' ? b.shortTa : b.shortEn;
+      canonicalOrder.set(lbl, idx);
+    });
+
     const namedBranches: ChartBarItem[] = Array.from(branchMap.entries())
       .map(([key, count]) => ({
         key,
@@ -355,7 +374,7 @@ export const StaffAnalyticsDashboard: React.FC<StaffAnalyticsDashboardProps> = (
         count,
         percentage: total > 0 ? (count / total) * 100 : 0,
       }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+      .sort((a, b) => (canonicalOrder.get(a.key) ?? 99) - (canonicalOrder.get(b.key) ?? 99));
 
     return {
       total,

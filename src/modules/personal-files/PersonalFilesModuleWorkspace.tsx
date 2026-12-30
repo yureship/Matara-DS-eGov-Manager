@@ -34,6 +34,7 @@ import {
   setPfmsFirestoreContext,
 } from './services/apiClient';
 import type { PortalStaffSyncInput } from './services/sandboxEngine';
+import type { CanonicalBranchKey } from '../../utils/canonicalBranches';
 import {
   AuthSession,
   StaffRecord,
@@ -88,6 +89,7 @@ export interface PersonalFilesModuleWorkspaceProps {
   portalUser?: PersonalFilesPortalUser;
   portalStaffMembers?: PortalStaffSyncInput[];
   getFirebaseIdToken?: () => Promise<string | null>;
+  onAssignStaffBranch?: (nicOrId: string, branchKey: CanonicalBranchKey) => Promise<void>;
 }
 
 export function PersonalFilesModuleWorkspace({
@@ -102,6 +104,7 @@ export function PersonalFilesModuleWorkspace({
   portalUser,
   portalStaffMembers = [],
   getFirebaseIdToken,
+  onAssignStaffBranch,
 }: PersonalFilesModuleWorkspaceProps) {
   const sessionStorageKey = `${SESSION_STORAGE_KEY}_${officeId || 'MATARA_KS'}_${portalUser?.uid || 'anon'}`;
   const [status, setStatus] = useState<SystemStatusInfo>({
@@ -615,65 +618,13 @@ export function PersonalFilesModuleWorkspace({
   const currentTabTitle = activeNav.find((n) => n.id === effectiveTab)?.label || ui.common.workspace;
 
   return (
-    <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex relative transition-colors duration-200 shadow-sm">
+    <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col relative transition-colors duration-200 shadow-sm">
       {/* Ambient Glassmorphism Backdrop Mesh */}
       <div className="no-print absolute inset-0 overflow-hidden pointer-events-none z-0" aria-hidden="true">
         <div className="absolute -top-32 -left-24 w-[42rem] h-[42rem] rounded-full bg-gradient-to-br from-teal-400/20 via-cyan-300/15 to-transparent dark:from-teal-500/20 dark:via-emerald-500/10 blur-3xl" />
         <div className="absolute top-1/3 -right-32 w-[38rem] h-[38rem] rounded-full bg-gradient-to-tl from-sky-400/15 via-teal-300/10 to-transparent dark:from-sky-500/15 dark:via-indigo-500/10 blur-3xl" />
         <div className="absolute -bottom-36 left-1/3 w-[34rem] h-[34rem] rounded-full bg-gradient-to-tr from-emerald-400/15 via-teal-200/10 to-transparent dark:from-emerald-500/15 dark:via-teal-700/10 blur-3xl" />
       </div>
-
-      {/* Sidebar Navigation (Desktop Glass) */}
-      <aside className="no-print hidden lg:flex lg:w-60 lg:flex-col lg:shrink-0 z-20 bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border-r border-slate-200/80 dark:border-white/10">
-        <div className="h-16 px-5 border-b border-slate-200/80 dark:border-white/10 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-teal-800 dark:bg-teal-600 shadow-sm flex items-center justify-center shrink-0">
-            <Building2 className="w-4 h-4 text-white" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{ui.appTitle}</p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {modeLabel}
-            </p>
-          </div>
-        </div>
-
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {activeNav.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setSelectedStaff(null);
-                }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium rounded-xl transition-all duration-150 whitespace-nowrap ${
-                  active
-                    ? 'bg-teal-800 dark:bg-teal-600 text-white shadow-sm'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/10'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-slate-200/80 dark:border-white/10 space-y-3 bg-white/35 dark:bg-slate-950/30">
-          <div>
-            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-              {lang === 'en' ? user.fullNameEnglish || user.fullName : user.fullName || user.fullNameEnglish}
-            </p>
-            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{user.nicNo}</p>
-            <p className="text-[11px] text-teal-800 dark:text-teal-300 mt-0.5 truncate">
-              {user.roles.map((r) => formatRoleLabel(r)[lang]).join(' · ')}
-            </p>
-          </div>
-        </div>
-      </aside>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
@@ -814,22 +765,44 @@ export function PersonalFilesModuleWorkspace({
         </header>
         )}
 
-        {embedded && (
-          <div className="no-print lg:hidden px-4 py-2.5 bg-white/75 dark:bg-slate-900/75 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={ui.common.openMenu}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-            >
-              <Menu className="w-4 h-4" />
-              <span>{currentTabTitle}</span>
-            </button>
-            <span className="text-[11px] font-medium text-teal-800 dark:text-teal-300 truncate">
-              {modeLabel}
-            </span>
+        {/* Top Horizontal Icon Tab Strip (Matching Hall Reservation Layout) */}
+        <div className="no-print bg-white/80 dark:bg-slate-900/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto flex-1">
+            {activeNav.map((item) => {
+              const Icon = item.icon;
+              const active = effectiveTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setSelectedStaff(null);
+                  }}
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                    active
+                      ? 'bg-teal-700 dark:bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
-        )}
+          <div className="hidden md:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 shrink-0">
+            <Building2 className="w-4 h-4 text-teal-700 dark:text-teal-300 shrink-0" />
+            <div className="text-right leading-tight max-w-[190px]">
+              <div className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
+                {lang === 'en' ? user.fullNameEnglish || user.fullName : user.fullName || user.fullNameEnglish}
+              </div>
+              <div className="text-[10px] text-teal-800 dark:text-teal-300 truncate">
+                {user.roles.map((r) => formatRoleLabel(r)[lang]).join(' · ')}
+              </div>
+            </div>
+          </div>
+        </div>
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           {effectiveTab === 'my_profile' && (
@@ -948,6 +921,14 @@ export function PersonalFilesModuleWorkspace({
                 onSelectStaff={(s) => setSelectedStaff(s)}
                 onEditStaff={(s) => setEditingStaff(s)}
                 onAddNew={() => setEditingStaff(null)}
+                onAssignStaffBranch={
+                  onAssignStaffBranch
+                    ? async (nicOrId, branchKey) => {
+                        await onAssignStaffBranch(nicOrId, branchKey);
+                        await loadStaffRecords(session);
+                      }
+                    : undefined
+                }
               />
             )
           )}

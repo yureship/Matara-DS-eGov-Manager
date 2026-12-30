@@ -12,6 +12,11 @@ import {
   Search,
 } from 'lucide-react';
 import { StaffRecord, TrilingualLang, UserAccount } from '../types/staff';
+import {
+  CANONICAL_BRANCHES_10,
+  resolveCanonicalBranch,
+  type CanonicalBranchKey,
+} from '../../../utils/canonicalBranches';
 import { getUi } from '../utils/i18n';
 import {
   canEditStaffRecord,
@@ -40,6 +45,7 @@ interface StaffRegistryViewProps {
   onSelectStaff: (staff: StaffRecord) => void;
   onEditStaff: (staff: StaffRecord) => void;
   onAddNew: () => void;
+  onAssignStaffBranch?: (nicOrId: string, branchKey: CanonicalBranchKey) => Promise<void>;
 }
 
 export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
@@ -54,6 +60,7 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
   onSelectStaff,
   onEditStaff,
   onAddNew,
+  onAssignStaffBranch,
 }) => {
   const ui = getUi(lang);
   const t = ui.registry;
@@ -61,6 +68,9 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
   const [desigFilter, setDesigFilter] = useState(initialDesigFilter);
   const [divisionFilter, setDivisionFilter] = useState(initialDivisionFilter);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [assignBranchDraft, setAssignBranchDraft] = useState<Record<string, CanonicalBranchKey>>({});
+  const [assigningNic, setAssigningNic] = useState<string | null>(null);
+  const [assignFeedback, setAssignFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setDesigFilter(initialDesigFilter);
@@ -84,19 +94,23 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
 
   const divisions = useMemo(
     () =>
-      Array.from(
-        new Set(
-          staffList
-            .map((s) => String(getLocalizedField(s, lang, 'DIVISION') || '').trim())
-            .filter(Boolean)
-        )
-      ).sort(),
+      CANONICAL_BRANCHES_10.map((b) =>
+        lang === 'si' ? b.shortSi : lang === 'ta' ? b.shortTa : b.shortEn
+      ),
+    [lang]
+  );
+  const unassignedStaff = useMemo(
+    () =>
+      staffList.filter(
+        (s) =>
+          !resolveCanonicalBranch({
+            division: getLocalizedField(s, lang, 'DIVISION') || s.DIVISION_ENGLISH || s.DIVISION,
+            designation: s.DESIGNATION,
+          })
+      ),
     [staffList, lang]
   );
-  const hasUnassignedDivision = useMemo(
-    () => staffList.some((s) => !String(getLocalizedField(s, lang, 'DIVISION') || '').trim()),
-    [staffList, lang]
-  );
+  const hasUnassignedDivision = unassignedStaff.length > 0;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -108,14 +122,25 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
         return false;
       }
 
-      const divName = String(getLocalizedField(s, lang, 'DIVISION') || '').trim();
+      const resolvedBranch = resolveCanonicalBranch({
+        division: getLocalizedField(s, lang, 'DIVISION') || s.DIVISION_ENGLISH || s.DIVISION,
+        designation: s.DESIGNATION,
+      });
+      const divName = resolvedBranch
+        ? lang === 'si'
+          ? resolvedBranch.shortSi
+          : lang === 'ta'
+            ? resolvedBranch.shortTa
+            : resolvedBranch.shortEn
+        : '';
       if (divisionFilter === UNASSIGNED_DIVISION_KEY) {
-        if (divName !== '') return false;
+        if (resolvedBranch !== null) return false;
       } else if (divisionFilter !== 'ALL' && divName !== divisionFilter) {
         return false;
       }
 
       if (!q) return true;
+      const rawDiv = String(getLocalizedField(s, lang, 'DIVISION') || '').trim();
       return (
         String(s.FULL_NAME || '').toLowerCase().includes(q) ||
         String(s.FULL_NAME_ENGLISH || '').toLowerCase().includes(q) ||
@@ -124,7 +149,8 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
         String(s.STAFF_ID || '').toLowerCase().includes(q) ||
         String(s.PERSONAL_FILE_NO || '').toLowerCase().includes(q) ||
         rawDesig.toLowerCase().includes(q) ||
-        divName.toLowerCase().includes(q)
+        divName.toLowerCase().includes(q) ||
+        rawDiv.toLowerCase().includes(q)
       );
     });
   }, [staffList, search, desigFilter, divisionFilter, lang]);
@@ -218,6 +244,118 @@ export const StaffRegistryView: React.FC<StaffRegistryViewProps> = ({
           setDivisionFilter('ALL');
         }}
       />
+
+      {/* Unassigned / Other Branch Staff Section (not in the 10 canonical branches) */}
+      {unassignedStaff.length > 0 && (
+        <div className="no-print glass-panel rounded-2xl p-4 border border-amber-300/80 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs sm:text-sm font-bold text-amber-950 dark:text-amber-200">
+                {lang === 'si'
+                  ? `අංශ 10ට අයත් නොවන / නොපවරන ලද නිලධාරීන් (${unassignedStaff.length})`
+                  : lang === 'ta'
+                    ? `10 பிரிவுகளில் சேர்க்கப்படாத அலுவலர்கள் (${unassignedStaff.length})`
+                    : `Unassigned / Other-Branch Officers (${unassignedStaff.length})`}
+              </h3>
+              <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                {lang === 'si'
+                  ? 'පහත නිලධාරීන් ප්‍රධාන අංශ 10න් එකකට අනුයුක්ත කර නොමැත. Super Admin හට ඔවුන්ගේ අංශය මෙතැනින් වෙනස් කළ හැක.'
+                  : lang === 'ta'
+                    ? 'கீழ்க்காணும் அலுவலர்கள் 10 முக்கிய பிரிவுகளுக்கும் ஒதுக்கப்படவில்லை. Super Admin பிரிவை மாற்றலாம்.'
+                    : 'These officers are not currently mapped to one of the 10 canonical branches. Super Admin can assign their branch below.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setDivisionFilter(
+                  divisionFilter === UNASSIGNED_DIVISION_KEY ? 'ALL' : UNASSIGNED_DIVISION_KEY
+                )
+              }
+              className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-amber-400/70 dark:border-amber-400/35 bg-white/80 dark:bg-slate-900/60 text-amber-900 dark:text-amber-200 hover:bg-white cursor-pointer"
+            >
+              {divisionFilter === UNASSIGNED_DIVISION_KEY
+                ? lang === 'si'
+                  ? 'සියලු නිලධාරීන් පෙන්වන්න'
+                  : 'Show All Staff'
+                : lang === 'si'
+                  ? 'වගුවේ පෙරන්න'
+                  : 'Filter in Table'}
+            </button>
+          </div>
+          {assignFeedback && (
+            <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-100/80 dark:bg-emerald-900/40 px-3 py-1.5 rounded-lg">
+              {assignFeedback}
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+            {unassignedStaff.map((s) => {
+              const rowKey = s.NIC_NO || s.STAFF_ID;
+              const chosenKey = assignBranchDraft[rowKey] || CANONICAL_BRANCHES_10[0].key;
+              const rawDivLabel = String(getLocalizedField(s, lang, 'DIVISION') || '').trim();
+              return (
+                <div
+                  key={`unassigned-${rowKey}`}
+                  className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/60 border border-amber-200/70 dark:border-amber-500/20 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectStaff(s)}
+                    className="text-left min-w-0 flex-1 hover:underline cursor-pointer"
+                  >
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">
+                      {getLocalizedField(s, lang, 'FULL_NAME') || s.NIC_NO}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {s.DESIGNATION || '—'} · {rawDivLabel || (lang === 'si' ? 'අංශයක් නැත' : 'No branch')} ({s.NIC_NO})
+                    </div>
+                  </button>
+                  {hasRole(currentUser, 'SUPER_ADMIN') && onAssignStaffBranch && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <select
+                        value={chosenKey}
+                        onChange={(e) =>
+                          setAssignBranchDraft((prev) => ({
+                            ...prev,
+                            [rowKey]: e.target.value as CanonicalBranchKey,
+                          }))
+                        }
+                        className="px-2 py-1 text-[11px] rounded-lg glass-input"
+                      >
+                        {CANONICAL_BRANCHES_10.map((b) => (
+                          <option key={b.key} value={b.key}>
+                            {lang === 'si' ? b.labelSi : lang === 'ta' ? b.labelTa : b.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={assigningNic === rowKey}
+                        onClick={async () => {
+                          setAssigningNic(rowKey);
+                          setAssignFeedback(null);
+                          try {
+                            await onAssignStaffBranch(rowKey, chosenKey);
+                            const b = CANONICAL_BRANCHES_10.find((x) => x.key === chosenKey);
+                            setAssignFeedback(
+                              `${s.FULL_NAME || s.NIC_NO} → ${b ? (lang === 'si' ? b.shortSi : b.shortEn) : chosenKey}`
+                            );
+                          } finally {
+                            setAssigningNic(null);
+                          }
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-teal-700 hover:bg-teal-800 text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        {assigningNic === rowKey ? '...' : lang === 'si' ? 'පවරන්න' : 'Assign'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <div className="no-print grid grid-cols-1 md:grid-cols-12 gap-3 glass-panel p-3.5 rounded-2xl">

@@ -299,17 +299,17 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
 
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Create / Edit Field Duty Modal
+  // Create / Edit / Post-Approval Complete Field Duty Modal
   const [entryModal, setEntryModal] = useState<{
-    mode: 'CREATE' | 'EDIT';
+    mode: 'CREATE' | 'EDIT' | 'COMPLETE_POST_APPROVAL';
     existing?: FieldDutyEntry;
   } | null>(null);
   const [fdDate, setFdDate] = useState(new Date().toISOString().slice(0, 10));
   const [fdOfficeArrivalTime, setFdOfficeArrivalTime] = useState('08:30');
   const [fdOutTime, setFdOutTime] = useState('09:00');
-  const [fdInTime, setFdInTime] = useState('15:30');
-  const [fdServiceEndTime, setFdServiceEndTime] = useState('16:15');
-  const [fdHours, setFdHours] = useState('7.25');
+  const [fdInTime, setFdInTime] = useState('');
+  const [fdServiceEndTime, setFdServiceEndTime] = useState('');
+  const [fdHours, setFdHours] = useState('0');
   const [fdHoursManual, setFdHoursManual] = useState(false);
   const [fdPurpose, setFdPurpose] = useState('');
   const [fdLocation, setFdLocation] = useState('');
@@ -423,30 +423,24 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     const fpRec = attendanceRecords.find((a) => a.userId === currentUser.id && a.date === targetDate);
     const arrClean = fpRec ? cleanTimeDisplay(fpRec.officeArrivalTime) : '';
     const outClean = fpRec ? getAutoExitForAttendance(fpRec) : '';
-    const inClean = fpRec ? cleanTimeDisplay(fpRec.inTime) : '';
-    const rawEnd = fpRec ? cleanTimeDisplay(fpRec.serviceEndTime) : '';
-    const endClean = fpRec
-      ? (rawEnd && rawEnd !== outClean ? rawEnd : (inClean || '16:15'))
-      : '16:15';
 
-    const nextArr = arrClean || (fpRec ? '' : '08:30');
+    const nextArr = arrClean || '';
     const nextOut = outClean || '09:00';
-    const nextIn = inClean || (fpRec ? '' : '15:30');
-    const nextEnd = endClean;
 
     setFdOfficeArrivalTime(nextArr);
     setFdOutTime(nextOut);
-    setFdInTime(nextIn);
-    setFdServiceEndTime(nextEnd);
-    setFdHours(calcHoursBetween(nextOut, nextEnd || nextIn) || (fpRec ? '4' : '7.25'));
+    // Stage 1 keeps In / End / Hours blank until post-approval Stage 2 completion
+    setFdInTime('');
+    setFdServiceEndTime('');
+    setFdHours('0');
     setFdHoursManual(false);
     setFdLockInfo({
       fromFingerprint: Boolean(fpRec),
       dateLocked: Boolean(fpRec) && lockDateToo && !isStaffAdmin,
       arrivalLocked: Boolean(arrClean) && !isStaffAdmin,
       outLocked: Boolean(outClean) && !isStaffAdmin,
-      inLocked: Boolean(inClean) && !isStaffAdmin,
-      endLocked: Boolean(rawEnd && rawEnd !== outClean) && !isStaffAdmin,
+      inLocked: false,
+      endLocked: false,
     });
   };
 
@@ -470,30 +464,50 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     }
   };
 
-  const openEditModal = (entry: FieldDutyEntry) => {
+  const openEditModal = (entry: FieldDutyEntry, postApprovalMode = false) => {
+    const matchedFp = attendanceRecords.find((a) => a.userId === entry.userId && a.date === entry.dutyDate);
+    const fpArr = matchedFp ? cleanTimeDisplay(matchedFp.officeArrivalTime) : '';
+    const fpOut = matchedFp ? (cleanTimeDisplay(matchedFp.outTime) || getAutoExitForAttendance(matchedFp)) : '';
+    const fpIn = matchedFp ? cleanTimeDisplay(matchedFp.inTime) : '';
+    const fpRawEnd = matchedFp ? cleanTimeDisplay(matchedFp.serviceEndTime) : '';
+    const fpEnd = fpRawEnd && fpRawEnd !== fpOut ? fpRawEnd : '';
+
+    const resolvedArr = fpArr || cleanTimeDisplay(entry.officeArrivalTime) || '';
+    const resolvedOut = fpOut || cleanTimeDisplay(entry.outTime) || entry.outTime;
+    const resolvedIn = cleanTimeDisplay(entry.inTime) || fpIn || '';
+    const resolvedEnd =
+      cleanTimeDisplay(entry.serviceEndTime) || fpEnd || resolvedIn || (postApprovalMode ? '16:15' : '');
+    const calcHrs =
+      entry.fieldHours > 0
+        ? String(entry.fieldHours)
+        : calcHoursBetween(resolvedOut, resolvedEnd || resolvedIn) || '';
+
     setFdDate(entry.dutyDate);
-    setFdOfficeArrivalTime(cleanTimeDisplay(entry.officeArrivalTime));
-    setFdOutTime(cleanTimeDisplay(entry.outTime) || entry.outTime);
-    setFdInTime(cleanTimeDisplay(entry.inTime));
-    setFdServiceEndTime(cleanTimeDisplay(entry.serviceEndTime) || cleanTimeDisplay(entry.inTime));
-    setFdHours(String(entry.fieldHours));
-    setFdHoursManual(true);
+    setFdOfficeArrivalTime(resolvedArr);
+    setFdOutTime(resolvedOut);
+    setFdInTime(resolvedIn);
+    setFdServiceEndTime(resolvedEnd);
+    setFdHours(calcHrs || '0');
+    setFdHoursManual(entry.fieldHours > 0);
     setFdPurpose(entry.purpose);
     setFdLocation(entry.location);
     setFdApproverId(entry.approveOfficerId || '');
     setFdEditNote(entry.editNote || '');
     setFdError('');
-    const matchedFp = attendanceRecords.find((a) => a.userId === entry.userId && a.date === entry.dutyDate);
     const isSelfPending = entry.userId === currentUser.id && entry.status === 'PENDING' && !isStaffAdmin;
+    const isSelfPostApproval = postApprovalMode && entry.userId === currentUser.id && !isStaffAdmin;
     setFdLockInfo({
       fromFingerprint: Boolean(matchedFp),
-      dateLocked: Boolean(matchedFp) && isSelfPending,
-      arrivalLocked: Boolean(matchedFp && cleanTimeDisplay(matchedFp.officeArrivalTime)) && isSelfPending,
-      outLocked: Boolean(matchedFp && (cleanTimeDisplay(matchedFp.outTime) || getAutoExitForAttendance(matchedFp))) && isSelfPending,
-      inLocked: Boolean(matchedFp && cleanTimeDisplay(matchedFp.inTime)) && isSelfPending,
-      endLocked: Boolean(matchedFp && cleanTimeDisplay(matchedFp.serviceEndTime) && cleanTimeDisplay(matchedFp.serviceEndTime) !== getAutoExitForAttendance(matchedFp)) && isSelfPending,
+      dateLocked: Boolean(matchedFp) && (isSelfPending || isSelfPostApproval),
+      arrivalLocked: Boolean(fpArr) && (isSelfPending || isSelfPostApproval),
+      outLocked: Boolean(fpOut) && (isSelfPending || isSelfPostApproval),
+      inLocked: false,
+      endLocked: false,
     });
-    setEntryModal({ mode: 'EDIT', existing: entry });
+    setEntryModal({
+      mode: postApprovalMode ? 'COMPLETE_POST_APPROVAL' : 'EDIT',
+      existing: entry,
+    });
   };
 
   const handleTimeChange = (field: 'out' | 'in' | 'end', val: string) => {
@@ -527,12 +541,21 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     e.preventDefault();
     if (!entryModal) return;
     setFdError('');
-    const hrs = Number(fdHours);
-    if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 24) {
-      setFdError('Please enter valid Field Duty hours (> 0 and <= 24).');
+    const isStage1 =
+      entryModal.mode === 'CREATE' ||
+      (entryModal.mode === 'EDIT' && entryModal.existing?.status === 'PENDING');
+    const hrs = isStage1 ? 0 : Number(fdHours);
+    if (!isStage1 && (!Number.isFinite(hrs) || hrs <= 0 || hrs > 24)) {
+      setFdError(
+        pickLang(
+          lang,
+          'Please enter return/end time and valid Field Duty hours (> 0 and <= 24).',
+          'ආපසු පැමිණි / සේවා අවසන් වේලාව සහ වලංගු ක්ෂේත්‍ර පැය ගණන (> 0 සහ <= 24) ඇතුළත් කරන්න.'
+        )
+      );
       return;
     }
-    if ((entryModal.mode === 'CREATE' || entryModal.existing?.status === 'PENDING') && !fdApproverId) {
+    if (isStage1 && !fdApproverId) {
       setFdError(
         pickLang(
           lang,
@@ -548,25 +571,38 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
       dutyDate: fdDate,
       officeArrivalTime: fdOfficeArrivalTime.trim() || undefined,
       outTime: fdOutTime,
-      inTime: fdInTime,
-      serviceEndTime: fdServiceEndTime || fdInTime,
-      fieldHours: hrs,
+      inTime: '',
+      serviceEndTime: '',
+      fieldHours: 0,
       purpose: fdPurpose.trim(),
       location: fdLocation.trim(),
       approveOfficerId: fdApproverId,
     };
-    const patchBody = {
-      dutyDate: fdDate,
-      officeArrivalTime: fdOfficeArrivalTime.trim(),
-      outTime: fdOutTime,
-      inTime: fdInTime,
-      serviceEndTime: fdServiceEndTime || fdInTime,
-      fieldHours: hrs,
-      purpose: fdPurpose.trim(),
-      location: fdLocation.trim(),
-      approveOfficerId: fdApproverId,
-      editNote: fdEditNote.trim() || undefined,
-    };
+    const patchBody = isStage1
+      ? {
+          dutyDate: fdDate,
+          officeArrivalTime: fdOfficeArrivalTime.trim(),
+          outTime: fdOutTime,
+          inTime: '',
+          serviceEndTime: '',
+          fieldHours: 0,
+          purpose: fdPurpose.trim(),
+          location: fdLocation.trim(),
+          approveOfficerId: fdApproverId,
+          editNote: fdEditNote.trim() || undefined,
+        }
+      : {
+          dutyDate: fdDate,
+          officeArrivalTime: fdOfficeArrivalTime.trim(),
+          outTime: fdOutTime,
+          inTime: fdInTime.trim(),
+          serviceEndTime: fdServiceEndTime.trim() || fdInTime.trim(),
+          fieldHours: hrs,
+          purpose: fdPurpose.trim(),
+          location: fdLocation.trim(),
+          approveOfficerId: fdApproverId,
+          editNote: fdEditNote.trim() || undefined,
+        };
     try {
       if (entryModal.mode === 'CREATE') {
         if (usePortalFallback) {
@@ -575,14 +611,31 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
           await apiRequest('/api/field-duties', { method: 'POST', body: createBody });
         }
         saveFdApprover(currentUser.id, fdApproverId);
-        setFeedback({ type: 'ok', text: `Field Duty recorded for ${fdDate} (${hrs} hrs).` });
+        setFeedback({
+          type: 'ok',
+          text: pickLang(
+            lang,
+            `Field Duty request submitted for ${fdDate}. You can add Return Time & Hours after approval.`,
+            `${fdDate} සඳහා බැහැර රාජකාරි ඉල්ලීම යොමු කරන ලදී. අනුමැතියෙන් පසු ආපසු පැමිණි වේලාව සහ පැය ගණන සම්පූර්ණ කරන්න.`
+          ),
+        });
       } else if (entryModal.existing) {
         if (usePortalFallback) {
           upsertPortalFieldDuty(patchBody, currentUser, approverOptions, entryModal.existing.id);
         } else {
           await apiRequest(`/api/field-duties/${entryModal.existing.id}`, { method: 'PATCH', body: patchBody });
         }
-        setFeedback({ type: 'ok', text: `Field Duty ${entryModal.existing.refNumber} updated.` });
+        setFeedback({
+          type: 'ok',
+          text:
+            entryModal.mode === 'COMPLETE_POST_APPROVAL'
+              ? pickLang(
+                  lang,
+                  `Return time & hours (${hrs}h) recorded for ${entryModal.existing.refNumber}.`,
+                  `${entryModal.existing.refNumber} සඳහා ආපසු පැමිණි වේලාව සහ පැය (${hrs}h) සම්පූර්ණ කරන ලදී.`
+                )
+              : `Field Duty ${entryModal.existing.refNumber} updated.`,
+        });
       }
       setEntryModal(null);
       onRefresh();
@@ -592,7 +645,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
         if (entryModal.mode === 'CREATE') {
           upsertPortalFieldDuty(createBody, currentUser, approverOptions);
           saveFdApprover(currentUser.id, fdApproverId);
-          setFeedback({ type: 'ok', text: `Field Duty recorded locally for ${fdDate} (${hrs} hrs).` });
+          setFeedback({ type: 'ok', text: `Field Duty submitted locally for ${fdDate}.` });
         } else if (entryModal.existing) {
           upsertPortalFieldDuty(patchBody, currentUser, approverOptions, entryModal.existing.id);
           setFeedback({ type: 'ok', text: `Field Duty ${entryModal.existing.refNumber} updated locally.` });
@@ -1374,10 +1427,18 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                             </div>
                           </td>
                           <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-cyan-300">
-                            <div>{fd.fieldHours}h</div>
-                            <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
-                              ({formatHrsMinsText(fd.fieldHours)})
-                            </div>
+                            {fd.fieldHours > 0 ? (
+                              <>
+                                <div>{fd.fieldHours}h</div>
+                                <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                  ({formatHrsMinsText(fd.fieldHours)})
+                                </div>
+                              </>
+                            ) : (
+                              <span className="inline-block text-[10px] font-sans font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/30">
+                                {pickLang(lang, 'Pending Return', 'ආපසු පැමිණි පසු')}
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-4 max-w-xs">
                             <div className="font-semibold text-slate-900 dark:text-white">{fd.purpose}</div>
@@ -1415,7 +1476,26 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                             )}
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {fd.status === 'APPROVED' && fd.userId === currentUser.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(fd, true)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border ${
+                                    !fd.serviceEndTime || fd.fieldHours <= 0
+                                      ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-500 shadow-sm'
+                                      : 'text-sky-800 dark:text-cyan-200 bg-sky-50 dark:bg-cyan-950/50 hover:bg-sky-100 border-sky-300 dark:border-cyan-500/40'
+                                  }`}
+                                  title={pickLang(lang, 'Record return / end time & calculate hours', 'ආපසු පැමිණි වේලාව සහ පැය ඇතුළත් කරන්න')}
+                                >
+                                  <Clock className="w-3 h-3" />
+                                  <span>
+                                    {!fd.serviceEndTime || fd.fieldHours <= 0
+                                      ? pickLang(lang, 'Complete Return & Hours', 'ආපසු වේලාව / පැය ඇතුළත් කරන්න')
+                                      : pickLang(lang, 'Update Hours', 'වේලා යාවත්කාලීන')}
+                                  </span>
+                                </button>
+                              )}
                               {fd.status === 'APPROVED' && (
                                 <button
                                   type="button"
@@ -1430,7 +1510,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                               {(fd.status === 'PENDING' || canSubjectOfficerEditEntry(fd)) && (
                                 <button
                                   type="button"
-                                  onClick={() => openEditModal(fd)}
+                                  onClick={() => openEditModal(fd, false)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-white/10 hover:bg-white border border-slate-300 dark:border-white/15 rounded-lg"
                                   title={fd.status === 'PENDING' ? 'Edit before approval' : 'Subject Officer edit'}
                                 >
@@ -1555,8 +1635,10 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                       <div className="text-xs text-slate-700 dark:text-slate-200 flex flex-wrap items-center gap-3">
                         <span className="font-mono font-semibold">{fd.dutyDate}</span>
                         <span className="font-mono">
-                          Arr {cleanTimeDisplay(fd.officeArrivalTime) || '—'} · Out {cleanTimeDisplay(fd.outTime) || fd.outTime} → In {cleanTimeDisplay(fd.inTime) || '—'} · End {cleanTimeDisplay(fd.serviceEndTime) || '—'} (
-                          <strong>{fd.fieldHours}h / {formatHrsMinsText(fd.fieldHours)}</strong>)
+                          Out {cleanTimeDisplay(fd.outTime) || fd.outTime}
+                          {fd.fieldHours > 0
+                            ? ` → End ${cleanTimeDisplay(fd.serviceEndTime) || '—'} (${fd.fieldHours}h)`
+                            : ` (${pickLang(lang, 'Return after approval', 'ආපසු වේලාව අනුමැතියෙන් පසු')})`}
                         </span>
                       </div>
                       <div className="text-xs text-slate-600 dark:text-slate-300">
@@ -2075,21 +2157,38 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
         />
       )}
 
-      {/* CREATE / EDIT FIELD DUTY MODAL */}
-      {entryModal && (
+      {/* CREATE / EDIT / POST-APPROVAL COMPLETION FIELD DUTY MODAL */}
+      {entryModal && (() => {
+        const isStage1Modal =
+          entryModal.mode === 'CREATE' ||
+          (entryModal.mode === 'EDIT' && entryModal.existing?.status === 'PENDING');
+        const isPostApprovalComplete = entryModal.mode === 'COMPLETE_POST_APPROVAL';
+        return (
         <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="glass-surface rounded-2xl w-full max-w-xl p-6 space-y-4 my-6">
             <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/10 pb-3">
               <div>
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
                   {entryModal.mode === 'CREATE'
-                    ? pickLang(lang, 'Record Daily Field Duty', 'දෛනික ක්ෂේත්‍ර රාජකාරි බැහැර යාම ඇතුළත් කිරීම', 'தினசரி களக் கடமைப் பதிவு')
-                    : pickLang(lang, `Edit Field Duty (${entryModal.existing?.refNumber})`, `බැහැර රාජකාරිය සංස්කරණය (${entryModal.existing?.refNumber})`)}
+                    ? pickLang(lang, 'Stage 1: Request Field Duty Departure', 'අදියර 1: ක්ෂේත්‍ර රාජකාරි බැහැර යාම ඉල්ලීම', 'கட்டம் 1: களக் கடமை விண்ணப்பம்')
+                    : isPostApprovalComplete
+                      ? pickLang(lang, `Stage 2: Complete Return & Hours (${entryModal.existing?.refNumber})`, `අදියර 2: ආපසු පැමිණි වේලාව සහ පැය (${entryModal.existing?.refNumber})`)
+                      : pickLang(lang, `Edit Field Duty (${entryModal.existing?.refNumber})`, `බැහැර රාජකාරිය සංස්කරණය (${entryModal.existing?.refNumber})`)}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {entryModal.existing && entryModal.existing.status !== 'PENDING'
-                    ? pickLang(lang, 'Post-approval Subject Officer edit (recorded in audit log)', 'අනුමැතියෙන් පසු විෂය නිලධාරි සංස්කරණය (Audit Log හි සටහන් වේ)')
-                    : pickLang(lang, 'Does not count as leave or deduct from leave balances', 'නිවාඩු දින ලෙස නොසැලකේ / නිවාඩු ශේෂයෙන් අඩු නොවේ')}
+                  {isStage1Modal
+                    ? pickLang(
+                        lang,
+                        'Enter Departure Date, Out Time, Purpose, Location & Approving Officer. Arrival/Return & Hours are completed after approval.',
+                        'පිටවන දිනය, වේලාව, රාජකාරිය, ස්ථානය සහ අනුමත කරන නිලධාරියා පමණක් යොදන්න. අනුමැතියෙන් පසු ආපසු වේලාව හා පැය සම්පූර්ණ කරන්න.'
+                      )
+                    : isPostApprovalComplete
+                      ? pickLang(
+                          lang,
+                          'Fingerprint records auto-update Office Arrival / Out / Return times when matched.',
+                          'ඇඟිලි සලකුණු වාර්තා ඇති විට පැමිණි / පිටවූ වේලාවන් ස්වයංක්‍රීයව යාවත්කාලීන වේ.'
+                        )
+                      : pickLang(lang, 'Post-approval Subject Officer edit (recorded in audit log)', 'අනුමැතියෙන් පසු විෂය නිලධාරි සංස්කරණය (Audit Log හි සටහන් වේ)')}
                 </p>
               </div>
               <button
@@ -2108,6 +2207,19 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
             )}
 
             <form onSubmit={handleSubmitEntry} className="space-y-3.5">
+              {!isStage1Modal && fdLockInfo.fromFingerprint && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                  <Fingerprint className="w-4 h-4 shrink-0" />
+                  <span>
+                    {pickLang(
+                      lang,
+                      '✓ Arrival & Out times auto-synced from Biometric Fingerprint attendance record.',
+                      '✓ ඇඟිලි සලකුණු වාර්තාවෙන් කාර්යාල පැමිණි / පිටවූ වේලාවන් ස්වයංක්‍රීයව යාවත්කාලීන වී ඇත.'
+                    )}
+                  </span>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
@@ -2117,26 +2229,11 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                   <input
                     type="date"
                     required
-                    disabled={fdLockInfo.dateLocked}
+                    disabled={fdLockInfo.dateLocked || isPostApprovalComplete}
                     value={fdDate}
                     onChange={(e) => handleFieldDateChange(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
                   />
-                  {entryModal.mode === 'CREATE' && (
-                    <div className={`mt-1 text-[10px] ${matchedFingerprintForModal ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}>
-                      {matchedFingerprintForModal
-                        ? pickLang(
-                            lang,
-                            `✓ Fingerprint locked (${cleanTimeDisplay(matchedFingerprintForModal.officeArrivalTime) || '—'} → ${cleanTimeDisplay(matchedFingerprintForModal.serviceEndTime) || '—'})`,
-                            `✓ ඇඟිලි සලකුණු දිනය/වේලාවන් ස්ථිරයි (${cleanTimeDisplay(matchedFingerprintForModal.officeArrivalTime) || '—'} → ${cleanTimeDisplay(matchedFingerprintForModal.serviceEndTime) || '—'})`
-                          )
-                        : pickLang(
-                            lang,
-                            'No fingerprint record for this date yet — enter times manually',
-                            'මෙම දිනයට ඇඟිලි සලකුණු වාර්තාවක් තවම නැත — අතින් ඇතුළත් කරන්න'
-                          )}
-                    </div>
-                  )}
                   {entryModal.mode === 'CREATE' && myNonFieldLeaveDates.get(fdDate) && (
                     <div className="mt-1 text-[10px] text-amber-700 dark:text-amber-300 font-medium">
                       {pickLang(
@@ -2147,19 +2244,23 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                     </div>
                   )}
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                    {t(lang, 'officeArrivalTime')}
-                    {fdLockInfo.arrivalLocked && <Lock className="inline w-3 h-3 ml-1 text-amber-600" />}
-                  </label>
-                  <input
-                    type="time"
-                    disabled={fdLockInfo.arrivalLocked}
-                    value={fdOfficeArrivalTime}
-                    onChange={(e) => setFdOfficeArrivalTime(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
-                  />
-                </div>
+
+                {!isStage1Modal && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                      {t(lang, 'officeArrivalTime')}
+                      {fdLockInfo.arrivalLocked && <Lock className="inline w-3 h-3 ml-1 text-amber-600" />}
+                    </label>
+                    <input
+                      type="time"
+                      disabled={fdLockInfo.arrivalLocked}
+                      value={fdOfficeArrivalTime}
+                      onChange={(e) => setFdOfficeArrivalTime(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
                     {t(lang, 'outTime')}
@@ -2174,115 +2275,123 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                     className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                    {t(lang, 'inTime')}
-                    {fdLockInfo.inLocked && <Lock className="inline w-3 h-3 ml-1 text-amber-600" />}
-                  </label>
-                  <input
-                    type="time"
-                    disabled={fdLockInfo.inLocked}
-                    value={fdInTime}
-                    onChange={(e) => handleTimeChange('in', e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                    {t(lang, 'serviceEndTime')}
-                    {fdLockInfo.endLocked && <Lock className="inline w-3 h-3 ml-1 text-amber-600" />}
-                  </label>
-                  <input
-                    type="time"
-                    disabled={fdLockInfo.endLocked}
-                    value={fdServiceEndTime}
-                    onChange={(e) => handleTimeChange('end', e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
-                  />
-                </div>
+
+                {!isStage1Modal && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                        {t(lang, 'inTime')} ({pickLang(lang, 'Optional', 'විකල්ප')})
+                        {fdLockInfo.inLocked && <Lock className="inline w-3 h-3 ml-1 text-amber-600" />}
+                      </label>
+                      <input
+                        type="time"
+                        disabled={fdLockInfo.inLocked}
+                        value={fdInTime}
+                        onChange={(e) => handleTimeChange('in', e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                        {t(lang, 'serviceEndTime')} *
+                        {fdLockInfo.endLocked && <Lock className="inline w-3 h-3 ml-1 text-amber-600" />}
+                      </label>
+                      <input
+                        type="time"
+                        required
+                        disabled={fdLockInfo.endLocked}
+                        value={fdServiceEndTime}
+                        onChange={(e) => handleTimeChange('end', e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input disabled:opacity-70"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-                    {t(lang, 'fieldHours')} ({pickLang(lang, 'Hrs & Mins:', 'පැය හා මිනිත්තු:')}{' '}
-                    <strong className="font-mono text-[#1E3A5F] dark:text-cyan-300">
-                      {formatHrsMinsText(Number(fdHours) || 0)}
-                    </strong>
-                    )
-                  </label>
-                  {fdHoursManual && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFdHoursManual(false);
-                        const computed = calcHoursBetween(fdOutTime, fdServiceEndTime || fdInTime);
-                        if (computed) setFdHours(computed);
-                      }}
-                      className="text-[11px] text-cyan-700 dark:text-cyan-300 hover:underline"
-                    >
-                      {pickLang(lang, 'Auto-calculate from Out → End', 'පිටවූ → අවසන් අනුව ස්වයංක්‍රීය ගණනය')}
-                    </button>
-                  )}
+              {!isStage1Modal && (
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
+                      {t(lang, 'fieldHours')} ({pickLang(lang, 'Hrs & Mins:', 'පැය හා මිනිත්තු:')}{' '}
+                      <strong className="font-mono text-[#1E3A5F] dark:text-cyan-300">
+                        {formatHrsMinsText(Number(fdHours) || 0)}
+                      </strong>
+                      )
+                    </label>
+                    {fdHoursManual && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFdHoursManual(false);
+                          const computed = calcHoursBetween(fdOutTime, fdServiceEndTime || fdInTime);
+                          if (computed) setFdHours(computed);
+                        }}
+                        className="text-[11px] text-cyan-700 dark:text-cyan-300 hover:underline"
+                      >
+                        {pickLang(lang, 'Auto-calculate from Out → End', 'පිටවූ → අවසන් අනුව ස්වයංක්‍රීය ගණනය')}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0.25"
+                    max="24"
+                    required
+                    value={fdHours}
+                    onChange={(e) => {
+                      setFdHoursManual(true);
+                      setFdHours(e.target.value);
+                    }}
+                    className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10.5px]">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {pickLang(lang, 'Quick calculate:', 'ක්ෂණික ගණනය:')}
+                    </span>
+                    {calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFdHoursManual(true);
+                          setFdHours(calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime));
+                        }}
+                        className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-900 dark:text-cyan-200 border border-sky-500/30 hover:bg-sky-500/25 font-mono"
+                      >
+                        {pickLang(lang, 'Arrival→End:', 'පැමිණි→අවසන්:')} {calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime)}h (
+                        {formatHrsMinsText(Number(calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime)))})
+                      </button>
+                    )}
+                    {calcHoursBetween(fdOutTime, fdServiceEndTime) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFdHoursManual(false);
+                          setFdHours(calcHoursBetween(fdOutTime, fdServiceEndTime));
+                        }}
+                        className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-900 dark:text-indigo-200 border border-indigo-500/30 hover:bg-indigo-500/25 font-mono"
+                      >
+                        {pickLang(lang, 'Out→End:', 'පිටවූ→අවසන්:')} {calcHoursBetween(fdOutTime, fdServiceEndTime)}h (
+                        {formatHrsMinsText(Number(calcHoursBetween(fdOutTime, fdServiceEndTime)))})
+                      </button>
+                    )}
+                    {calcHoursBetween(fdOutTime, fdInTime) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFdHoursManual(true);
+                          setFdHours(calcHoursBetween(fdOutTime, fdInTime));
+                        }}
+                        className="px-2 py-0.5 rounded bg-slate-500/15 text-slate-800 dark:text-slate-200 border border-slate-400/30 hover:bg-slate-500/25 font-mono"
+                      >
+                        {pickLang(lang, 'Out→Return:', 'පිටවූ→ආපසු:')} {calcHoursBetween(fdOutTime, fdInTime)}h (
+                        {formatHrsMinsText(Number(calcHoursBetween(fdOutTime, fdInTime)))})
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <input
-                  type="number"
-                  step="0.25"
-                  min="0.25"
-                  max="24"
-                  required
-                  value={fdHours}
-                  onChange={(e) => {
-                    setFdHoursManual(true);
-                    setFdHours(e.target.value);
-                  }}
-                  className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input"
-                />
-                <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10.5px]">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    {pickLang(lang, 'Quick calculate:', 'ක්ෂණික ගණනය:')}
-                  </span>
-                  {calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFdHoursManual(true);
-                        setFdHours(calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime));
-                      }}
-                      className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-900 dark:text-cyan-200 border border-sky-500/30 hover:bg-sky-500/25 font-mono"
-                    >
-                      {pickLang(lang, 'Arrival→End:', 'පැමිණි→අවසන්:')} {calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime)}h (
-                      {formatHrsMinsText(Number(calcHoursBetween(fdOfficeArrivalTime, fdServiceEndTime)))})
-                    </button>
-                  )}
-                  {calcHoursBetween(fdOutTime, fdServiceEndTime) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFdHoursManual(false);
-                        setFdHours(calcHoursBetween(fdOutTime, fdServiceEndTime));
-                      }}
-                      className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-900 dark:text-indigo-200 border border-indigo-500/30 hover:bg-indigo-500/25 font-mono"
-                    >
-                      {pickLang(lang, 'Out→End:', 'පිටවූ→අවසන්:')} {calcHoursBetween(fdOutTime, fdServiceEndTime)}h (
-                      {formatHrsMinsText(Number(calcHoursBetween(fdOutTime, fdServiceEndTime)))})
-                    </button>
-                  )}
-                  {calcHoursBetween(fdOutTime, fdInTime) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFdHoursManual(true);
-                        setFdHours(calcHoursBetween(fdOutTime, fdInTime));
-                      }}
-                      className="px-2 py-0.5 rounded bg-slate-500/15 text-slate-800 dark:text-slate-200 border border-slate-400/30 hover:bg-slate-500/25 font-mono"
-                    >
-                      {pickLang(lang, 'Out→Return:', 'පිටවූ→ආපසු:')} {calcHoursBetween(fdOutTime, fdInTime)}h (
-                      {formatHrsMinsText(Number(calcHoursBetween(fdOutTime, fdInTime)))})
-                    </button>
-                  )}
-                </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
@@ -2292,10 +2401,11 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                   type="text"
                   required
                   maxLength={300}
+                  readOnly={isPostApprovalComplete}
                   placeholder={pickLang(lang, 'e.g. Field inspection / GN Division visit / Mobile service', 'උදා: ක්ෂේත්‍ර පරීක්ෂාව / ග්‍රාම නිලධාරී වසම් පරීක්ෂාව / ජංගම සේවය')}
                   value={fdPurpose}
                   onChange={(e) => setFdPurpose(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg glass-input"
+                  className="w-full px-3 py-2 text-sm rounded-lg glass-input read-only:opacity-75"
                 />
               </div>
 
@@ -2307,14 +2417,15 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                   type="text"
                   required
                   maxLength={200}
+                  readOnly={isPostApprovalComplete}
                   placeholder={pickLang(lang, 'e.g. Matara Town East GN Division / Weligama', 'උදා: මාතර නගරය නැගෙනහිර ග්‍රා.නි. වසම / වැලිගම')}
                   value={fdLocation}
                   onChange={(e) => setFdLocation(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg glass-input"
+                  className="w-full px-3 py-2 text-sm rounded-lg glass-input read-only:opacity-75"
                 />
               </div>
 
-              {(entryModal.mode === 'CREATE' || entryModal.existing?.status === 'PENDING') && (
+              {isStage1Modal && (
                 <OfficerAutocomplete
                   label={t(lang, 'fieldApproveOfficer')}
                   optionalNote={pickLang(lang, 'Required', 'අනිවාර්යයි')}
@@ -2359,14 +2470,17 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                   {fdBusy
                     ? t(lang, 'savingBtn')
                     : entryModal.mode === 'CREATE'
-                      ? pickLang(lang, 'Submit Field Duty', 'බැහැර යාම ඉදිරිපත් කරන්න')
-                      : pickLang(lang, 'Save Changes', 'වෙනස්කම් සුරකින්න')}
+                      ? pickLang(lang, 'Submit Field Duty Request', 'බැහැර යාමේ ඉල්ලීම යොමු කරන්න')
+                      : isPostApprovalComplete
+                        ? pickLang(lang, 'Save Return Time & Hours', 'ආපසු වේලාව සහ පැය සුරකින්න')
+                        : pickLang(lang, 'Save Changes', 'වෙනස්කම් සුරකින්න')}
                 </button>
               </div>
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* DELETE PENDING CONFIRM MODAL */}
       {deleteTarget && (

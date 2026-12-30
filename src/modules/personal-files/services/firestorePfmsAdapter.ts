@@ -346,7 +346,9 @@ export const firestorePfmsAdapter = {
 
     const existingNics = new Set(normalizedSaved.map((r) => normalizeNic(r.NIC_NO)).filter(Boolean));
     const existingEmails = new Set(
-      normalizedSaved.map((r) => String(r.EMAIL || '').trim().toLowerCase()).filter(Boolean)
+      normalizedSaved
+        .map((r) => String((r as unknown as Record<string, unknown>).EMAIL || '').trim().toLowerCase())
+        .filter(Boolean)
     );
 
     const merged = [...normalizedSaved];

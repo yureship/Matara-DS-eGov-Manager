@@ -144,6 +144,8 @@ import type {
   WorkStationType,
 } from './types/leave.ts';
 
+import type { CanonicalBranchKey } from '../../utils/canonicalBranches';
+
 type ActiveView =
   | 'dashboard'
   | 'my-leaves'
@@ -161,6 +163,8 @@ export interface LeavePortalUser {
   displayName: string;
   designation?: string;
   division?: string;
+  assignedBranches?: string[];
+  assignedSections?: string[];
   role: string;
   isSuperAdmin?: boolean;
   isSystemAdmin?: boolean;
@@ -172,6 +176,8 @@ export interface LeavePortalStaffMember {
   displayName: string;
   designation?: string;
   staffDivision?: string;
+  assignedBranches?: string[];
+  assignedSections?: string[];
   nic?: string;
   email?: string;
   role?: string;
@@ -194,6 +200,7 @@ export interface LeaveModuleWorkspaceProps {
   portalUser?: LeavePortalUser;
   portalStaffMembers?: LeavePortalStaffMember[];
   onSaveAppsScriptUrl?: (url: string) => Promise<void>;
+  onAssignStaffBranch?: (userIdOrNic: string, branchKey: CanonicalBranchKey) => Promise<void>;
 }
 
 const DEFAULT_PORTAL_LEAVE_RULES: CircularRules = {
@@ -364,6 +371,7 @@ export function LeaveModuleWorkspace({
   portalUser,
   portalStaffMembers = [],
   onSaveAppsScriptUrl,
+  onAssignStaffBranch,
 }: LeaveModuleWorkspaceProps) {
   const [lang, setLang] = useState<Lang>(mainLang);
   const [theme, setTheme] = useState<'light' | 'dark'>(mainTheme);
@@ -533,7 +541,7 @@ export function LeaveModuleWorkspace({
   const [profNic, setProfNic] = useState('');
   const [profEmail, setProfEmail] = useState('');
   const [profDesignation, setProfDesignation] = useState('');
-  const [profDivision, setProfDivision] = useState<DivisionName>('Administration & Establishment');
+  const [profDivision, setProfDivision] = useState<DivisionName>(DEFAULT_DIVISIONS[0]);
   const [profGnDivision, setProfGnDivision] = useState('');
   const [profWorkStation, setProfWorkStation] = useState<WorkStationType | ''>('');
   const [profAppointmentDate, setProfAppointmentDate] = useState('');
@@ -2631,74 +2639,7 @@ export function LeaveModuleWorkspace({
   };
 
   return (
-    <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-clip glass-canvas flex shadow-sm relative">
-      {/* Dark Frosted Glass Sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:flex-col glass-dark-sidebar text-slate-100 shrink-0 no-print">
-        <div className="px-5 py-5 border-b border-white/12 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-white/15 dark:bg-cyan-500/20 border border-white/25 dark:border-cyan-400/35 text-white dark:text-cyan-200 flex items-center justify-center shrink-0">
-            <Building2 className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-display text-sm font-bold text-white truncate">{officeName || 'Matara DS'}</p>
-            <p className="text-xs text-slate-300 truncate">Leave Portal</p>
-          </div>
-        </div>
-
-        <nav className="flex-1 p-3 space-y-1">
-          {navItems
-            .filter((n) => n.show)
-            .map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveView(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 text-xs font-medium rounded-lg transition-all duration-150 ${
-                  activeView === item.id
-                    ? 'bg-white/16 dark:bg-cyan-500/20 text-white border border-white/20 dark:border-cyan-400/35 shadow-sm dark:shadow-[0_0_16px_-4px_rgba(34,211,238,0.4)]'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 truncate">
-                  {item.icon}
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {typeof item.count === 'number' && item.count > 0 && (
-                  <span
-                    className={`font-mono tabular-nums text-xs ${
-                      activeView === item.id
-                        ? 'text-amber-200 dark:text-cyan-200 font-semibold'
-                        : 'text-amber-300 dark:text-cyan-300 font-semibold'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            ))}
-        </nav>
-
-        <div className="p-4 border-t border-white/12 space-y-3 bg-slate-950/25">
-          <div className="flex items-center gap-2.5 text-xs">
-            <StaffAvatar name={currentUser.fullName} avatarUrl={currentUser.avatarUrl} size="sm" />
-            <div className="min-w-0">
-              <p className="font-semibold text-white truncate">{currentUser.fullName}</p>
-              <p className="text-slate-300 truncate">
-                {currentUser.employeeCode
-                  ? `${currentUser.employeeCode} · `
-                  : currentUser.username
-                    ? `@${currentUser.username} · `
-                    : ''}
-                {currentUser.role}
-                {currentUser.isClaimOfficer ? ` · ${t(lang, 'claimOfficerLabel')}` : ''}
-                {currentUser.isFinancialOfficer ? ' · Pay Rec' : ''}
-                {currentUser.isPayApproveOfficer ? ' · Pay App' : ''}
-                {currentUser.isAccountsBranchOfficer ? ' · Accounts 35A' : ''}
-                {currentUser.isAccountant ? ' · Accountant' : ''}
-              </p>
-            </div>
-          </div>
-        </div>
-      </aside>
+    <div className="min-h-[720px] rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-clip glass-canvas flex flex-col shadow-sm relative">
 
       {/* Mobile Dark Glass Drawer */}
       {mobileNavOpen && (
@@ -2880,6 +2821,54 @@ export function LeaveModuleWorkspace({
             </button>
           </div>
         </header>
+
+        {/* Top Horizontal Navigation Strip (Matching Hall Reservation Layout) */}
+        <div className="no-print bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto flex-1">
+            {navItems
+              .filter((n) => n.show)
+              .map((item) => {
+                const isAct = activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveView(item.id)}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                      isAct
+                        ? 'bg-[#1E3A5F] dark:bg-cyan-600 text-white shadow-sm'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                    {typeof item.count === 'number' && item.count > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md font-mono tabular-nums text-[10px] font-bold ${
+                          isAct
+                            ? 'bg-white/20 text-white'
+                            : 'bg-amber-500/20 text-amber-800 dark:text-cyan-300'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 shrink-0">
+            <StaffAvatar name={currentUser.fullName} avatarUrl={currentUser.avatarUrl} size="sm" />
+            <div className="leading-tight max-w-[180px]">
+              <div className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
+                {currentUser.fullName}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-cyan-300 truncate">
+                {currentUser.employeeCode || currentUser.role}
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Main Viewport */}
         <main className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto space-y-4 sm:space-y-6 no-print">
@@ -4675,6 +4664,7 @@ export function LeaveModuleWorkspace({
               auditLogs={auditLogs}
               lang={lang}
               onRefresh={() => loadWorkspaceData()}
+              onAssignStaffBranch={onAssignStaffBranch}
             />
           )}
 
