@@ -1337,6 +1337,48 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "districtId", "officerName", "rating", "createdDate", "createdAt"]
+    },
+    "CustomerFeedbackRecord": {
+      "title": "CustomerFeedbackRecord",
+      "description": "Public citizen satisfaction feedback submitted via Web Portal, Tablet Kiosk, or Excel import.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "branchLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "officerName": { "type": "string", "maxLength": 150 },
+        "officerDesignation": { "type": "string", "maxLength": 150 },
+        "visitCount": { "type": "number" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "serviceQualityRating": { "type": "number" },
+        "staffBehaviorRating": { "type": "number" },
+        "citizenName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "citizenPhone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "comment": { "type": "string", "maxLength": 600 },
+        "source": { "type": "string", "enum": ["public_portal", "tablet_kiosk", "excel_import"] },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "year": { "type": "number" },
+        "month": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "branchId", "branchLabel", "visitCount", "taskTitle", "serviceQualityRating", "staffBehaviorRating", "citizenName", "citizenPhone", "source", "createdDate", "year", "month", "createdAt"]
+    },
+    "PublicBranchOfficerEntry": {
+      "title": "PublicBranchOfficerEntry",
+      "description": "PII-free public mirror of active officers per canonical branch for citizen feedback selection.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "uid", "name", "designation", "branchId", "updatedAt"]
     }
   },
   "firestore": {
@@ -1519,6 +1561,14 @@
     "/service_ratings/{ratingId}": {
       "schema": { "$ref": "#/entities/ServiceRatingRecord" },
       "description": "Public citizen service ratings collected via Name Board QR scans."
+    },
+    "/customer_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/CustomerFeedbackRecord" },
+      "description": "Public citizen satisfaction feedback submissions (PII-protected; staff-only reads)."
+    },
+    "/public_branch_officers/{entryId}": {
+      "schema": { "$ref": "#/entities/PublicBranchOfficerEntry" },
+      "description": "PII-free public officer directory mirror per canonical branch for feedback forms."
     }
   }
 }

@@ -7,6 +7,19 @@ service cloud.firestore {
     }
 
     // --- Primitive Helpers ---
+
+    function reqStr(d, k, lo, hi) {
+      return (k in d) && d[k] is string && d[k].size() >= lo && d[k].size() <= hi;
+    }
+
+    function optStr(d, k, hi) {
+      return !(k in d) || (d[k] is string && d[k].size() <= hi);
+    }
+
+    function canAdminDeleteInOffice() {
+      return isSuperAdmin() || isSystemAdmin() || (isExecutiveStaff() && existing().officeId == staffOfficeId());
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -148,9 +161,9 @@ service cloud.firestore {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
         data.keys().hasOnly(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
         isValidId(data.uid) &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
-        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
-        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        reqStr(data, 'email', 3, 200) &&
+        reqStr(data, 'displayName', 1, 150) &&
+        reqStr(data, 'addedBy', 1, 128) &&
         data.createdAt is timestamp;
     }
 
@@ -173,17 +186,17 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
-        (!('nic' in data) || (data.nic is string && data.nic.size() <= 20)) &&
+        reqStr(data, 'email', 3, 200) &&
+        optStr(data, 'nic', 20) &&
         (!('authType' in data) || (data.authType in ['google', 'email', 'nic_password'])) &&
-        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 150 &&
-        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 120 &&
-        (!('staffDivision' in data) || (data.staffDivision is string && data.staffDivision.size() <= 120)) &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        reqStr(data, 'displayName', 1, 150) &&
+        reqStr(data, 'designation', 1, 120) &&
+        optStr(data, 'staffDivision', 120) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         (!('officeType' in data) || (data.officeType in ['divisional', 'district', 'national'])) &&
-        (!('parentDistrictOfficeId' in data) || (data.parentDistrictOfficeId is string && data.parentDistrictOfficeId.size() <= 64)) &&
-        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 15000)) &&
+        optStr(data, 'parentDistrictOfficeId', 64) &&
+        optStr(data, 'photoURL', 15000) &&
         data.role in [
           'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
           'administrative_officer', 'divisional_secretary', 'assistant_ds',
@@ -257,13 +270,13 @@ service cloud.firestore {
           'qrCode', 'rehabPlan', 'officeId', 'districtId', 'createdByUid', 'createdByName', 'updatedByUid',
           'createdAt', 'updatedAt'
         ]) &&
-        data.serialNo is string && data.serialNo.size() >= 1 && data.serialNo.size() <= 32 &&
-        data.fileNo is string && data.fileNo.size() >= 1 && data.fileNo.size() <= 64 &&
-        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        reqStr(data, 'serialNo', 1, 32) &&
+        reqStr(data, 'fileNo', 1, 64) &&
+        reqStr(data, 'name', 1, 150) &&
         data.guardianName is string && data.guardianName.size() <= 150 &&
-        data.address is string && data.address.size() >= 1 && data.address.size() <= 300 &&
+        reqStr(data, 'address', 1, 300) &&
         data.gnDivision is string && data.gnDivision.size() <= 100 &&
-        data.disabilityStatus is string && data.disabilityStatus.size() >= 1 && data.disabilityStatus.size() <= 120 &&
+        reqStr(data, 'disabilityStatus', 1, 120) &&
         data.beneficiaryGroup in ['disabled', 'elderly', 'both'] &&
         data.phone is string && data.phone.size() <= 30 &&
         data.nic is string && data.nic.size() <= 20 &&
@@ -271,10 +284,10 @@ service cloud.firestore {
         data.gender in ['Male', 'Female', 'Other'] &&
         data.qrCode is string && data.qrCode.size() <= 64 &&
         data.rehabPlan is string && data.rehabPlan.size() <= 500 &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.createdByUid) &&
-        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        reqStr(data, 'createdByName', 1, 150) &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -292,19 +305,19 @@ service cloud.firestore {
           'remarks', 'officeId', 'districtId', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.beneficiaryId) &&
-        data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 150 &&
+        reqStr(data, 'beneficiaryName', 1, 150) &&
         data.beneficiaryNic is string && data.beneficiaryNic.size() <= 20 &&
         data.serviceCategory in ['allowance', 'equipment', 'housing_aid', 'rehabilitation'] &&
-        data.serviceTitle is string && data.serviceTitle.size() >= 1 && data.serviceTitle.size() <= 150 &&
-        data.amountOrQty is string && data.amountOrQty.size() >= 1 && data.amountOrQty.size() <= 64 &&
+        reqStr(data, 'serviceTitle', 1, 150) &&
+        reqStr(data, 'amountOrQty', 1, 64) &&
         (data.numericAmount is int || data.numericAmount is float) && data.numericAmount >= 0 &&
         data.status in ['requested', 'approved', 'disbursed', 'completed', 'rejected'] &&
-        data.dateIssued is string && data.dateIssued.size() >= 1 && data.dateIssued.size() <= 20 &&
+        reqStr(data, 'dateIssued', 1, 20) &&
         data.remarks is string && data.remarks.size() <= 500 &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.handledByUid) &&
-        data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
+        reqStr(data, 'handledByName', 1, 150) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -322,10 +335,10 @@ service cloud.firestore {
           'actionPlanStatus', 'progressReportStatus', 'lastAgmDate', 'status',
           'officeId', 'districtId', 'handledByUid', 'handledByName', 'createdAt', 'updatedAt'
         ]) &&
-        data.orgName is string && data.orgName.size() >= 1 && data.orgName.size() <= 180 &&
-        data.regNo is string && data.regNo.size() >= 1 && data.regNo.size() <= 64 &&
+        reqStr(data, 'orgName', 1, 180) &&
+        reqStr(data, 'regNo', 1, 64) &&
         data.regDate is string && data.regDate.size() <= 20 &&
-        data.address is string && data.address.size() >= 1 && data.address.size() <= 300 &&
+        reqStr(data, 'address', 1, 300) &&
         data.gnDivision is string && data.gnDivision.size() <= 100 &&
         data.registrationScope in ['ds', 'district', 'national', 'foreign'] &&
         data.presidentInfo is string && data.presidentInfo.size() <= 180 &&
@@ -336,10 +349,10 @@ service cloud.firestore {
         data.progressReportStatus is string && data.progressReportStatus.size() <= 100 &&
         data.lastAgmDate is string && data.lastAgmDate.size() <= 64 &&
         data.status in ['active', 'pending_renewal', 'inactive'] &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.handledByUid) &&
-        data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
+        reqStr(data, 'handledByName', 1, 150) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -360,20 +373,20 @@ service cloud.firestore {
           'women_dev', 'child_protection', 'medical_destitute',
           'vocational_livelihood', 'field_inspection'
         ] &&
-        data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 64 &&
-        data.beneficiaryOrEntityName is string && data.beneficiaryOrEntityName.size() >= 1 && data.beneficiaryOrEntityName.size() <= 180 &&
+        reqStr(data, 'referenceNo', 1, 64) &&
+        reqStr(data, 'beneficiaryOrEntityName', 1, 180) &&
         data.nicOrId is string && data.nicOrId.size() <= 40 &&
         data.phone is string && data.phone.size() <= 30 &&
         data.gnDivision is string && data.gnDivision.size() <= 100 &&
-        data.programDetail is string && data.programDetail.size() >= 1 && data.programDetail.size() <= 200 &&
+        reqStr(data, 'programDetail', 1, 200) &&
         data.amountOrMetric is string && data.amountOrMetric.size() <= 80 &&
         data.status in ['pending', 'verified', 'active', 'completed', 'referred'] &&
-        data.recordDate is string && data.recordDate.size() >= 1 && data.recordDate.size() <= 20 &&
+        reqStr(data, 'recordDate', 1, 20) &&
         data.remarks is string && data.remarks.size() <= 500 &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.handledByUid) &&
-        data.handledByName is string && data.handledByName.size() >= 1 && data.handledByName.size() <= 150 &&
+        reqStr(data, 'handledByName', 1, 150) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -386,19 +399,19 @@ service cloud.firestore {
           'sectionId', 'subSectionId', 'subSectionTitle', 'sourceFileName', 'isCustomSubSection',
           'officeId', 'districtId', 'createdByUid', 'columns', 'updatedByUid', 'updatedByName', 'updatedAt'
         ]) &&
-        data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
-        data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
-        (!('subSectionTitle' in data) || (data.subSectionTitle is string && data.subSectionTitle.size() <= 140)) &&
-        (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 160)) &&
+        reqStr(data, 'sectionId', 2, 8) &&
+        reqStr(data, 'subSectionId', 1, 40) &&
+        optStr(data, 'subSectionTitle', 140) &&
+        optStr(data, 'sourceFileName', 160) &&
         (!('isCustomSubSection' in data) || data.isCustomSubSection is bool) &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
-        (!('createdByUid' in data) || (data.createdByUid is string && data.createdByUid.size() <= 128)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
+        optStr(data, 'createdByUid', 128) &&
         data.columns is list &&
         data.columns.size() <= 40 &&
         (data.columns.size() == 0 || data.columns[0] is map) &&
         isValidId(data.updatedByUid) &&
-        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 150 &&
+        reqStr(data, 'updatedByName', 1, 150) &&
         data.updatedAt is timestamp;
     }
 
@@ -416,24 +429,24 @@ service cloud.firestore {
           'submittedByUid', 'submittedByName', 'submittedByDesignation',
           'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
-        data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
-        data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
-        data.referenceNo is string && data.referenceNo.size() >= 1 && data.referenceNo.size() <= 80 &&
-        data.titleOrName is string && data.titleOrName.size() >= 1 && data.titleOrName.size() <= 200 &&
+        reqStr(data, 'sectionId', 2, 8) &&
+        reqStr(data, 'subSectionId', 1, 40) &&
+        reqStr(data, 'referenceNo', 1, 80) &&
+        reqStr(data, 'titleOrName', 1, 200) &&
         data.nicOrRegNo is string && data.nicOrRegNo.size() <= 40 &&
         data.gnDivision is string && data.gnDivision.size() <= 100 &&
-        data.recordDate is string && data.recordDate.size() >= 4 && data.recordDate.size() <= 20 &&
+        reqStr(data, 'recordDate', 4, 20) &&
         data.recordYear is string && data.recordYear.size() <= 8 &&
         data.recordMonth is string && data.recordMonth.size() <= 8 &&
         (data.numericValue is int || data.numericValue is float) && data.numericValue >= 0 &&
         data.status in ['pending', 'in_progress', 'approved', 'completed', 'rejected'] &&
         data.remarks is string && data.remarks.size() <= 600 &&
         data.dynamicFields is map && data.dynamicFields.keys().size() <= 40 &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.submittedByUid) &&
-        data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
-        (!('submittedByDesignation' in data) || (data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120)) &&
+        reqStr(data, 'submittedByName', 1, 150) &&
+        optStr(data, 'submittedByDesignation', 120) &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -453,24 +466,24 @@ service cloud.firestore {
           'status', 'remarks', 'recordDate', 'officeId', 'districtId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officerUid) &&
-        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
-        data.officerDesignation is string && data.officerDesignation.size() >= 1 && data.officerDesignation.size() <= 120 &&
-        data.officerRole is string && data.officerRole.size() >= 1 && data.officerRole.size() <= 40 &&
-        data.sectionId is string && data.sectionId.size() >= 2 && data.sectionId.size() <= 8 &&
-        data.subSectionId is string && data.subSectionId.size() >= 1 && data.subSectionId.size() <= 40 &&
-        data.periodYear is string && data.periodYear.size() >= 4 && data.periodYear.size() <= 8 &&
-        data.periodMonth is string && data.periodMonth.size() >= 1 && data.periodMonth.size() <= 8 &&
+        reqStr(data, 'officerName', 1, 150) &&
+        reqStr(data, 'officerDesignation', 1, 120) &&
+        reqStr(data, 'officerRole', 1, 40) &&
+        reqStr(data, 'sectionId', 2, 8) &&
+        reqStr(data, 'subSectionId', 1, 40) &&
+        reqStr(data, 'periodYear', 4, 8) &&
+        reqStr(data, 'periodMonth', 1, 8) &&
         (!('periodType' in data) || data.periodType in ['annual', 'quarterly', 'monthly']) &&
         (!('periodQuarter' in data) || data.periodQuarter in ['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4']) &&
-        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 200 &&
+        reqStr(data, 'taskTitle', 1, 200) &&
         (data.targetCount is int || data.targetCount is float) && data.targetCount >= 0 &&
         (data.completedCount is int || data.completedCount is float) && data.completedCount >= 0 &&
         (data.progressPercent is int || data.progressPercent is float) && data.progressPercent >= 0 && data.progressPercent <= 100 &&
         data.status in ['not_started', 'in_progress', 'completed', 'delayed'] &&
         data.remarks is string && data.remarks.size() <= 500 &&
-        data.recordDate is string && data.recordDate.size() >= 4 && data.recordDate.size() <= 20 &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        reqStr(data, 'recordDate', 4, 20) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -485,20 +498,20 @@ service cloud.firestore {
           'action', 'targetType', 'targetId', 'details', 'officeId', 'districtId', 'createdAt'
         ]) &&
         isValidId(data.actorUid) &&
-        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
-        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
+        reqStr(data, 'actorEmail', 3, 200) &&
+        reqStr(data, 'actorName', 1, 150) &&
         data.actorRole in [
           'officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer',
           'administrative_officer', 'divisional_secretary', 'assistant_ds',
           'district_secretary', 'district_admin', 'system_admin', 'super_admin'
         ] &&
         data.actorTier in ['staff', 'super_admin'] &&
-        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
-        data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 64 &&
-        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        reqStr(data, 'action', 1, 120) &&
+        reqStr(data, 'targetType', 1, 64) &&
+        reqStr(data, 'targetId', 1, 128) &&
         data.details is string && data.details.size() <= 500 &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         data.createdAt is timestamp;
     }
 
@@ -510,8 +523,8 @@ service cloud.firestore {
           'sectionId', 'ownerEmail', 'spreadsheetId', 'sheetTitle', 'appsScriptUrl',
           'discoveredTabs', 'lastSyncedAt', 'updatedByUid', 'updatedAt'
         ]) &&
-        (!('sectionId' in data) || (data.sectionId is string && data.sectionId.size() <= 16)) &&
-        (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 200)) &&
+        optStr(data, 'sectionId', 16) &&
+        optStr(data, 'ownerEmail', 200) &&
         data.spreadsheetId is string && data.spreadsheetId.size() <= 200 &&
         data.sheetTitle is string && data.sheetTitle.size() <= 120 &&
         data.appsScriptUrl is string && data.appsScriptUrl.size() <= 350 &&
@@ -555,14 +568,14 @@ service cloud.firestore {
           'districtName', 'provinceName', 'officeCode', 'defaultTempPassword',
           'logoUrl', 'defaultGnCount', 'updatedByUid', 'updatedAt'
         ]) &&
-        data.appTitle is string && data.appTitle.size() >= 2 && data.appTitle.size() <= 120 &&
+        reqStr(data, 'appTitle', 2, 120) &&
         data.officeNameSi is string && data.officeNameSi.size() <= 200 &&
         data.officeNameEn is string && data.officeNameEn.size() <= 200 &&
         data.officeNameTa is string && data.officeNameTa.size() <= 200 &&
         data.districtName is string && data.districtName.size() <= 100 &&
         data.provinceName is string && data.provinceName.size() <= 100 &&
         data.officeCode is string && data.officeCode.size() <= 40 &&
-        data.defaultTempPassword is string && data.defaultTempPassword.size() >= 6 && data.defaultTempPassword.size() <= 64 &&
+        reqStr(data, 'defaultTempPassword', 6, 64) &&
         (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 50000 && (
           data.logoUrl.size() == 0 ||
           data.logoUrl.matches('^https://.*') ||
@@ -590,20 +603,20 @@ service cloud.firestore {
           'action_plan', 'strategic_plan', 'activity_plan', 'procurement_plan',
           'post_mail', 'inventory', 'maintenance'
         ] &&
-        (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 48)) &&
-        data.planYear is string && data.planYear.size() >= 1 && data.planYear.size() <= 16 &&
+        optStr(data, 'subCategory', 48) &&
+        reqStr(data, 'planYear', 1, 16) &&
         (!('periodScope' in data) || data.periodScope in ['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4']) &&
-        (!('linkedSourceId' in data) || (data.linkedSourceId is string && data.linkedSourceId.size() <= 128)) &&
-        (!('linkedSourceTitle' in data) || (data.linkedSourceTitle is string && data.linkedSourceTitle.size() <= 200)) &&
-        data.divisionName is string && data.divisionName.size() >= 1 && data.divisionName.size() <= 120 &&
-        data.titleOrItem is string && data.titleOrItem.size() >= 1 && data.titleOrItem.size() <= 200 &&
+        optStr(data, 'linkedSourceId', 128) &&
+        optStr(data, 'linkedSourceTitle', 200) &&
+        reqStr(data, 'divisionName', 1, 120) &&
+        reqStr(data, 'titleOrItem', 1, 200) &&
         data.fields is map && data.fields.keys().size() <= 40 &&
         data.status in ['draft', 'submitted', 'approved', 'final'] &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.submittedByUid) &&
-        data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
-        (!('submittedByDesignation' in data) || (data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120)) &&
+        reqStr(data, 'submittedByName', 1, 150) &&
+        optStr(data, 'submittedByDesignation', 120) &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -620,18 +633,18 @@ service cloud.firestore {
           'officeId', 'districtId',
           'updatedByUid', 'updatedByName', 'updatedByDesignation', 'finalApprovedBy', 'updatedAt'
         ]) &&
-        data.reportYear is string && data.reportYear.size() >= 4 && data.reportYear.size() <= 8 &&
-        data.chapterNo is string && data.chapterNo.size() >= 1 && data.chapterNo.size() <= 8 &&
-        data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 180 &&
-        data.divisionName is string && data.divisionName.size() >= 1 && data.divisionName.size() <= 120 &&
+        reqStr(data, 'reportYear', 4, 8) &&
+        reqStr(data, 'chapterNo', 1, 8) &&
+        reqStr(data, 'chapterTitle', 1, 180) &&
+        reqStr(data, 'divisionName', 1, 120) &&
         data.narrativeText is string && data.narrativeText.size() <= 12000 &&
         data.columns is list && data.columns.size() <= 40 &&
         (data.columns.size() == 0 || data.columns[0] is map) &&
         data.rows is list && data.rows.size() <= 120 &&
         (data.rows.size() == 0 || data.rows[0] is map) &&
         data.status in ['draft', 'submitted', 'compiled', 'final'] &&
-        (!('assignedUid' in data) || (data.assignedUid is string && data.assignedUid.size() <= 128)) &&
-        (!('assignedName' in data) || (data.assignedName is string && data.assignedName.size() <= 150)) &&
+        optStr(data, 'assignedUid', 128) &&
+        optStr(data, 'assignedName', 150) &&
         (!('assignedUids' in data) || (
           data.assignedUids is list &&
           data.assignedUids.size() <= 20 &&
@@ -642,12 +655,12 @@ service cloud.firestore {
           data.assignedOfficers.size() <= 20 &&
           (data.assignedOfficers.size() == 0 || data.assignedOfficers[0] is map)
         )) &&
-        (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 64)) &&
-        (!('districtId' in data) || (data.districtId is string && data.districtId.size() <= 64)) &&
+        optStr(data, 'officeId', 64) &&
+        optStr(data, 'districtId', 64) &&
         isValidId(data.updatedByUid) &&
-        data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 150 &&
-        (!('updatedByDesignation' in data) || (data.updatedByDesignation is string && data.updatedByDesignation.size() <= 120)) &&
-        (!('finalApprovedBy' in data) || (data.finalApprovedBy is string && data.finalApprovedBy.size() <= 150)) &&
+        reqStr(data, 'updatedByName', 1, 150) &&
+        optStr(data, 'updatedByDesignation', 120) &&
+        optStr(data, 'finalApprovedBy', 150) &&
         data.updatedAt is timestamp;
     }
 
@@ -665,16 +678,16 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.officeCode is string && data.officeCode.size() <= 40 &&
         data.officeType in ['divisional', 'district', 'national'] &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.provinceName is string && data.provinceName.size() <= 100 &&
         data.nameSi is string && data.nameSi.size() <= 200 &&
-        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 200 &&
+        reqStr(data, 'nameEn', 1, 200) &&
         data.nameTa is string && data.nameTa.size() <= 200 &&
-        data.parentDistrictOfficeId is string && data.parentDistrictOfficeId.size() >= 1 && data.parentDistrictOfficeId.size() <= 64 &&
+        reqStr(data, 'parentDistrictOfficeId', 1, 64) &&
         data.gnDivisions is list && data.gnDivisions.size() <= 400 &&
         (data.gnDivisions.size() == 0 || (data.gnDivisions[0] is string && data.gnDivisions[0].size() <= 120)) &&
-        data.defaultTempPassword is string && data.defaultTempPassword.size() >= 6 && data.defaultTempPassword.size() <= 64 &&
-        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 50000)) &&
+        reqStr(data, 'defaultTempPassword', 6, 64) &&
+        optStr(data, 'logoUrl', 50000) &&
         data.status in ['active', 'inactive'] &&
         isValidId(data.createdByUid) &&
         data.createdAt is timestamp &&
@@ -696,12 +709,12 @@ service cloud.firestore {
           'reviewedByUid', 'reviewedByName', 'reviewRemarks', 'qrVerifyCode', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'officeName', 1, 200) &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.parentDistrictOfficeId) &&
         data.submissionType in ['admin_report', 'governance_plan', 'resource_profile', 'progress_summary'] &&
-        data.referenceTitle is string && data.referenceTitle.size() >= 1 && data.referenceTitle.size() <= 200 &&
-        data.reportYear is string && data.reportYear.size() >= 1 && data.reportYear.size() <= 16 &&
+        reqStr(data, 'referenceTitle', 1, 200) &&
+        reqStr(data, 'reportYear', 1, 16) &&
         data.periodScope is string && data.periodScope.size() <= 16 &&
         data.divisionName is string && data.divisionName.size() <= 120 &&
         data.payloadSummary is string && data.payloadSummary.size() <= 12000 &&
@@ -712,12 +725,12 @@ service cloud.firestore {
         )) &&
         data.status in ['submitted_to_district', 'under_district_review', 'district_accepted', 'returned_for_revision'] &&
         isValidId(data.submittedByUid) &&
-        data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 150 &&
+        reqStr(data, 'submittedByName', 1, 150) &&
         data.submittedByDesignation is string && data.submittedByDesignation.size() <= 120 &&
-        (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
-        (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 150)) &&
-        (!('reviewRemarks' in data) || (data.reviewRemarks is string && data.reviewRemarks.size() <= 1000)) &&
-        data.qrVerifyCode is string && data.qrVerifyCode.size() >= 4 && data.qrVerifyCode.size() <= 64 &&
+        optStr(data, 'reviewedByUid', 128) &&
+        optStr(data, 'reviewedByName', 150) &&
+        optStr(data, 'reviewRemarks', 1000) &&
+        reqStr(data, 'qrVerifyCode', 4, 64) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -737,26 +750,26 @@ service cloud.firestore {
           'reviewedByUid', 'reviewedByName', 'districtRemarks', 'qrVerifyCode', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'officeName', 1, 200) &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.parentDistrictOfficeId) &&
-        (!('officerUid' in data) || (data.officerUid is string && data.officerUid.size() <= 128)) &&
-        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
+        optStr(data, 'officerUid', 128) &&
+        reqStr(data, 'officerName', 1, 150) &&
         data.officerNic is string && data.officerNic.size() <= 30 &&
         data.officerDesignation is string && data.officerDesignation.size() <= 120 &&
-        data.leaveType is string && data.leaveType.size() >= 1 && data.leaveType.size() <= 64 &&
-        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
-        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        reqStr(data, 'leaveType', 1, 64) &&
+        reqStr(data, 'startDate', 4, 20) &&
+        reqStr(data, 'endDate', 4, 20) &&
         (data.workingDays is int || data.workingDays is float) && data.workingDays >= 0 &&
         data.reason is string && data.reason.size() <= 1000 &&
         data.dsRecommendationNote is string && data.dsRecommendationNote.size() <= 1000 &&
         isValidId(data.recommendedByUid) &&
-        data.recommendedByName is string && data.recommendedByName.size() >= 1 && data.recommendedByName.size() <= 150 &&
+        reqStr(data, 'recommendedByName', 1, 150) &&
         data.status in ['forwarded_to_district', 'district_approved', 'district_returned', 'district_rejected'] &&
-        (!('reviewedByUid' in data) || (data.reviewedByUid is string && data.reviewedByUid.size() <= 128)) &&
-        (!('reviewedByName' in data) || (data.reviewedByName is string && data.reviewedByName.size() <= 150)) &&
-        (!('districtRemarks' in data) || (data.districtRemarks is string && data.districtRemarks.size() <= 1000)) &&
-        data.qrVerifyCode is string && data.qrVerifyCode.size() >= 4 && data.qrVerifyCode.size() <= 64 &&
+        optStr(data, 'reviewedByUid', 128) &&
+        optStr(data, 'reviewedByName', 150) &&
+        optStr(data, 'districtRemarks', 1000) &&
+        reqStr(data, 'qrVerifyCode', 4, 64) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -775,19 +788,19 @@ service cloud.firestore {
         ]) &&
         data.transferCategory in ['staff', 'official_file', 'leave_balance'] &&
         isValidId(data.sourceOfficeId) &&
-        data.sourceOfficeName is string && data.sourceOfficeName.size() >= 1 && data.sourceOfficeName.size() <= 200 &&
+        reqStr(data, 'sourceOfficeName', 1, 200) &&
         isValidId(data.targetOfficeId) &&
-        data.targetOfficeName is string && data.targetOfficeName.size() >= 1 && data.targetOfficeName.size() <= 200 &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.subjectName is string && data.subjectName.size() >= 1 && data.subjectName.size() <= 200 &&
+        reqStr(data, 'targetOfficeName', 1, 200) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'subjectName', 1, 200) &&
         data.referenceCode is string && data.referenceCode.size() <= 64 &&
         data.details is string && data.details.size() <= 1000 &&
         data.status in ['pending_acceptance', 'accepted', 'rejected'] &&
         isValidId(data.initiatedByUid) &&
-        data.initiatedByName is string && data.initiatedByName.size() >= 1 && data.initiatedByName.size() <= 150 &&
-        (!('actionedByUid' in data) || (data.actionedByUid is string && data.actionedByUid.size() <= 128)) &&
-        (!('actionedByName' in data) || (data.actionedByName is string && data.actionedByName.size() <= 150)) &&
-        data.qrVerifyCode is string && data.qrVerifyCode.size() >= 4 && data.qrVerifyCode.size() <= 64 &&
+        reqStr(data, 'initiatedByName', 1, 150) &&
+        optStr(data, 'actionedByUid', 128) &&
+        optStr(data, 'actionedByName', 150) &&
+        reqStr(data, 'qrVerifyCode', 4, 64) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -803,10 +816,10 @@ service cloud.firestore {
           'docTitle', 'subjectName', 'approvedByUid', 'approvedByName',
           'approvedByDesignation', 'approvedAtIso', 'summaryNote', 'status', 'createdAt'
         ]) &&
-        data.verifyCode is string && data.verifyCode.size() >= 4 && data.verifyCode.size() <= 64 &&
+        reqStr(data, 'verifyCode', 4, 64) &&
         isValidId(data.officeId) &&
-        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'officeName', 1, 200) &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.docType in [
           'leave_advice', 'podu_190', 'general_177', 'podu_35a', 'field_duty',
           'monthly_diary', 'letter_ao', 'duty_approval',
@@ -814,10 +827,10 @@ service cloud.firestore {
           'ofms_handover', 'district_submission', 'leave_escalation', 'inter_office_transfer'
         ] &&
         data.docRef is string && data.docRef.size() <= 120 &&
-        data.docTitle is string && data.docTitle.size() >= 1 && data.docTitle.size() <= 200 &&
+        reqStr(data, 'docTitle', 1, 200) &&
         data.subjectName is string && data.subjectName.size() <= 180 &&
         isValidId(data.approvedByUid) &&
-        data.approvedByName is string && data.approvedByName.size() >= 1 && data.approvedByName.size() <= 150 &&
+        reqStr(data, 'approvedByName', 1, 150) &&
         data.approvedByDesignation is string && data.approvedByDesignation.size() <= 120 &&
         data.approvedAtIso is string && data.approvedAtIso.size() <= 40 &&
         data.summaryNote is string && data.summaryNote.size() <= 500 &&
@@ -836,23 +849,23 @@ service cloud.firestore {
           'isRead', 'readByUids', 'createdByUid', 'createdByName', 'createdAt'
         ]) &&
         isValidId(data.targetOfficeId) &&
-        data.targetDistrictId is string && data.targetDistrictId.size() >= 1 && data.targetDistrictId.size() <= 64 &&
-        (!('targetRole' in data) || (data.targetRole is string && data.targetRole.size() <= 64)) &&
-        (!('targetUid' in data) || (data.targetUid is string && data.targetUid.size() <= 128)) &&
+        reqStr(data, 'targetDistrictId', 1, 64) &&
+        optStr(data, 'targetRole', 64) &&
+        optStr(data, 'targetUid', 128) &&
         data.category in ['district_submission', 'leave_escalation', 'transfer', 'qr_stamp', 'system'] &&
-        data.titleSi is string && data.titleSi.size() >= 1 && data.titleSi.size() <= 200 &&
-        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 200 &&
+        reqStr(data, 'titleSi', 1, 200) &&
+        reqStr(data, 'titleEn', 1, 200) &&
         data.messageSi is string && data.messageSi.size() <= 500 &&
         data.messageEn is string && data.messageEn.size() <= 500 &&
-        (!('linkView' in data) || (data.linkView is string && data.linkView.size() <= 64)) &&
-        (!('refId' in data) || (data.refId is string && data.refId.size() <= 128)) &&
+        optStr(data, 'linkView', 64) &&
+        optStr(data, 'refId', 128) &&
         data.isRead is bool &&
         (!('readByUids' in data) || (
           data.readByUids is list && data.readByUids.size() <= 100 &&
           (data.readByUids.size() == 0 || (data.readByUids[0] is string && data.readByUids[0].size() <= 128))
         )) &&
         isValidId(data.createdByUid) &&
-        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        reqStr(data, 'createdByName', 1, 150) &&
         data.createdAt is timestamp;
     }
 
@@ -864,7 +877,7 @@ service cloud.firestore {
           'officeId', 'dateKey', 'dailyCount', 'dailyLimit', 'updatedByUid', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.dateKey is string && data.dateKey.size() >= 8 && data.dateKey.size() <= 16 &&
+        reqStr(data, 'dateKey', 8, 16) &&
         (data.dailyCount is int || data.dailyCount is float) && data.dailyCount >= 0 &&
         (data.dailyLimit is int || data.dailyLimit is float) && data.dailyLimit >= 1 && data.dailyLimit <= 1000 &&
         isValidId(data.updatedByUid) &&
@@ -886,8 +899,8 @@ service cloud.firestore {
       return data.keys().hasAll(['officeId', 'districtId', 'nicNo', 'record', 'updatedByUid', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['officeId', 'districtId', 'nicNo', 'record', 'updatedByUid', 'createdAt', 'updatedAt']) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.nicNo is string && data.nicNo.size() >= 2 && data.nicNo.size() <= 32 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'nicNo', 2, 32) &&
         data.record is map && data.record.keys().size() <= 65 &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
@@ -904,12 +917,12 @@ service cloud.firestore {
           'addedBy', 'addedByUid', 'addedAt', 'createdAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.nicNo is string && data.nicNo.size() >= 2 && data.nicNo.size() <= 32 &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'nicNo', 2, 32) &&
+        reqStr(data, 'title', 1, 200) &&
         data.category in ['Appointment', 'EB Certificate', 'Birth / NIC', 'Promotion', 'Service Minute', 'Other'] &&
-        data.driveUrl is string && data.driveUrl.size() >= 1 && data.driveUrl.size() <= 1000 &&
-        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 150 &&
+        reqStr(data, 'driveUrl', 1, 1000) &&
+        reqStr(data, 'addedBy', 1, 150) &&
         isValidId(data.addedByUid) &&
         data.addedAt is string && data.addedAt.size() <= 40 &&
         data.createdAt is timestamp;
@@ -923,12 +936,12 @@ service cloud.firestore {
           'officeId', 'districtId', 'actorUid', 'actorNic', 'actorName', 'action', 'targetNic', 'details', 'timestamp', 'createdAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.actorUid) &&
         data.actorNic is string && data.actorNic.size() <= 32 &&
-        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
-        data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
-        (!('targetNic' in data) || (data.targetNic is string && data.targetNic.size() <= 32)) &&
+        reqStr(data, 'actorName', 1, 150) &&
+        reqStr(data, 'action', 1, 100) &&
+        optStr(data, 'targetNic', 32) &&
         data.details is string && data.details.size() <= 500 &&
         data.timestamp is string && data.timestamp.size() <= 40 &&
         data.createdAt is timestamp;
@@ -938,7 +951,7 @@ service cloud.firestore {
       return data.keys().hasAll(['officeId', 'districtId', 'rules', 'holidays', 'catalogs', 'updatedByUid', 'updatedAt']) &&
         data.keys().hasOnly(['officeId', 'districtId', 'rules', 'holidays', 'catalogs', 'updatedByUid', 'updatedAt']) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.rules is map && data.rules.keys().size() <= 30 &&
         data.holidays is list && data.holidays.size() <= 200 &&
         (data.holidays.size() == 0 || data.holidays[0] is map) &&
@@ -957,11 +970,11 @@ service cloud.firestore {
           'designation', 'division', 'leaveRole', 'profileData', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.userId) &&
         data.employeeCode is string && data.employeeCode.size() <= 40 &&
         data.nic is string && data.nic.size() <= 32 &&
-        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        reqStr(data, 'fullName', 1, 150) &&
         data.designation is string && data.designation.size() <= 120 &&
         data.division is string && data.division.size() <= 120 &&
         data.leaveRole in ['USER', 'LEAVE_OFFICER', 'SYSTEM_ADMIN', 'SUPER_ADMIN'] &&
@@ -982,17 +995,17 @@ service cloud.firestore {
           'details', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.userId) &&
-        data.refNumber is string && data.refNumber.size() >= 1 && data.refNumber.size() <= 64 &&
-        data.leaveType is string && data.leaveType.size() >= 1 && data.leaveType.size() <= 48 &&
-        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
-        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        reqStr(data, 'refNumber', 1, 64) &&
+        reqStr(data, 'leaveType', 1, 48) &&
+        reqStr(data, 'startDate', 4, 20) &&
+        reqStr(data, 'endDate', 4, 20) &&
         (data.workingDays is int || data.workingDays is float) && data.workingDays >= 0 &&
         data.status in ['PENDING', 'RECOMMENDED', 'APPROVED', 'REJECTED', 'CANCELLED', 'REVERSED'] &&
-        (!('coveringOfficerId' in data) || (data.coveringOfficerId is string && data.coveringOfficerId.size() <= 128)) &&
-        (!('recommendOfficerId' in data) || (data.recommendOfficerId is string && data.recommendOfficerId.size() <= 128)) &&
-        (!('approveOfficerId' in data) || (data.approveOfficerId is string && data.approveOfficerId.size() <= 128)) &&
+        optStr(data, 'coveringOfficerId', 128) &&
+        optStr(data, 'recommendOfficerId', 128) &&
+        optStr(data, 'approveOfficerId', 128) &&
         data.details is map && data.details.keys().size() <= 55 &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
@@ -1009,12 +1022,12 @@ service cloud.firestore {
           'approveOfficerId', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.userId) &&
-        data.refNumber is string && data.refNumber.size() >= 1 && data.refNumber.size() <= 64 &&
-        data.dutyDate is string && data.dutyDate.size() >= 4 && data.dutyDate.size() <= 20 &&
+        reqStr(data, 'refNumber', 1, 64) &&
+        reqStr(data, 'dutyDate', 4, 20) &&
         data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
-        (!('approveOfficerId' in data) || (data.approveOfficerId is string && data.approveOfficerId.size() <= 128)) &&
+        optStr(data, 'approveOfficerId', 128) &&
         data.details is map && data.details.keys().size() <= 40 &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
@@ -1031,11 +1044,11 @@ service cloud.firestore {
           'status', 'totalClaimedAmount', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.userId) &&
-        data.refNumber is string && data.refNumber.size() >= 1 && data.refNumber.size() <= 64 &&
+        reqStr(data, 'refNumber', 1, 64) &&
         data.formType is string && data.formType.size() <= 24 &&
-        data.claimMonth is string && data.claimMonth.size() >= 4 && data.claimMonth.size() <= 16 &&
+        reqStr(data, 'claimMonth', 4, 16) &&
         data.status in [
           'DRAFT', 'SUBMITTED', 'CHECKED', 'PAY_RECOMMENDED', 'GEN177_APPROVED',
           'PAYMENT_PREPARED', 'PAY_APPROVED', 'RETURNED', 'REJECTED'
@@ -1057,12 +1070,12 @@ service cloud.firestore {
           'overtimeApproveOfficerId', 'details', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.userId) &&
-        data.date is string && data.date.size() >= 4 && data.date.size() <= 20 &&
+        reqStr(data, 'date', 4, 20) &&
         (data.overtimeHours is int || data.overtimeHours is float) && data.overtimeHours >= 0 &&
         data.overtimeStatus in ['NONE', 'PENDING', 'APPROVED', 'REJECTED'] &&
-        (!('overtimeApproveOfficerId' in data) || (data.overtimeApproveOfficerId is string && data.overtimeApproveOfficerId.size() <= 128)) &&
+        optStr(data, 'overtimeApproveOfficerId', 128) &&
         data.details is map && data.details.keys().size() <= 45 &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
@@ -1073,13 +1086,13 @@ service cloud.firestore {
       return data.keys().hasAll(['officeId', 'districtId', 'userId', 'date', 'acknowledgedAt', 'createdAt']) &&
         data.keys().hasOnly(['officeId', 'districtId', 'userId', 'date', 'recordId', 'reason', 'acknowledgedAt', 'acknowledgedBy', 'createdAt']) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.userId) &&
-        data.date is string && data.date.size() >= 4 && data.date.size() <= 20 &&
-        (!('recordId' in data) || (data.recordId is string && data.recordId.size() <= 128)) &&
-        (!('reason' in data) || (data.reason is string && data.reason.size() <= 500)) &&
+        reqStr(data, 'date', 4, 20) &&
+        optStr(data, 'recordId', 128) &&
+        optStr(data, 'reason', 500) &&
         data.acknowledgedAt is string && data.acknowledgedAt.size() <= 40 &&
-        (!('acknowledgedBy' in data) || (data.acknowledgedBy is string && data.acknowledgedBy.size() <= 150)) &&
+        optStr(data, 'acknowledgedBy', 150) &&
         data.createdAt is timestamp;
     }
 
@@ -1093,13 +1106,13 @@ service cloud.firestore {
           'action', 'targetId', 'details', 'timestamp', 'createdAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         isValidId(data.actorUid) &&
         isValidId(data.actorId) &&
-        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150 &&
+        reqStr(data, 'actorName', 1, 150) &&
         data.actorRole is string && data.actorRole.size() <= 40 &&
-        data.action is string && data.action.size() >= 1 && data.action.size() <= 100 &&
-        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        reqStr(data, 'action', 1, 100) &&
+        optStr(data, 'targetId', 128) &&
         data.details is string && data.details.size() <= 600 &&
         data.timestamp is string && data.timestamp.size() <= 40 &&
         data.createdAt is timestamp;
@@ -1121,24 +1134,24 @@ service cloud.firestore {
         ]) &&
         isValidId(data.refCode) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.serviceCategory in ['certificate', 'permit_license', 'land_matter', 'business_reg', 'social_welfare', 'general_inquiry'] &&
-        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 160 &&
-        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
-        data.citizenName is string && data.citizenName.size() >= 2 && data.citizenName.size() <= 150 &&
-        data.nic is string && data.nic.size() >= 5 && data.nic.size() <= 20 &&
-        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25 &&
-        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
-        (!('gramaNiladhariDiv' in data) || (data.gramaNiladhariDiv is string && data.gramaNiladhariDiv.size() <= 120)) &&
-        data.description is string && data.description.size() >= 5 && data.description.size() <= 1500 &&
+        reqStr(data, 'serviceType', 1, 160) &&
+        reqStr(data, 'branchName', 1, 120) &&
+        reqStr(data, 'citizenName', 2, 150) &&
+        reqStr(data, 'nic', 5, 20) &&
+        reqStr(data, 'phone', 7, 25) &&
+        optStr(data, 'address', 300) &&
+        optStr(data, 'gramaNiladhariDiv', 120) &&
+        reqStr(data, 'description', 5, 1500) &&
         data.status in ['submitted', 'in_review', 'approved', 'completed', 'rejected'] &&
-        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
-        (!('internalRemarks' in data) || (data.internalRemarks is string && data.internalRemarks.size() <= 600)) &&
-        (!('assignedOfficerUid' in data) || (data.assignedOfficerUid is string && data.assignedOfficerUid.size() <= 128)) &&
-        (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 150)) &&
-        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
-        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
-        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 150)) &&
+        optStr(data, 'publicNote', 400) &&
+        optStr(data, 'internalRemarks', 600) &&
+        optStr(data, 'assignedOfficerUid', 128) &&
+        optStr(data, 'assignedOfficerName', 150) &&
+        reqStr(data, 'submittedDate', 4, 20) &&
+        optStr(data, 'updatedByUid', 128) &&
+        optStr(data, 'updatedByName', 150) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1157,19 +1170,19 @@ service cloud.firestore {
         ]) &&
         isValidId(data.refCode) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
-        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 160 &&
-        data.citizenName is string && data.citizenName.size() >= 2 && data.citizenName.size() <= 150 &&
-        data.nic is string && data.nic.size() >= 5 && data.nic.size() <= 20 &&
-        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25 &&
-        data.preferredDate is string && data.preferredDate.size() >= 4 && data.preferredDate.size() <= 20 &&
-        data.timeSlot is string && data.timeSlot.size() >= 2 && data.timeSlot.size() <= 40 &&
-        (!('notes' in data) || (data.notes is string && data.notes.size() <= 600)) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'branchName', 1, 120) &&
+        reqStr(data, 'serviceType', 1, 160) &&
+        reqStr(data, 'citizenName', 2, 150) &&
+        reqStr(data, 'nic', 5, 20) &&
+        reqStr(data, 'phone', 7, 25) &&
+        reqStr(data, 'preferredDate', 4, 20) &&
+        reqStr(data, 'timeSlot', 2, 40) &&
+        optStr(data, 'notes', 600) &&
         data.status in ['booked', 'confirmed', 'completed', 'cancelled'] &&
-        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
-        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
-        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 150)) &&
+        optStr(data, 'publicNote', 400) &&
+        optStr(data, 'updatedByUid', 128) &&
+        optStr(data, 'updatedByName', 150) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1185,14 +1198,14 @@ service cloud.firestore {
         ]) &&
         isValidId(data.refCode) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.entryType in ['request', 'appointment'] &&
-        data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 160 &&
-        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
+        reqStr(data, 'serviceType', 1, 160) &&
+        reqStr(data, 'branchName', 1, 120) &&
         data.status in ['submitted', 'in_review', 'approved', 'completed', 'rejected', 'booked', 'confirmed', 'cancelled'] &&
-        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
-        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
-        (!('appointmentSlot' in data) || (data.appointmentSlot is string && data.appointmentSlot.size() <= 60)) &&
+        optStr(data, 'publicNote', 400) &&
+        reqStr(data, 'submittedDate', 4, 20) &&
+        optStr(data, 'appointmentSlot', 60) &&
         data.updatedAt is timestamp;
     }
 
@@ -1211,22 +1224,22 @@ service cloud.firestore {
         ]) &&
         isValidId(data.paymentRef) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.feeCategory in ['certificate_fee', 'business_reg', 'land_fee', 'permit_fee', 'copies_other'] &&
         data.method in ['govpay', 'lanka_qr', 'bank_transfer', 'cash'] &&
         data.amountLkr is number && data.amountLkr >= 0 && data.amountLkr <= 100000000 &&
-        data.payerName is string && data.payerName.size() >= 2 && data.payerName.size() <= 150 &&
-        (!('payerNic' in data) || (data.payerNic is string && data.payerNic.size() <= 20)) &&
-        (!('citizenRefNo' in data) || (data.citizenRefNo is string && data.citizenRefNo.size() <= 64)) &&
-        data.branchName is string && data.branchName.size() >= 1 && data.branchName.size() <= 120 &&
-        data.receiptRef is string && data.receiptRef.size() >= 1 && data.receiptRef.size() <= 100 &&
-        data.paymentDate is string && data.paymentDate.size() >= 4 && data.paymentDate.size() <= 20 &&
+        reqStr(data, 'payerName', 2, 150) &&
+        optStr(data, 'payerNic', 20) &&
+        optStr(data, 'citizenRefNo', 64) &&
+        reqStr(data, 'branchName', 1, 120) &&
+        reqStr(data, 'receiptRef', 1, 100) &&
+        reqStr(data, 'paymentDate', 4, 20) &&
         data.status in ['recorded', 'verified', 'disputed'] &&
-        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+        optStr(data, 'remarks', 500) &&
         isValidId(data.recordedByUid) &&
-        data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 150 &&
-        (!('verifiedByUid' in data) || (data.verifiedByUid is string && data.verifiedByUid.size() <= 128)) &&
-        (!('verifiedByName' in data) || (data.verifiedByName is string && data.verifiedByName.size() <= 150)) &&
+        reqStr(data, 'recordedByName', 1, 150) &&
+        optStr(data, 'verifiedByUid', 128) &&
+        optStr(data, 'verifiedByName', 150) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1279,28 +1292,28 @@ service cloud.firestore {
           'bankInstructions', 'govPayServiceCode', 'assignedOfficerUid', 'assignedOfficerName',
           'isActive', 'createdByUid', 'createdByName', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
-        (!('hallCode' in data) || (data.hallCode is string && data.hallCode.size() <= 40)) &&
+        optStr(data, 'hallCode', 40) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 160 &&
-        data.nameSi is string && data.nameSi.size() >= 1 && data.nameSi.size() <= 160 &&
-        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 160 &&
-        (!('nameTa' in data) || (data.nameTa is string && data.nameTa.size() <= 160)) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'officeName', 1, 160) &&
+        reqStr(data, 'nameSi', 1, 160) &&
+        reqStr(data, 'nameEn', 1, 160) &&
+        optStr(data, 'nameTa', 160) &&
         data.visibility in ['public_and_official', 'internal_only'] &&
         data.capacity is number && data.capacity >= 1 && data.capacity <= 20000 &&
         data.halfDayRateLkr is number && data.halfDayRateLkr >= 0 && data.halfDayRateLkr <= 10000000 &&
         data.fullDayRateLkr is number && data.fullDayRateLkr >= 0 && data.fullDayRateLkr <= 10000000 &&
         data.overtimeHourlyLkr is number && data.overtimeHourlyLkr >= 0 && data.overtimeHourlyLkr <= 5000000 &&
         data.securityDepositLkr is number && data.securityDepositLkr >= 0 && data.securityDepositLkr <= 10000000 &&
-        (!('locationDesc' in data) || (data.locationDesc is string && data.locationDesc.size() <= 200)) &&
-        (!('facilities' in data) || (data.facilities is string && data.facilities.size() <= 400)) &&
-        (!('bankInstructions' in data) || (data.bankInstructions is string && data.bankInstructions.size() <= 500)) &&
-        (!('govPayServiceCode' in data) || (data.govPayServiceCode is string && data.govPayServiceCode.size() <= 120)) &&
-        (!('assignedOfficerUid' in data) || (data.assignedOfficerUid is string && data.assignedOfficerUid.size() <= 128)) &&
-        (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 150)) &&
+        optStr(data, 'locationDesc', 200) &&
+        optStr(data, 'facilities', 400) &&
+        optStr(data, 'bankInstructions', 500) &&
+        optStr(data, 'govPayServiceCode', 120) &&
+        optStr(data, 'assignedOfficerUid', 128) &&
+        optStr(data, 'assignedOfficerName', 150) &&
         data.isActive is bool &&
         isValidId(data.createdByUid) &&
-        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        reqStr(data, 'createdByName', 1, 150) &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -1329,23 +1342,23 @@ service cloud.firestore {
         ]) &&
         isValidId(data.refCode) &&
         isValidId(data.hallId) &&
-        data.hallName is string && data.hallName.size() >= 1 && data.hallName.size() <= 160 &&
+        reqStr(data, 'hallName', 1, 160) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 160 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'officeName', 1, 160) &&
         data.bookingType in ['public', 'official'] &&
-        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
-        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        reqStr(data, 'startDate', 4, 20) &&
+        reqStr(data, 'endDate', 4, 20) &&
         data.timeSlot in ['half_day_am', 'half_day_pm', 'full_day'] &&
-        data.eventTitle is string && data.eventTitle.size() >= 2 && data.eventTitle.size() <= 200 &&
-        data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 150 &&
+        reqStr(data, 'eventTitle', 2, 200) &&
+        reqStr(data, 'applicantName', 2, 150) &&
         data.applicantNic is string && data.applicantNic.size() <= 20 &&
         data.applicantPhone is string && data.applicantPhone.size() <= 25 &&
-        (!('applicantEmail' in data) || (data.applicantEmail is string && data.applicantEmail.size() <= 150)) &&
-        (!('applicantAddress' in data) || (data.applicantAddress is string && data.applicantAddress.size() <= 300)) &&
-        (!('organizationOrBranch' in data) || (data.organizationOrBranch is string && data.organizationOrBranch.size() <= 160)) &&
+        optStr(data, 'applicantEmail', 150) &&
+        optStr(data, 'applicantAddress', 300) &&
+        optStr(data, 'organizationOrBranch', 160) &&
         data.expectedAttendees is number && data.expectedAttendees >= 1 && data.expectedAttendees <= 20000 &&
-        (!('purposeNotes' in data) || (data.purposeNotes is string && data.purposeNotes.size() <= 800)) &&
+        optStr(data, 'purposeNotes', 800) &&
         data.feeWaived is bool &&
         data.hallFeeLkr is number && data.hallFeeLkr >= 0 && data.hallFeeLkr <= 50000000 &&
         data.depositLkr is number && data.depositLkr >= 0 && data.depositLkr <= 50000000 &&
@@ -1353,26 +1366,26 @@ service cloud.firestore {
         data.paidAmountLkr is number && data.paidAmountLkr >= 0 && data.paidAmountLkr <= 100000000 &&
         data.status in ['pending_approval', 'approved_awaiting_payment', 'slip_uploaded', 'confirmed', 'rejected', 'cancelled'] &&
         (!('paymentMethod' in data) || (data.paymentMethod in ['bank_slip', 'govpay', 'waived'])) &&
-        (!('govPayRef' in data) || (data.govPayRef is string && data.govPayRef.size() <= 100)) &&
-        (!('govPayBank' in data) || (data.govPayBank is string && data.govPayBank.size() <= 100)) &&
-        (!('slipRef' in data) || (data.slipRef is string && data.slipRef.size() <= 100)) &&
-        (!('slipUrl' in data) || (data.slipUrl is string && data.slipUrl.size() <= 500)) &&
-        (!('slipFileName' in data) || (data.slipFileName is string && data.slipFileName.size() <= 150)) &&
-        (!('paymentDate' in data) || (data.paymentDate is string && data.paymentDate.size() <= 20)) &&
-        (!('payerRemarks' in data) || (data.payerRemarks is string && data.payerRemarks.size() <= 400)) &&
-        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
-        (!('internalRemarks' in data) || (data.internalRemarks is string && data.internalRemarks.size() <= 600)) &&
-        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
-        (!('assignedOfficerUid' in data) || (data.assignedOfficerUid is string && data.assignedOfficerUid.size() <= 128)) &&
-        (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 150)) &&
-        (!('submittedByUid' in data) || (data.submittedByUid is string && data.submittedByUid.size() <= 128)) &&
-        (!('approvedByUid' in data) || (data.approvedByUid is string && data.approvedByUid.size() <= 128)) &&
-        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 150)) &&
-        (!('paymentVerifiedByUid' in data) || (data.paymentVerifiedByUid is string && data.paymentVerifiedByUid.size() <= 128)) &&
-        (!('paymentVerifiedByName' in data) || (data.paymentVerifiedByName is string && data.paymentVerifiedByName.size() <= 150)) &&
-        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
-        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 150)) &&
-        (!('slotId' in data) || (data.slotId is string && data.slotId.size() <= 128)) &&
+        optStr(data, 'govPayRef', 100) &&
+        optStr(data, 'govPayBank', 100) &&
+        optStr(data, 'slipRef', 100) &&
+        optStr(data, 'slipUrl', 500) &&
+        optStr(data, 'slipFileName', 150) &&
+        optStr(data, 'paymentDate', 20) &&
+        optStr(data, 'payerRemarks', 400) &&
+        optStr(data, 'publicNote', 400) &&
+        optStr(data, 'internalRemarks', 600) &&
+        reqStr(data, 'submittedDate', 4, 20) &&
+        optStr(data, 'assignedOfficerUid', 128) &&
+        optStr(data, 'assignedOfficerName', 150) &&
+        optStr(data, 'submittedByUid', 128) &&
+        optStr(data, 'approvedByUid', 128) &&
+        optStr(data, 'approvedByName', 150) &&
+        optStr(data, 'paymentVerifiedByUid', 128) &&
+        optStr(data, 'paymentVerifiedByName', 150) &&
+        optStr(data, 'updatedByUid', 128) &&
+        optStr(data, 'updatedByName', 150) &&
+        optStr(data, 'slotId', 128) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1388,9 +1401,9 @@ service cloud.firestore {
         ]) &&
         isValidId(data.hallId) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
-        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'startDate', 4, 20) &&
+        reqStr(data, 'endDate', 4, 20) &&
         data.timeSlot in ['half_day_am', 'half_day_pm', 'full_day'] &&
         data.bookingType in ['public', 'official'] &&
         data.status in ['pending_approval', 'approved_awaiting_payment', 'slip_uploaded', 'confirmed', 'rejected', 'cancelled'] &&
@@ -1413,15 +1426,15 @@ service cloud.firestore {
           'slipFileName', 'paymentDate', 'payerRemarks', 'updatedAt'
         ]) &&
         isValidId(data.refCode) &&
-        (!('slotId' in data) || (data.slotId is string && data.slotId.size() <= 128)) &&
+        optStr(data, 'slotId', 128) &&
         isValidId(data.hallId) &&
-        data.hallName is string && data.hallName.size() >= 1 && data.hallName.size() <= 160 &&
+        reqStr(data, 'hallName', 1, 160) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 160 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'officeName', 1, 160) &&
         data.bookingType in ['public', 'official'] &&
-        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
-        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        reqStr(data, 'startDate', 4, 20) &&
+        reqStr(data, 'endDate', 4, 20) &&
         data.timeSlot in ['half_day_am', 'half_day_pm', 'full_day'] &&
         data.feeWaived is bool &&
         data.hallFeeLkr is number && data.hallFeeLkr >= 0 && data.hallFeeLkr <= 50000000 &&
@@ -1430,18 +1443,18 @@ service cloud.firestore {
         data.paidAmountLkr is number && data.paidAmountLkr >= 0 && data.paidAmountLkr <= 100000000 &&
         (!('submittedAmountLkr' in data) || (data.submittedAmountLkr is number && data.submittedAmountLkr >= 0 && data.submittedAmountLkr <= 100000000)) &&
         data.status in ['pending_approval', 'approved_awaiting_payment', 'slip_uploaded', 'confirmed', 'rejected', 'cancelled'] &&
-        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
-        (!('bankInstructions' in data) || (data.bankInstructions is string && data.bankInstructions.size() <= 500)) &&
-        (!('govPayServiceCode' in data) || (data.govPayServiceCode is string && data.govPayServiceCode.size() <= 120)) &&
-        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
+        reqStr(data, 'submittedDate', 4, 20) &&
+        optStr(data, 'bankInstructions', 500) &&
+        optStr(data, 'govPayServiceCode', 120) &&
+        optStr(data, 'publicNote', 400) &&
         (!('paymentMethod' in data) || (data.paymentMethod in ['bank_slip', 'govpay', 'waived'])) &&
-        (!('govPayRef' in data) || (data.govPayRef is string && data.govPayRef.size() <= 100)) &&
-        (!('govPayBank' in data) || (data.govPayBank is string && data.govPayBank.size() <= 100)) &&
-        (!('slipRef' in data) || (data.slipRef is string && data.slipRef.size() <= 100)) &&
-        (!('slipUrl' in data) || (data.slipUrl is string && data.slipUrl.size() <= 500)) &&
-        (!('slipFileName' in data) || (data.slipFileName is string && data.slipFileName.size() <= 150)) &&
-        (!('paymentDate' in data) || (data.paymentDate is string && data.paymentDate.size() <= 20)) &&
-        (!('payerRemarks' in data) || (data.payerRemarks is string && data.payerRemarks.size() <= 400)) &&
+        optStr(data, 'govPayRef', 100) &&
+        optStr(data, 'govPayBank', 100) &&
+        optStr(data, 'slipRef', 100) &&
+        optStr(data, 'slipUrl', 500) &&
+        optStr(data, 'slipFileName', 150) &&
+        optStr(data, 'paymentDate', 20) &&
+        optStr(data, 'payerRemarks', 400) &&
         data.updatedAt is timestamp;
     }
 
@@ -1453,8 +1466,8 @@ service cloud.firestore {
           'officeId', 'districtId', 'nicNo', 'roles', 'assignedDesignations', 'updatedByUid', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.nicNo is string && data.nicNo.size() >= 2 && data.nicNo.size() <= 32 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'nicNo', 2, 32) &&
         data.roles is list && data.roles.size() >= 1 && data.roles.size() <= 6 &&
         data.assignedDesignations is list && data.assignedDesignations.size() <= 100 &&
         isValidId(data.updatedByUid) &&
@@ -1474,13 +1487,13 @@ service cloud.firestore {
           'stageSupervisor', 'stageHead', 'remarks', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.monthKey is string && data.monthKey.size() == 7 &&
         isValidId(data.officerUid) &&
-        (!('officerNic' in data) || (data.officerNic is string && data.officerNic.size() <= 32)) &&
-        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
-        (!('officerDesignation' in data) || (data.officerDesignation is string && data.officerDesignation.size() <= 150)) &&
-        (!('officerDivision' in data) || (data.officerDivision is string && data.officerDivision.size() <= 150)) &&
+        optStr(data, 'officerNic', 32) &&
+        reqStr(data, 'officerName', 1, 150) &&
+        optStr(data, 'officerDesignation', 150) &&
+        optStr(data, 'officerDivision', 150) &&
         data.advanceEntries is list && data.advanceEntries.size() <= 80 &&
         data.workEntries is list && data.workEntries.size() <= 120 &&
         data.totalKm is number && data.totalKm >= 0 && data.totalKm <= 50000 &&
@@ -1490,7 +1503,7 @@ service cloud.firestore {
         (!('stageClerk' in data) || data.stageClerk is map) &&
         (!('stageSupervisor' in data) || data.stageSupervisor is map) &&
         (!('stageHead' in data) || data.stageHead is map) &&
-        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+        optStr(data, 'remarks', 500) &&
         isValidId(data.updatedByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -1508,21 +1521,21 @@ service cloud.firestore {
           'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.postNo is string && data.postNo.size() >= 1 && data.postNo.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'postNo', 1, 64) &&
         data.category in ['circular', 'memo', 'pdf_exchange', 'notice'] &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
-        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
-        (!('senderBranch' in data) || (data.senderBranch is string && data.senderBranch.size() <= 150)) &&
+        reqStr(data, 'title', 1, 240) &&
+        reqStr(data, 'senderName', 1, 150) &&
+        optStr(data, 'senderBranch', 150) &&
         data.targetBranches is list && data.targetBranches.size() <= 20 &&
         data.body is string && data.body.size() <= 2500 &&
-        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 800)) &&
-        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
-        (!('convertedInwardNo' in data) || (data.convertedInwardNo is string && data.convertedInwardNo.size() <= 80)) &&
-        (!('convertedLetterId' in data) || (data.convertedLetterId is string && data.convertedLetterId.size() <= 128)) &&
+        optStr(data, 'attachmentUrl', 800) &&
+        optStr(data, 'attachmentName', 160) &&
+        optStr(data, 'convertedInwardNo', 80) &&
+        optStr(data, 'convertedLetterId', 128) &&
         isValidId(data.createdByUid) &&
-        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
-        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20 &&
+        reqStr(data, 'createdByName', 1, 150) &&
+        reqStr(data, 'createdDate', 4, 20) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1538,18 +1551,18 @@ service cloud.firestore {
           'body', 'attachmentUrl', 'attachmentName', 'sentAtIso', 'createdAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        reqStr(data, 'districtId', 1, 64) &&
         data.channelType in ['office', 'branch', 'direct'] &&
-        data.channelKey is string && data.channelKey.size() >= 1 && data.channelKey.size() <= 128 &&
-        data.channelLabel is string && data.channelLabel.size() >= 1 && data.channelLabel.size() <= 160 &&
+        reqStr(data, 'channelKey', 1, 128) &&
+        reqStr(data, 'channelLabel', 1, 160) &&
         isValidId(data.senderUid) &&
-        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
-        (!('senderRoleLabel' in data) || (data.senderRoleLabel is string && data.senderRoleLabel.size() <= 120)) &&
-        (!('recipientUid' in data) || (data.recipientUid is string && data.recipientUid.size() <= 128)) &&
-        (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 150)) &&
-        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
-        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 800)) &&
-        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+        reqStr(data, 'senderName', 1, 150) &&
+        optStr(data, 'senderRoleLabel', 120) &&
+        optStr(data, 'recipientUid', 128) &&
+        optStr(data, 'recipientName', 150) &&
+        reqStr(data, 'body', 1, 2000) &&
+        optStr(data, 'attachmentUrl', 800) &&
+        optStr(data, 'attachmentName', 160) &&
         data.sentAtIso is string && data.sentAtIso.size() <= 40 &&
         data.createdAt is timestamp;
     }
@@ -1568,31 +1581,31 @@ service cloud.firestore {
           'qrVerifyCode', 'approvedByUid', 'approvedByName', 'createdDate', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        data.dutyNo is string && data.dutyNo.size() >= 1 && data.dutyNo.size() <= 64 &&
-        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
-        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'dutyNo', 1, 64) &&
+        reqStr(data, 'title', 1, 200) &&
+        optStr(data, 'description', 2000) &&
         data.priority in ['Normal', 'Urgent', 'Top Urgent'] &&
-        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 32)) &&
-        (!('branchName' in data) || (data.branchName is string && data.branchName.size() <= 150)) &&
+        optStr(data, 'branchId', 32) &&
+        optStr(data, 'branchName', 150) &&
         isValidId(data.assignedToUid) &&
-        data.assignedToName is string && data.assignedToName.size() >= 1 && data.assignedToName.size() <= 150 &&
+        reqStr(data, 'assignedToName', 1, 150) &&
         isValidId(data.assignedByUid) &&
-        data.assignedByName is string && data.assignedByName.size() >= 1 && data.assignedByName.size() <= 150 &&
-        data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 20 &&
-        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 800)) &&
-        (!('attachmentTitle' in data) || (data.attachmentTitle is string && data.attachmentTitle.size() <= 160)) &&
+        reqStr(data, 'assignedByName', 1, 150) &&
+        reqStr(data, 'dueDate', 4, 20) &&
+        optStr(data, 'attachmentUrl', 800) &&
+        optStr(data, 'attachmentTitle', 160) &&
         data.status in ['assigned', 'in_progress', 'extension_requested', 'completed_pending_review', 'approved', 'returned'] &&
         data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
-        (!('progressNotes' in data) || (data.progressNotes is string && data.progressNotes.size() <= 1000)) &&
-        (!('requestedDueDate' in data) || (data.requestedDueDate is string && data.requestedDueDate.size() <= 20)) &&
-        (!('extensionReason' in data) || (data.extensionReason is string && data.extensionReason.size() <= 500)) &&
+        optStr(data, 'progressNotes', 1000) &&
+        optStr(data, 'requestedDueDate', 20) &&
+        optStr(data, 'extensionReason', 500) &&
         (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
-        (!('supervisorFeedback' in data) || (data.supervisorFeedback is string && data.supervisorFeedback.size() <= 600)) &&
-        (!('qrVerifyCode' in data) || (data.qrVerifyCode is string && data.qrVerifyCode.size() <= 64)) &&
-        (!('approvedByUid' in data) || (data.approvedByUid is string && data.approvedByUid.size() <= 128)) &&
-        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 150)) &&
-        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20 &&
+        optStr(data, 'supervisorFeedback', 600) &&
+        optStr(data, 'qrVerifyCode', 64) &&
+        optStr(data, 'approvedByUid', 128) &&
+        optStr(data, 'approvedByName', 150) &&
+        reqStr(data, 'createdDate', 4, 20) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1604,15 +1617,63 @@ service cloud.firestore {
           'officerDesignation', 'rating', 'comment', 'createdDate', 'createdAt'
         ]) &&
         isValidId(data.officeId) &&
-        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
-        (!('officerUid' in data) || (data.officerUid is string && data.officerUid.size() <= 128)) &&
-        (!('officerNic' in data) || (data.officerNic is string && data.officerNic.size() <= 32)) &&
-        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
-        (!('officerDesignation' in data) || (data.officerDesignation is string && data.officerDesignation.size() <= 150)) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        optStr(data, 'officerUid', 128) &&
+        optStr(data, 'officerNic', 32) &&
+        reqStr(data, 'officerName', 1, 150) &&
+        optStr(data, 'officerDesignation', 150) &&
         data.rating is number && data.rating >= 1 && data.rating <= 5 &&
-        (!('comment' in data) || (data.comment is string && data.comment.size() <= 400)) &&
-        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20 &&
+        optStr(data, 'comment', 400) &&
+        reqStr(data, 'createdDate', 4, 20) &&
         data.createdAt is timestamp;
+    }
+
+    function isValidCustomerFeedback(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'branchId', 'branchLabel', 'visitCount',
+          'taskTitle', 'serviceQualityRating', 'staffBehaviorRating',
+          'citizenName', 'citizenPhone', 'source', 'createdDate', 'year', 'month', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'branchId', 'branchLabel', 'officerUid', 'officerName',
+          'officerDesignation', 'visitCount', 'taskTitle', 'serviceQualityRating', 'staffBehaviorRating',
+          'citizenName', 'citizenPhone', 'comment', 'source', 'createdDate', 'year', 'month', 'createdAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'branchId', 1, 32) &&
+        reqStr(data, 'branchLabel', 1, 120) &&
+        optStr(data, 'officerUid', 128) &&
+        optStr(data, 'officerName', 150) &&
+        optStr(data, 'officerDesignation', 150) &&
+        data.visitCount is number && data.visitCount >= 1 && data.visitCount <= 100 &&
+        reqStr(data, 'taskTitle', 1, 240) &&
+        data.serviceQualityRating is number && data.serviceQualityRating >= 1 && data.serviceQualityRating <= 5 &&
+        data.staffBehaviorRating is number && data.staffBehaviorRating >= 1 && data.staffBehaviorRating <= 5 &&
+        reqStr(data, 'citizenName', 1, 150) &&
+        reqStr(data, 'citizenPhone', 1, 40) &&
+        optStr(data, 'comment', 600) &&
+        data.source in ['public_portal', 'tablet_kiosk', 'excel_import'] &&
+        reqStr(data, 'createdDate', 4, 20) &&
+        data.year is number && data.year >= 2000 && data.year <= 2100 &&
+        reqStr(data, 'month', 4, 10) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPublicBranchOfficer(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'uid', 'name', 'designation', 'branchId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'uid', 'name', 'designation', 'branchId', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        reqStr(data, 'districtId', 1, 64) &&
+        reqStr(data, 'uid', 1, 128) &&
+        reqStr(data, 'name', 1, 150) &&
+        reqStr(data, 'designation', 1, 150) &&
+        reqStr(data, 'branchId', 1, 32) &&
+        data.updatedAt is timestamp;
     }
 
     // --- Collection 1: Hidden Super Admins ---
@@ -3282,9 +3343,7 @@ service cloud.firestore {
         (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId()));
 
       allow delete: if isValidId(itemId) && (
-        isSuperAdmin() ||
-        isSystemAdmin() ||
-        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        canAdminDeleteInOffice() ||
         (isActiveStaff() && existing().createdByUid == request.auth.uid)
       );
     }
@@ -3304,9 +3363,7 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if isValidId(msgId) && (
-        isSuperAdmin() ||
-        isSystemAdmin() ||
-        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        canAdminDeleteInOffice() ||
         (isActiveStaff() && existing().senderUid == request.auth.uid)
       );
     }
@@ -3368,7 +3425,35 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(ratingId) && (
-        isSuperAdmin() || isSystemAdmin() || (isExecutiveStaff() && existing().officeId == staffOfficeId())
+        canAdminDeleteInOffice()
+      );
+    }
+
+    // --- Collection 46: Customer Satisfaction Feedback (Public Portal / Tablet Kiosk / Excel Import) ---
+    match /customer_feedback/{feedbackId} {
+      allow get, list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(feedbackId) &&
+        isValidCustomerFeedback(incoming()) &&
+        incoming().createdAt == request.time &&
+        (
+          incoming().source in ['public_portal', 'tablet_kiosk'] ||
+          (incoming().source == 'excel_import' && (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())))
+        );
+      allow update: if false;
+      allow delete: if isValidId(feedbackId) && (
+        canAdminDeleteInOffice()
+      );
+    }
+
+    // --- Collection 47: PII-Free Public Branch Officer Directory Mirror ---
+    match /public_branch_officers/{entryId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(entryId) &&
+        isValidPublicBranchOfficer(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(entryId) && (
+        canAdminDeleteInOffice()
       );
     }
   }
