@@ -15,7 +15,7 @@ import {
 const CHATBOT_AVATAR_URL = '/assets/aistudio/image_8f803b40.png';
 
 type HelpLang = 'si' | 'en' | 'ta';
-type CitizenTab = 'apply' | 'track' | 'appointment' | 'iau';
+type CitizenTab = 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation';
 
 interface HelpChatbotWidgetProps {
   lang: HelpLang;
@@ -217,6 +217,22 @@ const CITIZEN_FAQS: QuickFaqItem[] = [
     },
     actionTab: 'iau',
     actionLabel: { si: 'IAU පිටුව විවෘත කරන්න', en: 'Open IAU Unit', ta: 'IAU திற' },
+  },
+  {
+    id: 'hall-reservation',
+    keywords: /(hall|auditorium|venue|shala|shrawanagara|ශාලා|ශ්‍රවණාගාර|රැස්වීම්|மண்டபம்|கேட்போர்)/i,
+    question: {
+      si: 'ශාලා වෙන්කිරීම (Auditoriums & GovPay)',
+      en: 'Hall Reservation (Auditoriums & GovPay)',
+      ta: 'மண்டப முன்பதிவு & GovPay',
+    },
+    answer: {
+      si: '• දිස්ත්‍රික් සහ ප්‍රාදේශීය ලේකම් කාර්යාල ශ්‍රවණාගාර හා රැස්වීම් ශාලාවල Live Calendar දින පරීක්ෂා කර අන්තර්ජාලයෙන් වෙන් කළ හැක.\n• අනුමැතිය ලැබුණු පසු ඔබගේ HB-... යොමු අංකයෙන් GovPay (govpay.lk) හෝ බැංකු තැන්පතු රිසිට්පත ඉදිරිපත් කර වෙන්කිරීම තහවුරු කරගන්න.',
+      en: '• Check real-time availability calendars across District & Divisional Secretariat halls and submit reservation requests online.\n• Once approved, use your HB-... Reference Code to pay via GovPay (govpay.lk) or Bank Deposit Slip.',
+      ta: '• மாவட்ட/பிரதேச செயலக மண்டபங்களின் நேரடி நாட்காட்டியைப் பார்த்து இணையத்தில் முன்பதிவு செய்யலாம்.\n• ஒப்புதலுக்குப் பின் HB-... எண்ணுடன் GovPay அல்லது வங்கி ரசீது மூலம் செலுத்தவும்.',
+    },
+    actionTab: 'hall_reservation',
+    actionLabel: { si: 'ශාලා වෙන්කිරීම විවෘත කරන්න', en: 'Open Hall Reservation', ta: 'மண்டப முன்பதிவு திற' },
   },
 ];
 

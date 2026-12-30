@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   BookOpenCheck,
+  Building2,
   CalendarCheck,
   Clock,
   ExternalLink,
@@ -37,7 +38,7 @@ interface SignedOutPortalProps {
   onSetLang: (lang: AppLanguage) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onOpenCitizenPortal?: (tab?: 'apply' | 'track' | 'appointment' | 'iau') => void;
+  onOpenCitizenPortal?: (tab?: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation') => void;
 }
 
 export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
@@ -157,17 +158,18 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
     </>
   );
 
-  const openPortal = (tab: 'apply' | 'track' | 'appointment' | 'iau') => {
+  const openPortal = (tab: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation') => {
     if (onOpenCitizenPortal) onOpenCitizenPortal(tab);
   };
 
   const citizenServices: Array<{
-    tab: 'apply' | 'track' | 'appointment' | 'iau';
+    tab: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation';
     title: string;
     desc: string;
     meta: string;
     icon: React.ReactNode;
     accentClass: string;
+    spanClass?: string;
   }> = [
     {
       tab: 'apply',
@@ -220,6 +222,30 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       meta: t(lang, '04. රහස්‍යභාවය සුරැකේ', '04. Strictly confidential', '04. இரகசியம் காக்கப்படும்'),
       icon: <ShieldAlert className="w-5 h-5" />,
       accentClass: 'bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-300',
+    },
+    {
+      tab: 'hall_reservation',
+      title: t(
+        lang,
+        'ශාලා වෙන්කිරීම (ශ්‍රවණාගාර හා රැස්වීම් ශාලා)',
+        'Hall Reservation (District & DS Auditoriums)',
+        'மண்டப முன்பதிவு (கேட்போர் கூடம் & மண்டபங்கள்)'
+      ),
+      desc: t(
+        lang,
+        'සියලුම දිස්ත්‍රික් හා ප්‍රාදේශීය ලේකම් කාර්යාල ශාලා Live Calendar මගින් පරීක්ෂා කර වෙන්කරවා GovPay හෝ බැංකු රිසිට්පත් මගින් ගෙවීම් සිදු කරන්න.',
+        'Browse halls across all District & Divisional Secretariats, check live calendar availability, reserve online, and pay via GovPay or Bank Deposit Slip.',
+        'அனைத்து மாவட்ட/பிரதேச செயலக மண்டபங்களின் நேரடி நாட்காட்டியைப் பார்த்து முன்பதிவு செய்து GovPay / வங்கி ரசீது மூலம் செலுத்துங்கள்.'
+      ),
+      meta: t(
+        lang,
+        '05. සජීවී දින දර්ශනය · GovPay මාර්ගගත ගෙවීම්',
+        '05. Live Calendar · GovPay & Bank Slip',
+        '05. நேரடி நாட்காட்டி · GovPay'
+      ),
+      icon: <Building2 className="w-5 h-5" />,
+      accentClass: 'bg-teal-500/15 text-teal-700 dark:bg-teal-400/20 dark:text-teal-300',
+      spanClass: 'sm:col-span-2',
     },
   ];
 
@@ -350,7 +376,7 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
                     key={svc.tab}
                     type="button"
                     onClick={() => openPortal(svc.tab)}
-                    className="group text-left rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-slate-900/55 hover:bg-white dark:hover:bg-slate-800/80 hover:border-emerald-400/70 dark:hover:border-emerald-400/50 p-4 transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2.5 cursor-pointer"
+                    className={`group text-left rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-slate-900/55 hover:bg-white dark:hover:bg-slate-800/80 hover:border-emerald-400/70 dark:hover:border-emerald-400/50 p-4 transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between gap-2.5 cursor-pointer ${svc.spanClass || ''}`}
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">

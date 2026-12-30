@@ -241,6 +241,7 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       assignedSubSections: [],
       customOfficerSubjects: [],
       adminReportChapters: [],
+      maintenanceCategories: [],
       status: 'pending',
       canCreateBeneficiary: false,
       canEditBeneficiary: false,
@@ -252,6 +253,9 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       canCompileAdminReport: false,
       canEditHrPlan: false,
       canManageOfficeOps: false,
+      canEnterPostMail: false,
+      canHandleMaintenancePayments: false,
+      canApproveMaintenancePayments: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -998,11 +1002,14 @@ export async function createStaffProfileByAdmin(params: {
   customOfficerSubjects?: string[];
   adminReportChapters?: string[];
   hrPlanBranches?: string[];
+  maintenanceCategories?: string[];
   canEditResourceProfile?: boolean;
   canCompileAdminReport?: boolean;
   canEditHrPlan?: boolean;
   canManageOfficeOps?: boolean;
   canEnterPostMail?: boolean;
+  canHandleMaintenancePayments?: boolean;
+  canApproveMaintenancePayments?: boolean;
 }): Promise<void> {
   const path = `staff/${params.uid}`;
   const isExec =
@@ -1076,6 +1083,11 @@ export async function createStaffProfileByAdmin(params: {
         ? params.adminReportChapters.slice(0, 16)
         : [],
       hrPlanBranches: isExec ? [] : cleanHrBranches,
+      maintenanceCategories: isExec
+        ? []
+        : Array.isArray(params.maintenanceCategories)
+        ? Array.from(new Set(params.maintenanceCategories.map((c) => clip(c, 60)).filter(Boolean))).slice(0, 15)
+        : [],
       status: 'active',
       canCreateBeneficiary: isOfficerEditor || isExec,
       canEditBeneficiary: isOfficerEditor || isExec,
@@ -1094,6 +1106,8 @@ export async function createStaffProfileByAdmin(params: {
       ),
       canManageOfficeOps: Boolean(params.canManageOfficeOps ?? isExec),
       canEnterPostMail: Boolean(params.canEnterPostMail ?? isExec),
+      canHandleMaintenancePayments: Boolean(params.canHandleMaintenancePayments ?? isExec),
+      canApproveMaintenancePayments: Boolean(params.canApproveMaintenancePayments ?? isExec),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1124,6 +1138,7 @@ export async function updateStaffMember(
       | 'customOfficerSubjects'
       | 'adminReportChapters'
       | 'hrPlanBranches'
+      | 'maintenanceCategories'
       | 'status'
       | 'canCreateBeneficiary'
       | 'canEditBeneficiary'
@@ -1136,6 +1151,10 @@ export async function updateStaffMember(
       | 'canEditHrPlan'
       | 'canManageOfficeOps'
       | 'canEnterPostMail'
+      | 'canHandleMaintenancePayments'
+      | 'canApproveMaintenancePayments'
+      | 'canManageHalls'
+      | 'canManageHallPayments'
     >
   >
 ): Promise<void> {
@@ -1189,6 +1208,11 @@ export async function updateStaffMember(
       cleanUpdates.hrPlanBranches = Array.from(
         new Set(updates.hrPlanBranches.map((b) => clip(b, 16)).filter(Boolean))
       ).slice(0, 10);
+    }
+    if (Array.isArray(updates.maintenanceCategories)) {
+      cleanUpdates.maintenanceCategories = Array.from(
+        new Set(updates.maintenanceCategories.map((c) => clip(c, 60)).filter(Boolean))
+      ).slice(0, 15);
     }
     await updateDoc(doc(db, 'staff', uid), cleanUpdates);
   } catch (err) {

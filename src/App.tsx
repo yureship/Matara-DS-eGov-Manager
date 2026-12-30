@@ -6,6 +6,7 @@ import {
   BookOpen,
   Building2,
   CalendarCheck,
+  CalendarRange,
   Camera,
   Check,
   ChevronDown,
@@ -20,10 +21,12 @@ import {
   FolderOpen,
   Globe,
   HeartHandshake,
+  IdCard,
   Inbox,
   KeyRound,
   Landmark,
   Layers,
+  ListChecks,
   LogOut,
   Menu,
   Moon,
@@ -207,6 +210,7 @@ import { SheetsToFirestoreMigrationPanel } from './components/SheetsToFirestoreM
 import { SocialServicesBranchView } from './components/SocialServicesBranchView';
 import { InventoryDashboard } from './components/InventoryDashboard';
 import { PostMailDashboard } from './components/PostMailDashboard';
+import { MaintenanceDashboard } from './components/MaintenanceDashboard';
 import { InstitutionalProgressWorkspace } from './components/InstitutionalProgressWorkspace';
 import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
 import {
@@ -226,6 +230,13 @@ import { AccessibilityToolbar } from './components/AccessibilityToolbar';
 import { PublicCitizenPortal } from './components/PublicCitizenPortal';
 import { DigitalPaymentsHub } from './components/DigitalPaymentsHub';
 import { DtuDashboardWorkspace } from './components/DtuDashboardWorkspace';
+import { HallReservationDashboard } from './components/HallReservationDashboard';
+import { MonthlyDiaryWorkspace } from './components/MonthlyDiaryWorkspace';
+import { DutyTrackingWorkspace } from './components/DutyTrackingWorkspace';
+import {
+  OfficerNameBoardAndIdCardModal,
+  PublicOfficerRatingPage,
+} from './components/OfficerNameBoardAndIdCard';
 import {
   downloadFullOfficeExcelBackup,
   downloadFullOfficeJsonBackup,
@@ -240,6 +251,8 @@ type ActiveView =
   | 'digital_payments'
   | 'dtu_dashboard'
   | 'progress'
+  | 'monthly_diary'
+  | 'duty_tracking'
   | 'leave_management'
   | 'personal_files'
   | 'section'
@@ -248,7 +261,8 @@ type ActiveView =
   | 'orgs'
   | 'sheets'
   | 'access'
-  | 'official_files';
+  | 'official_files'
+  | 'hall_reservation';
 
 const LANG_STORAGE_KEY = 'matara_ss_lang';
 const THEME_STORAGE_KEY = 'matara_ss_theme';
@@ -308,36 +322,57 @@ function WorkspaceApp() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [showCitizenPortal, setShowCitizenPortal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('view') === 'citizen';
+    const sp = new URLSearchParams(window.location.search);
+    return (
+      sp.get('view') === 'citizen' ||
+      sp.get('portal') === 'hall-reservation' ||
+      sp.get('tab') === 'hall_reservation' ||
+      Boolean(sp.get('hallRef'))
+    );
   });
-  const [citizenPortalTab, setCitizenPortalTab] = useState<'apply' | 'track' | 'appointment' | 'iau'>(() => {
+  const [citizenPortalTab, setCitizenPortalTab] = useState<'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation'>(() => {
     if (typeof window === 'undefined') return 'apply';
-    const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'iau' || tab === 'track' || tab === 'appointment') return tab;
-    if (new URLSearchParams(window.location.search).get('ref')) return 'track';
+    const sp = new URLSearchParams(window.location.search);
+    const tab = sp.get('tab');
+    if (tab === 'iau' || tab === 'track' || tab === 'appointment' || tab === 'hall_reservation') return tab;
+    if (sp.get('portal') === 'hall-reservation' || sp.get('hallRef')) return 'hall_reservation';
+    if (sp.get('ref')) return 'track';
     return 'apply';
   });
 
-  // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS + ?verify= QR lookup)
+  // Navigation state (Dynamic Sidebar + Standalone New-Tab Support for Leave / PFMS + ?verify= QR lookup + ?rate= Public Rating)
   const initialRoute = useMemo(() => {
     if (typeof window === 'undefined') {
-      return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: '' };
+      return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: '', rateData: null as null | { nic: string; name: string; desig: string; office: string; district: string; officeLabel: string; uid?: string } };
     }
     try {
       const sp = new URLSearchParams(window.location.search);
       const v = sp.get('view');
       const verify = (sp.get('verify') || '').trim();
+      const rateNic = (sp.get('rate') || '').trim();
+      const rateData = rateNic
+        ? {
+            nic: rateNic,
+            name: (sp.get('name') || 'Officer').trim(),
+            desig: (sp.get('desig') || 'Officer').trim(),
+            office: (sp.get('office') || 'MATARA_KS').trim(),
+            district: (sp.get('district') || 'MATARA').trim(),
+            officeLabel: (sp.get('officeLabel') || 'Divisional Secretariat').trim(),
+            uid: (sp.get('uid') || '').trim() || undefined,
+          }
+        : null;
       if (v === 'leave_management' || v === 'personal_files') {
-        return { view: v as ActiveView, standalone: true, verifyCode: verify };
+        return { view: v as ActiveView, standalone: true, verifyCode: verify, rateData };
       }
-      return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: verify };
+      return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: verify, rateData };
     } catch {
       // Ignore URL parsing errors
     }
-    return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: '' };
+    return { view: 'dashboard' as ActiveView, standalone: false, verifyCode: '', rateData: null };
   }, []);
   const isStandaloneTab = initialRoute.standalone;
   const [activeView, setActiveView] = useState<ActiveView>(initialRoute.view);
+  const [rateRouteData, setRateRouteData] = useState(initialRoute.rateData);
   const [externalAppsLoaded, setExternalAppsLoaded] = useState(false);
   const [hrPlanModule, setHrPlanModule] = useState<'hr_plan_cadre' | 'hr_plan_3d_gap' | 'hr_plan_priority'>('hr_plan_cadre');
   const [selectedSectionId, setSelectedSectionId] = useState<WorkspaceSectionId>('14');
@@ -381,8 +416,9 @@ function WorkspaceApp() {
   });
   const [officeConfig, setOfficeConfig] = useState<OfficeBrandingConfig>(DEFAULT_OFFICE_CONFIG);
 
-  // My Profile & Password modal state
+  // My Profile & Password modal + Name Board / QR ID Card state
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showNameBoardModal, setShowNameBoardModal] = useState(false);
   const [myNameInput, setMyNameInput] = useState('');
   const [myDesignationInput, setMyDesignationInput] = useState('');
   const [myPhotoInput, setMyPhotoInput] = useState('');
@@ -946,6 +982,34 @@ function WorkspaceApp() {
     );
   }
 
+  if (rateRouteData) {
+    return (
+      <PublicOfficerRatingPage
+        officerNic={rateRouteData.nic}
+        officerName={rateRouteData.name}
+        officerDesignation={rateRouteData.desig}
+        officeId={rateRouteData.office}
+        districtId={rateRouteData.district}
+        officeLabel={rateRouteData.officeLabel}
+        officerUid={rateRouteData.uid}
+        onBackToPortal={() => {
+          setRateRouteData(null);
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('rate');
+            url.searchParams.delete('name');
+            url.searchParams.delete('desig');
+            url.searchParams.delete('office');
+            url.searchParams.delete('district');
+            url.searchParams.delete('officeLabel');
+            url.searchParams.delete('uid');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          }
+        }}
+      />
+    );
+  }
+
   if (!user) {
     if (showCitizenPortal) {
       return (
@@ -964,6 +1028,8 @@ function WorkspaceApp() {
                 url.searchParams.delete('view');
                 url.searchParams.delete('tab');
                 url.searchParams.delete('ref');
+                url.searchParams.delete('portal');
+                url.searchParams.delete('hallRef');
                 window.history.replaceState({}, '', url.pathname + url.search);
               }
             }}
@@ -1186,11 +1252,14 @@ function WorkspaceApp() {
       customOfficerSubjects: params.customOfficerSubjects,
       adminReportChapters: params.adminReportChapters,
       hrPlanBranches: params.hrPlanBranches,
+      maintenanceCategories: params.maintenanceCategories,
       canEditResourceProfile: params.canEditResourceProfile,
       canCompileAdminReport: params.canCompileAdminReport,
       canEditHrPlan: params.canEditHrPlan,
       canManageOfficeOps: params.canManageOfficeOps,
       canEnterPostMail: params.canEnterPostMail,
+      canHandleMaintenancePayments: params.canHandleMaintenancePayments,
+      canApproveMaintenancePayments: params.canApproveMaintenancePayments,
     });
     const isExec = isExecutiveRole(params.role);
     const isEditor =
@@ -1227,6 +1296,7 @@ function WorkspaceApp() {
       customOfficerSubjects: params.customOfficerSubjects || [],
       adminReportChapters: isExec ? [] : params.adminReportChapters || [],
       hrPlanBranches: isExec ? [] : params.hrPlanBranches || [],
+      maintenanceCategories: isExec ? [] : params.maintenanceCategories || [],
       status: 'active',
       canCreateBeneficiary: isEditor,
       canEditBeneficiary: isEditor,
@@ -1243,6 +1313,8 @@ function WorkspaceApp() {
       ),
       canManageOfficeOps: Boolean(params.canManageOfficeOps ?? isExec),
       canEnterPostMail: Boolean(params.canEnterPostMail ?? isExec),
+      canHandleMaintenancePayments: Boolean(params.canHandleMaintenancePayments ?? isExec),
+      canApproveMaintenancePayments: Boolean(params.canApproveMaintenancePayments ?? isExec),
     };
     setStaffMembers((prev) => {
       const rest = prev.filter((m) => m.uid !== created.uid);
@@ -1566,6 +1638,20 @@ function WorkspaceApp() {
           </span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            setShowNameBoardModal(true);
+            setMobileMenuOpen(false);
+          }}
+          className="mt-2 w-full rounded-xl px-3 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/40 text-amber-100 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+        >
+          <IdCard className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
+            {t(lang, 'නාම පුවරුව & ID (QR)', 'Name Board & QR ID Card', 'பெயர்ப்பலகை & ID (QR)')}
+          </span>
+        </button>
+
         {customOfficerSubjects.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1 px-0.5">
             {customOfficerSubjects.slice(0, 4).map((subj, idx) => (
@@ -1848,8 +1934,11 @@ function WorkspaceApp() {
         {(
           [
             { id: 'post_mail', Icon: Inbox, label: APP_STRINGS.nav.postMail[lang] },
+            { id: 'monthly_diary', Icon: CalendarRange, label: APP_STRINGS.nav.monthlyDiary[lang] },
+            { id: 'duty_tracking', Icon: ListChecks, label: APP_STRINGS.nav.dutyTracking[lang] },
             { id: 'inventory', Icon: Package, label: APP_STRINGS.nav.inventory[lang] },
             { id: 'maintenance', Icon: Wrench, label: APP_STRINGS.nav.maintenance[lang] },
+            { id: 'hall_reservation', Icon: Building2, label: APP_STRINGS.nav.hallReservation[lang] },
             { id: 'official_files', Icon: FolderKanban, label: t(lang, 'ලිපිගොනු කළමනාකරණය (OFMS)', 'Official File Management (OFMS)', 'அதிகாரப்பூர்வ கோப்பு முகாமைத்துவம்') },
             { id: 'leave_management', Icon: CalendarCheck, label: APP_STRINGS.nav.leaveManagement[lang] },
             { id: 'personal_files', Icon: FolderOpen, label: APP_STRINGS.nav.personalFiles[lang] },
@@ -2609,6 +2698,41 @@ function WorkspaceApp() {
                   officeConfig={officeConfig}
                   lang={lang}
                   onRefresh={() => loadWorkspaceData(identity)}
+                  onOpenMaintenance={() => setActiveView('maintenance')}
+                />
+              )}
+
+              {activeView === 'maintenance' && (
+                <MaintenanceDashboard
+                  records={governancePlans}
+                  staffMembers={staffMembers}
+                  identity={identity}
+                  user={user}
+                  currentOfficerName={currentOfficerName}
+                  currentRoleLabel={currentRoleLabel}
+                  officeConfig={officeConfig}
+                  lang={lang}
+                  onRefresh={() => loadWorkspaceData(identity)}
+                  onUpdateStaff={
+                    showAdminTab || isExecutiveOversight || identity.effectiveRole === 'section_head'
+                      ? handleUpdateStaff
+                      : undefined
+                  }
+                  onOpenInventory={() => setActiveView('inventory')}
+                />
+              )}
+
+              {activeView === 'hall_reservation' && (
+                <HallReservationDashboard
+                  lang={lang}
+                  user={user}
+                  identity={identity}
+                  staffMembers={staffMembers}
+                  currentOfficerName={currentOfficerName}
+                  officeName={activeOfficeDisplayName}
+                  onUpdateStaff={
+                    showAdminTab || isExecutiveOversight ? handleUpdateStaff : undefined
+                  }
                 />
               )}
 
@@ -2623,6 +2747,29 @@ function WorkspaceApp() {
                   officeConfig={officeConfig}
                   lang={lang}
                   onRefresh={() => loadWorkspaceData(identity)}
+                />
+              )}
+
+              {activeView === 'monthly_diary' && (
+                <MonthlyDiaryWorkspace
+                  user={user}
+                  identity={identity}
+                  staffMembers={staffMembers}
+                  currentOfficerName={currentOfficerName}
+                  currentRoleLabel={currentRoleLabel}
+                  officeConfig={officeConfig}
+                  lang={lang}
+                />
+              )}
+
+              {activeView === 'duty_tracking' && (
+                <DutyTrackingWorkspace
+                  user={user}
+                  identity={identity}
+                  staffMembers={staffMembers}
+                  currentOfficerName={currentOfficerName}
+                  officeConfig={officeConfig}
+                  lang={lang}
                 />
               )}
 
@@ -2768,8 +2915,7 @@ function WorkspaceApp() {
                 activeView === 'action_plan' ||
                 activeView === 'strategic_plan' ||
                 activeView === 'activity_plan' ||
-                activeView === 'procurement_plan' ||
-                activeView === 'maintenance') && (
+                activeView === 'procurement_plan') && (
                 <GovernancePlansWorkspace
                   moduleId={
                     activeView === 'hr_plan'
@@ -3623,6 +3769,17 @@ function WorkspaceApp() {
                   <p className="text-[11px] text-slate-700 dark:text-slate-300">
                     {currentRoleLabel} {identity.staffProfile?.nic ? `· NIC: ${identity.staffProfile.nic}` : ''}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowProfileModal(false);
+                      setShowNameBoardModal(true);
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer shadow-sm"
+                  >
+                    <IdCard className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'නාම පුවරුව & ID (QR) මුද්‍රණය', 'Print Name Board & ID Card (QR)', 'பெயர்ப்பலகை & ID (QR) அச்சிடு')}</span>
+                  </button>
                 </div>
               </div>
 
@@ -3764,6 +3921,30 @@ function WorkspaceApp() {
         officeId={identity.officeId}
         lang={lang}
       />
+
+      {showNameBoardModal && (
+        <OfficerNameBoardAndIdCardModal
+          lang={lang}
+          onClose={() => setShowNameBoardModal(false)}
+          profile={{
+            uid: user.uid,
+            nic: identity.staffProfile?.nic || user.uid.slice(0, 10),
+            staffId: identity.staffProfile?.nic || user.uid.slice(0, 6).toUpperCase(),
+            fullNameSi: currentOfficerName,
+            fullNameEn: currentOfficerName,
+            designationSi: currentRoleLabel,
+            designationEn: STAFF_ROLE_LABELS[identity.effectiveRole]?.en || currentRoleLabel,
+            division: identity.staffProfile?.staffDivision || activeOfficeDisplayName,
+            photoUrl: currentAvatarUrl || '',
+            officeId: identity.officeId || 'MATARA_KS',
+            districtId: identity.districtId || 'MATARA',
+            officeNameSi: officeConfig.officeNameSi || APP_STRINGS.dsShort.si,
+            officeNameEn: officeConfig.officeNameEn || APP_STRINGS.dsShort.en,
+            officeNameTa: officeConfig.officeNameTa || APP_STRINGS.dsShort.ta,
+            email: user.email || '',
+          }}
+        />
+      )}
 
       <HelpChatbotWidget
         lang={lang}

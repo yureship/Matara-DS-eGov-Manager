@@ -9,6 +9,8 @@ import {
   Edit3,
   FileSpreadsheet,
   FileText,
+  History,
+  Landmark,
   LayoutGrid,
   MapPin,
   Package,
@@ -18,6 +20,7 @@ import {
   Search,
   Trash2,
   UserCircle2,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -35,6 +38,24 @@ import {
 } from '../services/firestoreService';
 import { User } from 'firebase/auth';
 import { DS_BRANCH_AND_SOCIAL_OPTIONS } from '../utils/sriLankaUtils';
+import {
+  canOfficerEnterMaintenanceEstCost,
+  canSyncLinkedInventoryItem,
+  getBranchLabel,
+  getInventoryCategoryLabel,
+  getInventoryStatusLabel,
+  getInventoryTypeLabel,
+  getMaintenanceCategorySpec,
+  getMaintenancePriorityLabel,
+  getMaintenanceStatusLabel,
+  INVENTORY_CATEGORIES,
+  INVENTORY_STATUS_CATALOG,
+  INVENTORY_TYPE_CATALOG,
+  isOfficerAssignableMaintenanceCategory,
+  MAINTENANCE_PRIORITY_CATALOG,
+  MaintenancePriorityValue,
+  pickOptionLabel,
+} from '../utils/officeOpsCatalog';
 import { exportRowsToExcelXlsx, exportRowsToWordDoc } from '../utils/exportAndExcelUtils';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -65,28 +86,10 @@ interface InventoryDashboardProps {
   officeConfig: OfficeBrandingConfig;
   lang: AppLanguage;
   onRefresh: () => Promise<void>;
+  onOpenMaintenance?: () => void;
 }
 
-const INVENTORY_CATEGORIES = [
-  'IT & Computers',
-  'Office Furniture',
-  'Electrical & AC',
-  'Printers & Scanners',
-  'Vehicles & Fleet',
-  'Machinery & Tools',
-  'Stationery & Consumables',
-  'Audio / Visual',
-  'Safety & Security',
-  'Other Assets',
-];
-
-const INVENTORY_TYPES = [
-  'Fixed Asset',
-  'Consumable',
-  'Capital Equipment',
-  'Minor Equipment',
-  'Furniture',
-];
+const INVENTORY_TYPES = INVENTORY_TYPE_CATALOG.map((item) => item.value);
 
 const STATUS_STYLE: Record<InventoryItemStatus, string> = {
   'In Store': 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700',
@@ -122,6 +125,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
   officeConfig,
   lang,
   onRefresh,
+  onOpenMaintenance,
 }) => {
   const [activeTab, setActiveTab] = useState<InventoryTab>('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
@@ -137,7 +141,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
 
   const [itemName, setItemName] = useState('');
   const [category, setCategory] = useState(INVENTORY_CATEGORIES[0]);
-  const [itemType, setItemType] = useState(INVENTORY_TYPES[0]);
+  const [itemType, setItemType] = useState<string>(INVENTORY_TYPES[0]);
   const [serialNo, setSerialNo] = useState('');
   const [assetCode, setAssetCode] = useState('');
   const [itemStatus, setItemStatus] = useState<InventoryItemStatus>('In Store');
@@ -158,6 +162,24 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
   const [transferToOfficer, setTransferToOfficer] = useState('');
   const [transferNote, setTransferNote] = useState('');
 
+  // Route to Maintenance Modal
+  const [maintTarget, setMaintTarget] = useState<GovernancePlanRecord | null>(null);
+  const [maintCategory, setMaintCategory] = useState(INVENTORY_CATEGORIES[0]);
+  const [maintBranch, setMaintBranch] = useState(DS_BRANCH_AND_SOCIAL_OPTIONS[0].divisionName);
+  const [maintPriority, setMaintPriority] = useState<MaintenancePriorityValue>('Normal');
+  const [maintFaultSubType, setMaintFaultSubType] = useState('');
+  const [maintLocationRoom, setMaintLocationRoom] = useState('');
+  const [maintBrandModel, setMaintBrandModel] = useState('');
+  const [maintVehicleRegNo, setMaintVehicleRegNo] = useState('');
+  const [maintVehicleMileage, setMaintVehicleMileage] = useState('');
+  const [maintIssue, setMaintIssue] = useState('');
+  const [maintEstCost, setMaintEstCost] = useState('');
+  const [maintAssignedUid, setMaintAssignedUid] = useState('');
+  const [maintSyncDamaged, setMaintSyncDamaged] = useState(true);
+
+  // Asset Maintenance History Modal
+  const [historyTarget, setHistoryTarget] = useState<GovernancePlanRecord | null>(null);
+
   // Delete confirm
   const [deleteTarget, setDeleteTarget] = useState<GovernancePlanRecord | null>(null);
 
@@ -169,9 +191,37 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
     identity.staffProfile?.role === 'section_head' ||
     identity.staffProfile?.role === 'branch_staff_officer';
 
+  const canEnterEstCost = canOfficerEnterMaintenanceEstCost({
+    staff: identity.staffProfile,
+    effectiveRole: identity.effectiveRole,
+    isExecutiveOversight: identity.isExecutiveOversight,
+    isSuperAdmin: identity.isSuperAdmin,
+    isSystemAdmin: identity.isSystemAdmin,
+  });
+
   const inventoryRecords = useMemo(
     () => records.filter((r) => r.moduleId === 'inventory'),
     [records]
+  );
+
+  const maintenanceByItemId = useMemo(() => {
+    const map = new Map<string, GovernancePlanRecord[]>();
+    const maints = records
+      .filter((r) => r.moduleId === 'maintenance')
+      .sort((a, b) => (b.fields?.reportedDate || '').localeCompare(a.fields?.reportedDate || ''));
+    for (const m of maints) {
+      const invId = (m.linkedSourceId || m.fields?.sourceInventoryId || '').trim();
+      if (!invId) continue;
+      const list = map.get(invId) || [];
+      list.push(m);
+      map.set(invId, list);
+    }
+    return map;
+  }, [records]);
+
+  const maintCategorySpec = useMemo(
+    () => getMaintenanceCategorySpec(maintCategory),
+    [maintCategory]
   );
 
   const stats = useMemo(() => {
@@ -394,6 +444,142 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
       setToast({
         type: 'err',
         text: err instanceof Error ? err.message : 'Failed to update status.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openSendToMaintenance = (rec: GovernancePlanRecord) => {
+    const cat = rec.fields?.category || INVENTORY_CATEGORIES[0];
+    setMaintTarget(rec);
+    setMaintCategory(cat);
+    setMaintBranch(rec.divisionName || DS_BRANCH_AND_SOCIAL_OPTIONS[0].divisionName);
+    setMaintPriority('Normal');
+    setMaintFaultSubType('');
+    setMaintLocationRoom(rec.fields?.locationRoom || '');
+    setMaintBrandModel(rec.fields?.brandModel || '');
+    setMaintVehicleRegNo(
+      cat === 'Vehicles & Fleet' ? rec.fields?.vehicleRegNo || rec.fields?.serialNo || '' : ''
+    );
+    setMaintVehicleMileage('');
+    setMaintIssue('');
+    setMaintEstCost('');
+    setMaintAssignedUid('');
+    setMaintSyncDamaged(true);
+  };
+
+  const handleSendToMaintenance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!maintTarget || !maintIssue.trim()) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const pickedOfficer = staffMembers.find((m) => m.uid === maintAssignedUid);
+      const allowOfficerPick =
+        isOfficerAssignableMaintenanceCategory(maintCategory) ||
+        Boolean(pickedOfficer && (pickedOfficer.maintenanceCategories || []).includes(maintCategory));
+
+      const fields: Record<string, string> = {
+        category: maintCategory,
+        maintenanceStatus: 'Pending',
+        priority: maintPriority,
+        issueDescription: maintIssue.trim(),
+        reportedDate: todayIso,
+        reportedByName: currentOfficerName,
+        sourceInventoryId: maintTarget.id,
+      };
+      if (maintTarget.fields?.assetCode) fields.assetCode = maintTarget.fields.assetCode;
+      if (maintTarget.fields?.serialNo && maintCategorySpec.showSerialNo) {
+        fields.serialNo = maintTarget.fields.serialNo;
+      }
+      if (maintFaultSubType.trim()) fields.faultSubType = maintFaultSubType.trim();
+      if (maintLocationRoom.trim() && maintCategorySpec.showLocationRoom) {
+        fields.locationRoom = maintLocationRoom.trim();
+      }
+      if (maintBrandModel.trim() && maintCategorySpec.showBrandModel) {
+        fields.brandModel = maintBrandModel.trim();
+      }
+      if (maintVehicleRegNo.trim() && maintCategorySpec.showVehicleFields) {
+        fields.vehicleRegNo = maintVehicleRegNo.trim();
+      }
+      if (maintVehicleMileage.trim() && maintCategorySpec.showVehicleFields) {
+        fields.vehicleMileage = maintVehicleMileage.trim();
+      }
+      if (canEnterEstCost && maintEstCost.trim()) {
+        fields.estimatedCost = maintEstCost.trim();
+      }
+      if (allowOfficerPick && pickedOfficer) {
+        fields.assignedOfficerUid = pickedOfficer.uid;
+        fields.assignedOfficerName = pickedOfficer.displayName;
+      }
+
+      const createdMaintId = await createGovernancePlan(
+        {
+          moduleId: 'maintenance',
+          subCategory: maintCategory,
+          planYear: todayIso.slice(0, 4),
+          linkedSourceId: maintTarget.id,
+          linkedSourceTitle: maintTarget.titleOrItem,
+          divisionName: maintBranch,
+          titleOrItem: maintTarget.titleOrItem,
+          fields,
+          status: 'submitted',
+        },
+        user,
+        currentOfficerName,
+        currentRoleLabel
+      );
+
+      if (
+        maintSyncDamaged &&
+        canSyncLinkedInventoryItem({
+          staff: identity.staffProfile,
+          effectiveRole: identity.effectiveRole,
+          isExecutiveOversight: identity.isExecutiveOversight,
+          isSuperAdmin: identity.isSuperAdmin,
+          isSystemAdmin: identity.isSystemAdmin,
+          submittedByUid: maintTarget.submittedByUid,
+          currentUid: user.uid,
+        })
+      ) {
+        try {
+          await updateGovernancePlan(
+            maintTarget.id,
+            {
+              subCategory: 'Damaged',
+              fields: {
+                ...(maintTarget.fields || {}),
+                itemStatus: 'Damaged',
+                lastMaintenanceNote: `Maintenance #${createdMaintId.slice(0, 8)} (${todayIso})`,
+              },
+              status: 'approved',
+            },
+            user
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      setMaintTarget(null);
+      setMaintIssue('');
+      setMaintEstCost('');
+      setToast({
+        type: 'ok',
+        text: t(
+          lang,
+          'භාණ්ඩය නඩත්තු කටයුතු අංශය වෙත සාර්ථකව යොමු කරන ලදී.',
+          'Item routed to Maintenance queue.',
+          'பொருள் பராமரிப்புப் பிரிவுக்கு அனுப்பப்பட்டது.'
+        ),
+      });
+      await onRefresh();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to route to maintenance.',
       });
     } finally {
       setBusy(false);
@@ -660,7 +846,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
         </button>
       </div>
 
-      {/* Add Item Inline View */}
+      {/* Add Item Inline View (3 Languages) */}
       {activeTab === 'add' && (
         <form
           onSubmit={handleSaveItem}
@@ -672,38 +858,50 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Item Name *</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'භාණ්ඩයේ / ගොඩනැගිල්ලේ නම *', 'Item Name *', 'பொருளின் பெயர் *')}
+              </label>
               <input
                 type="text"
                 required
                 value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
-                placeholder="e.g. HP ProBook 450 G10 Laptop"
+                placeholder={t(lang, 'උදා: ප්‍රධාන කාර්යාල ගොඩනැගිල්ල / ලැප්ටොප්', 'e.g. HP ProBook 450 G10 Laptop / Main Building', 'எ.கா: மடிக்கணினி / கட்டிடம்')}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Category</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'ප්‍රවර්ගය (Category)', 'Category', 'வகைப்பாடு')}
+              </label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               >
-                {INVENTORY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {INVENTORY_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{getInventoryCategoryLabel(c, lang)}</option>
+                ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Type</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'වත්කම් වර්ගය (Type)', 'Type', 'வகை')}
+              </label>
               <select
                 value={itemType}
                 onChange={(e) => setItemType(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               >
-                {INVENTORY_TYPES.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+                {INVENTORY_TYPE_CATALOG.map((tp) => (
+                  <option key={tp.value} value={tp.value}>{tp[lang] || tp.en}</option>
+                ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Serial Number</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'අනුක්‍රමික අංකය (Serial No.)', 'Serial Number', 'தொடர் எண்')}
+              </label>
               <input
                 type="text"
                 value={serialNo}
@@ -713,7 +911,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Inventory / Asset Code</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'ඉන්වෙන්ටරි / ලෙජර් කේතය', 'Inventory / Asset Code', 'இருப்பு / சொத்துக் குறியீடு')}
+              </label>
               <input
                 type="text"
                 value={assetCode}
@@ -723,31 +923,37 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Status</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'තත්ත්වය (Status)', 'Status', 'நிலை')}
+              </label>
               <select
                 value={itemStatus}
                 onChange={(e) => setItemStatus(e.target.value as InventoryItemStatus)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               >
-                {(['In Store', 'In Use', 'Damaged', 'Pending Verif.', 'Pending Transfer'] as InventoryItemStatus[]).map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                {INVENTORY_STATUS_CATALOG.map((s) => (
+                  <option key={s.value} value={s.value}>{s[lang] || s.en}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Branch / Division</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'අංශය / කොට්ඨාසය', 'Branch / Division', 'பிரிவு')}
+              </label>
               <select
                 value={divisionName}
                 onChange={(e) => setDivisionName(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               >
                 {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
-                  <option key={b.key} value={b.divisionName}>{b.divisionName}</option>
+                  <option key={b.key} value={b.divisionName}>{getBranchLabel(b.divisionName, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Received Date</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'ලැබුණු දිනය', 'Received Date', 'பெற்ற தேதி')}
+              </label>
               <input
                 type="date"
                 value={receivedDate}
@@ -757,7 +963,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Qty</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                  {t(lang, 'ප්‍රමාණය', 'Qty', 'அளவு')}
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -767,7 +975,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Value (LKR)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                  {t(lang, 'වටිනාකම (රු.)', 'Value (LKR)', 'மதிப்பு (LKR)')}
+                </label>
                 <input
                   type="number"
                   min={0}
@@ -779,7 +989,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Custodian / Officer</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'භාරකරු / නිලධාරී', 'Custodian / Officer', 'பொறுப்பாளர் / அதிகாரி')}
+              </label>
               <input
                 type="text"
                 value={custodianName}
@@ -787,13 +999,39 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               />
             </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Remarks / Location</label>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'වෙළඳ නාමය / මාදිලිය', 'Brand / Model', 'பிராண்ட் / மாதிரி')}
+              </label>
+              <input
+                type="text"
+                value={brandModel}
+                onChange={(e) => setBrandModel(e.target.value)}
+                placeholder={t(lang, 'උදා: HP ProBook 450 / Toyota Hilux', 'e.g. HP ProBook 450 / Canon', 'எ.கா: HP / Canon')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'ස්ථානය / කාමරය', 'Location / Room', 'இடம் / அறை')}
+              </label>
+              <input
+                type="text"
+                value={locationRoom}
+                onChange={(e) => setLocationRoom(e.target.value)}
+                placeholder={t(lang, 'උදා: ප්‍රධාන ශාලාව / 2 වන මහල', 'e.g. Main Hall / Room 02', 'எ.கா: பிரதான மண்டபம்')}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                {t(lang, 'වෙනත් සටහන් / GRN අංකය', 'Remarks / GRN No.', 'குறிப்புகள் / GRN எண்')}
+              </label>
               <input
                 type="text"
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
-                placeholder="Room / condition / GRN number"
+                placeholder={t(lang, 'තත්ත්වය / GRN අංකය / අමතර විස්තර', 'Condition / GRN number / notes', 'நிலை / GRN எண்')}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               />
             </div>
@@ -826,7 +1064,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 {t(lang, 'අංශ අනුව ඉන්වෙන්ටරි සාරාංශය', 'Division-Wise Inventory Summary', 'பிரிவு வாரியான இருப்புச் சுருக்கம்')}
               </h3>
               <p className="text-xs text-slate-500 font-mono-tabular">
-                Total Estimated Valuation: Rs. {stats.totalValue.toLocaleString()}
+                {t(lang, 'මුළු ඇස්තමේන්තු වටිනාකම:', 'Total Estimated Valuation:', 'மொத்த மதிப்பீடு:')} Rs. {stats.totalValue.toLocaleString()}
               </p>
             </div>
             <button
@@ -835,32 +1073,32 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
               className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print Report</span>
+              <span>{t(lang, 'වාර්තාව මුද්‍රණය', 'Print Report', 'அறிக்கை அச்சிடு')}</span>
             </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
-                  <th className="py-3 px-4 font-bold">Branch / Division</th>
-                  <th className="py-3 px-4 font-bold text-right">Total</th>
-                  <th className="py-3 px-4 font-bold text-right">In Store</th>
-                  <th className="py-3 px-4 font-bold text-right">In Use</th>
-                  <th className="py-3 px-4 font-bold text-right">Damaged</th>
-                  <th className="py-3 px-4 font-bold text-right">Est. Value (LKR)</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'අංශය / කොට්ඨාසය', 'Branch / Division', 'பிரிவு')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'මුළු', 'Total', 'மொத்தம்')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'ගබඩාවේ', 'In Store', 'கிடங்கில்')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'භාවිතයේ', 'In Use', 'பயன்பாட்டில்')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'හානි වූ', 'Damaged', 'சேதமடைந்த')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{t(lang, 'වටිනාකම (රු.)', 'Est. Value (LKR)', 'மதிப்பு (LKR)')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {branchSummary.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-slate-500">
-                      No inventory records yet.
+                      {t(lang, 'තවම ඉන්වෙන්ටරි වාර්තා නොමැත.', 'No inventory records yet.', 'இருப்புப் பதிவுகள் இல்லை.')}
                     </td>
                   </tr>
                 ) : (
                   branchSummary.map(([div, s]) => (
                     <tr key={div} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{div}</td>
+                      <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{getBranchLabel(div, lang)}</td>
                       <td className="py-2.5 px-4 text-right font-mono-tabular font-bold">{s.total}</td>
                       <td className="py-2.5 px-4 text-right font-mono-tabular text-emerald-700 dark:text-emerald-300">{s.inStore}</td>
                       <td className="py-2.5 px-4 text-right font-mono-tabular text-sky-700 dark:text-sky-300">{s.inUse}</td>
@@ -880,46 +1118,67 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 space-y-3 shadow-sm">
             <FileSpreadsheet className="w-7 h-7 text-emerald-600" />
-            <h3 className="text-sm font-bold text-slate-950 dark:text-white">Export to Excel (.xlsx)</h3>
+            <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+              {t(lang, 'Excel (.xlsx) ලෙස බාගන්න', 'Export to Excel (.xlsx)', 'Excel (.xlsx) ஏற்றுமதி')}
+            </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Download all {inventoryRecords.length} registered inventory items with serials, asset codes, and values.
+              {t(
+                lang,
+                `ලියාපදිංචි කළ සියලු භාණ්ඩ (${inventoryRecords.length}) අනුක්‍රමික අංක සහ වටිනාකම් සමඟ බාගන්න.`,
+                `Download all ${inventoryRecords.length} registered inventory items with serials, asset codes, and values.`,
+                `பதிவு செய்யப்பட்ட ${inventoryRecords.length} பொருட்களையும் Excel கோப்பாக பதிவிறக்கவும்.`
+              )}
             </p>
             <button
               type="button"
               onClick={handleExportExcel}
               className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
             >
-              Download Excel
+              {t(lang, 'Excel බාගන්න', 'Download Excel', 'Excel பதிவிறக்கு')}
             </button>
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 space-y-3 shadow-sm">
             <FileText className="w-7 h-7 text-blue-600" />
-            <h3 className="text-sm font-bold text-slate-950 dark:text-white">Export to Word (.doc)</h3>
+            <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+              {t(lang, 'Word (.doc) ලෙස බාගන්න', 'Export to Word (.doc)', 'Word (.doc) ஏற்றுமதி')}
+            </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Generate an official formatted Secretariat inventory register document ready for signatures.
+              {t(
+                lang,
+                'අත්සන් සඳහා සූදානම් නිල කාර්යාල ඉන්වෙන්ටරි ලේඛන ලියවිල්ල සකස් කරන්න.',
+                'Generate an official formatted Secretariat inventory register document ready for signatures.',
+                'கையொப்பத்திற்குத் தயாரான அலுவலக இருப்பு ஆவணத்தை உருவாக்கவும்.'
+              )}
             </p>
             <button
               type="button"
               onClick={handleExportWord}
               className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
             >
-              Download Word
+              {t(lang, 'Word බාගන්න', 'Download Word', 'Word பதிவிறக்கு')}
             </button>
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 space-y-3 shadow-sm">
             <Printer className="w-7 h-7 text-slate-700 dark:text-slate-200" />
-            <h3 className="text-sm font-bold text-slate-950 dark:text-white">Print / Save PDF</h3>
+            <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+              {t(lang, 'මුද්‍රණය / PDF සුරැකුම', 'Print / Save PDF', 'அச்சிடு / PDF சேமி')}
+            </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Print the complete dashboard and asset register cleanly using the browser PDF printer.
+              {t(
+                lang,
+                'සම්පූර්ණ වත්කම් ලේඛනය පිරිසිදුව PDF ලෙස මුද්‍රණය කරන්න.',
+                'Print the complete dashboard and asset register cleanly using the browser PDF printer.',
+                'முழு சொத்துப் பதிவேட்டையும் PDF ஆக அச்சிடவும்.'
+              )}
             </p>
             <button
               type="button"
               onClick={() => window.print()}
               className="w-full py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
             >
-              Print / PDF
+              {t(lang, 'මුද්‍රණය / PDF', 'Print / PDF', 'அச்சிடு / PDF')}
             </button>
           </div>
         </div>
@@ -944,18 +1203,30 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                   : t(lang, 'භාරගැනීමට / තහවුරු කිරීමට', 'Pending Acceptances & Verifications', 'நிலுவை ஏற்புகள்')}
               </span>
             </h3>
-            {activeTab === 'dashboard' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusFilter('all');
-                  setActiveTab('catalog');
-                }}
-                className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
-              >
-                {t(lang, 'සියල්ල බලන්න', 'View All', 'அனைத்தையும் பார்')}
-              </button>
-            )}
+            <div className="flex items-center gap-3">
+              {onOpenMaintenance && (
+                <button
+                  type="button"
+                  onClick={onOpenMaintenance}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-orange-700 dark:text-orange-300 hover:underline cursor-pointer"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'නඩත්තු අංශයට යන්න', 'Open Maintenance Queue', 'பராமரிப்புப் பிரிவைத் திற')}</span>
+                </button>
+              )}
+              {activeTab === 'dashboard' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setActiveTab('catalog');
+                  }}
+                  className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                >
+                  {t(lang, 'සියල්ල බලන්න', 'View All', 'அனைத்தையும் பார்')}
+                </button>
+              )}
+            </div>
           </div>
 
           {activeTab !== 'dashboard' && (
@@ -966,7 +1237,12 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search item, serial, code, custodian..."
+                  placeholder={t(
+                    lang,
+                    'භාණ්ඩය, අනුක්‍රමික අංකය, කේතය, භාරකරු සොයන්න...',
+                    'Search item, serial, code, custodian...',
+                    'பொருள், எண், பொறுப்பாளரைத் தேடுக...'
+                  )}
                   className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 />
               </div>
@@ -975,27 +1251,29 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               >
-                <option value="all">All Categories</option>
-                {INVENTORY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="all">{t(lang, 'සියලු ප්‍රවර්ග', 'All Categories', 'அனைத்து வகைப்பாடுகள்')}</option>
+                {INVENTORY_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{getInventoryCategoryLabel(c, lang)}</option>
+                ))}
               </select>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               >
-                <option value="all">All Status</option>
-                {(['In Store', 'In Use', 'Damaged', 'Pending Verif.', 'Pending Transfer'] as InventoryItemStatus[]).map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                <option value="all">{t(lang, 'සියලු තත්ත්ව', 'All Status', 'அனைத்து நிலை')}</option>
+                {INVENTORY_STATUS_CATALOG.map((s) => (
+                  <option key={s.value} value={s.value}>{s[lang] || s.en}</option>
                 ))}
               </select>
               <select
                 value={branchFilter}
                 onChange={(e) => setBranchFilter(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs max-w-[180px]"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs max-w-[200px]"
               >
-                <option value="all">All Branches</option>
+                <option value="all">{t(lang, 'සියලු අංශ', 'All Branches', 'அனைத்து பிரிவுகள்')}</option>
                 {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
-                  <option key={b.key} value={b.divisionName}>{b.divisionName}</option>
+                  <option key={b.key} value={b.divisionName}>{getBranchLabel(b.divisionName, lang)}</option>
                 ))}
               </select>
             </div>
@@ -1005,13 +1283,13 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 text-slate-800 dark:text-slate-200">
-                  <th className="py-3 px-4 font-bold">Item</th>
-                  <th className="py-3 px-4 font-bold">Category</th>
-                  <th className="py-3 px-4 font-bold">Type</th>
-                  <th className="py-3 px-4 font-bold">Serial</th>
-                  <th className="py-3 px-4 font-bold">Status</th>
-                  <th className="py-3 px-4 font-bold">Received</th>
-                  <th className="py-3 px-4 font-bold text-right no-print">Actions</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'භාණ්ඩය / වත්කම', 'Item', 'பொருள்')}</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'ප්‍රවර්ගය', 'Category', 'வகைப்பாடு')}</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'වර්ගය', 'Type', 'வகை')}</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'අනුක්‍රමික අංකය', 'Serial', 'தொடர் எண்')}</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'තත්ත්වය', 'Status', 'நிலை')}</th>
+                  <th className="py-3 px-4 font-bold">{t(lang, 'ලැබුණු දිනය', 'Received', 'பெற்ற தேதி')}</th>
+                  <th className="py-3 px-4 font-bold text-right no-print">{t(lang, 'ක්‍රියා', 'Actions', 'செயல்கள்')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1035,32 +1313,75 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                   (activeTab === 'dashboard' ? filteredRecords.slice(0, 12) : filteredRecords).map((rec) => {
                     const st = getItemStatus(rec);
                     const canRowEdit = canManage || rec.submittedByUid === user.uid;
+                    const linkedMaints = maintenanceByItemId.get(rec.id) || [];
+                    const hasActiveMaint = linkedMaints.some(
+                      (m) => (m.fields?.maintenanceStatus || '') !== 'Completed'
+                    );
                     return (
                       <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35">
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-950 dark:text-white">{rec.titleOrItem}</div>
                           <div className="text-[11px] text-slate-500">
                             {rec.fields?.assetCode ? `${rec.fields.assetCode} · ` : ''}
-                            {rec.divisionName}
+                            {getBranchLabel(rec.divisionName, lang)}
+                            {rec.fields?.locationRoom ? ` · ${rec.fields.locationRoom}` : ''}
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{rec.fields?.category || '-'}</td>
-                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{rec.fields?.itemType || '-'}</td>
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
+                          {getInventoryCategoryLabel(rec.fields?.category || '', lang)}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
+                          {getInventoryTypeLabel(rec.fields?.itemType || '', lang)}
+                        </td>
                         <td className="py-3 px-4 font-mono-tabular text-slate-700 dark:text-slate-300">{rec.fields?.serialNo || '-'}</td>
                         <td className="py-3 px-4">
-                          <span className={`inline-block px-2 py-0.5 rounded-md border text-[11px] font-bold ${STATUS_STYLE[st]}`}>
-                            {st}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className={`inline-block px-2 py-0.5 rounded-md border text-[11px] font-bold ${STATUS_STYLE[st]}`}>
+                              {getInventoryStatusLabel(st, lang)}
+                            </span>
+                            {linkedMaints.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setHistoryTarget(rec)}
+                                title={t(lang, 'නඩත්තු ඉතිහාසය බලන්න', 'View maintenance history', 'பராமரிப்பு வரலாறு')}
+                                className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
+                                  hasActiveMaint
+                                    ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700'
+                                    : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600'
+                                }`}
+                              >
+                                <History className="w-2.5 h-2.5" />
+                                <span>{linkedMaints.length}</span>
+                              </button>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4 font-mono-tabular text-slate-600 dark:text-slate-300">
                           {rec.fields?.receivedDate || rec.planYear}
                         </td>
                         <td className="py-3 px-4 text-right no-print">
                           <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              title={t(lang, 'නඩත්තු ඉතිහාසය', 'Maintenance History', 'வரலாறு')}
+                              onClick={() => setHistoryTarget(rec)}
+                              className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <History className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              title={t(lang, 'නඩත්තුවට යොමු කරන්න', 'Send to Maintenance', 'பராமரிப்புக்கு அனுப்பு')}
+                              onClick={() => openSendToMaintenance(rec)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-700 text-orange-800 dark:text-orange-200 text-[11px] font-bold hover:bg-orange-100 cursor-pointer"
+                            >
+                              <Wrench className="w-3.5 h-3.5" />
+                              <span>{t(lang, 'නඩත්තු', 'Maint.', 'பராமரிப்பு')}</span>
+                            </button>
                             {(st === 'Pending Verif.' || st === 'Pending Transfer') && canManage && (
                               <button
                                 type="button"
-                                title="Verify / Accept to In Store"
+                                title={t(lang, 'තහවුරු කර ගබඩාවට ගන්න', 'Verify / Accept to In Store', 'சரிபார்த்து கிடங்கில் சேர்')}
                                 onClick={() => handleQuickStatus(rec, 'In Store')}
                                 className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 cursor-pointer"
                               >
@@ -1071,7 +1392,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                               <>
                                 <button
                                   type="button"
-                                  title="Request Transfer"
+                                  title={t(lang, 'මාරු කිරීමට ඉල්ලන්න', 'Request Transfer', 'இடமாற்றம் கோரு')}
                                   onClick={() => {
                                     setTransferTarget(rec);
                                     setTransferToBranch(DS_BRANCH_AND_SOCIAL_OPTIONS[0].divisionName);
@@ -1082,7 +1403,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  title="Edit"
+                                  title={t(lang, 'සංස්කරණය', 'Edit', 'திருத்து')}
                                   onClick={() => openEditModal(rec)}
                                   className="p-1.5 rounded-lg text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/60 cursor-pointer"
                                 >
@@ -1090,7 +1411,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  title="Delete"
+                                  title={t(lang, 'මකන්න', 'Delete', 'நீக்கு')}
                                   onClick={() => setDeleteTarget(rec)}
                                   className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
                                 >
@@ -1110,7 +1431,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
         </div>
       )}
 
-      {/* Register / Edit Item Modal */}
+      {/* Register / Edit Item Modal (3 Languages) */}
       {showItemModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 overflow-y-auto">
           <form
@@ -1130,7 +1451,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold mb-1">Item Name *</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'භාණ්ඩයේ / ගොඩනැගිල්ලේ නම *', 'Item Name *', 'பொருளின் பெயர் *')}
+                </label>
                 <input
                   type="text"
                   required
@@ -1140,27 +1463,37 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Category</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ප්‍රවර්ගය (Category)', 'Category', 'வகைப்பாடு')}
+                </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                 >
-                  {INVENTORY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {INVENTORY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{getInventoryCategoryLabel(c, lang)}</option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Type</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'වර්ගය (Type)', 'Type', 'வகை')}
+                </label>
                 <select
                   value={itemType}
                   onChange={(e) => setItemType(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                 >
-                  {INVENTORY_TYPES.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+                  {INVENTORY_TYPE_CATALOG.map((tp) => (
+                    <option key={tp.value} value={tp.value}>{tp[lang] || tp.en}</option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Serial Number</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'අනුක්‍රමික අංකය', 'Serial Number', 'தொடர் எண்')}
+                </label>
                 <input
                   type="text"
                   value={serialNo}
@@ -1169,7 +1502,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Asset / Ledger Code</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'වත්කම් / ලෙජර් කේතය', 'Asset / Ledger Code', 'சொத்துக் குறியீடு')}
+                </label>
                 <input
                   type="text"
                   value={assetCode}
@@ -1179,19 +1514,23 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Status</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'තත්ත්වය', 'Status', 'நிலை')}
+                </label>
                 <select
                   value={itemStatus}
                   onChange={(e) => setItemStatus(e.target.value as InventoryItemStatus)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                 >
-                  {(['In Store', 'In Use', 'Damaged', 'Pending Verif.', 'Pending Transfer'] as InventoryItemStatus[]).map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                  {INVENTORY_STATUS_CATALOG.map((s) => (
+                    <option key={s.value} value={s.value}>{s[lang] || s.en}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Received Date</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ලැබුණු දිනය', 'Received Date', 'பெற்ற தேதி')}
+                </label>
                 <input
                   type="date"
                   value={receivedDate}
@@ -1200,19 +1539,23 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Branch / Division</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'අංශය / කොට්ඨාසය', 'Branch / Division', 'பிரிவு')}
+                </label>
                 <select
                   value={divisionName}
                   onChange={(e) => setDivisionName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                 >
                   {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
-                    <option key={b.key} value={b.divisionName}>{b.divisionName}</option>
+                    <option key={b.key} value={b.divisionName}>{getBranchLabel(b.divisionName, lang)}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Custodian / Officer</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'භාරකරු / නිලධාරී', 'Custodian / Officer', 'பொறுப்பாளர் / அதிகாரி')}
+                </label>
                 <input
                   type="text"
                   list="inv-staff-list"
@@ -1227,7 +1570,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 </datalist>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Quantity</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ප්‍රමාණය', 'Quantity', 'அளவு')}
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -1237,7 +1582,9 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Unit Value (LKR)</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ඒකක වටිනාකම (රු.)', 'Unit Value (LKR)', 'மதிப்பு (LKR)')}
+                </label>
                 <input
                   type="number"
                   min={0}
@@ -1246,8 +1593,32 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'වෙළඳ නාමය / මාදිලිය', 'Brand / Model', 'பிராண்ட் / மாதிரி')}
+                </label>
+                <input
+                  type="text"
+                  value={brandModel}
+                  onChange={(e) => setBrandModel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ස්ථානය / කාමරය', 'Location / Room', 'இடம் / அறை')}
+                </label>
+                <input
+                  type="text"
+                  value={locationRoom}
+                  onChange={(e) => setLocationRoom(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold mb-1">Remarks / Location / Brand</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'සටහන් / GRN අංකය', 'Remarks / GRN No.', 'குறிப்புகள் / GRN எண்')}
+                </label>
                 <input
                   type="text"
                   value={remarks}
@@ -1263,17 +1634,411 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 onClick={() => setShowItemModal(false)}
                 className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
-                {busy ? 'Saving...' : editingRecord ? 'Update Item' : 'Register Item'}
+                {busy
+                  ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...')
+                  : editingRecord
+                  ? t(lang, 'යාවත්කාලීන කරන්න', 'Update Item', 'புதுப்பி')
+                  : t(lang, 'ලියාපදිංචි කරන්න', 'Register Item', 'பதிவு செய்')}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Send to Maintenance Modal */}
+      {maintTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSendToMaintenance}
+            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4 my-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+              <h3 className="text-base font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-orange-600" />
+                <span>{t(lang, 'නඩත්තු කටයුතු වෙත යොමු කරන්න', 'Route Asset to Maintenance', 'பராமரிப்புக்கு அனுப்பு')}</span>
+              </h3>
+              <button type="button" onClick={() => setMaintTarget(null)} className="cursor-pointer">
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-orange-50/70 dark:bg-orange-950/35 border border-orange-200 dark:border-orange-800 p-3 text-xs">
+              <p className="font-bold text-slate-950 dark:text-white">{maintTarget.titleOrItem}</p>
+              <p className="text-slate-600 dark:text-slate-300 mt-0.5">
+                {maintTarget.fields?.assetCode ? `${maintTarget.fields.assetCode} · ` : ''}
+                {getInventoryCategoryLabel(maintCategory, lang)}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ප්‍රවර්ගය (Category)', 'Category', 'வகைப்பாடு')}
+                </label>
+                <select
+                  value={maintCategory}
+                  onChange={(e) => {
+                    setMaintCategory(e.target.value);
+                    setMaintAssignedUid('');
+                    setMaintFaultSubType('');
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  {INVENTORY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{getInventoryCategoryLabel(c, lang)}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'අදාළ අංශය', 'Branch / Division', 'பிரிவு')}
+                </label>
+                <select
+                  value={maintBranch}
+                  onChange={(e) => setMaintBranch(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
+                    <option key={b.key} value={b.divisionName}>{getBranchLabel(b.divisionName, lang)}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'දෝෂ / නඩත්තු උප-වර්ගය', 'Work / Fault Type', 'பழுதுபார்க்கும் வகை')}
+                </label>
+                <select
+                  value={maintFaultSubType}
+                  onChange={(e) => setMaintFaultSubType(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  <option value="">{t(lang, '-- තෝරන්න --', '-- Select --', '-- தேர்க --')}</option>
+                  {maintCategorySpec.faultSubTypeOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt[lang]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ප්‍රමුඛතාවය', 'Priority', 'முன்னுரிமை')}
+                </label>
+                <select
+                  value={maintPriority}
+                  onChange={(e) => setMaintPriority(e.target.value as MaintenancePriorityValue)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  {MAINTENANCE_PRIORITY_CATALOG.map((p) => (
+                    <option key={p.value} value={p.value}>{getMaintenancePriorityLabel(p.value, lang)}</option>
+                  ))}
+                </select>
+              </div>
+
+              {maintCategorySpec.showVehicleFields && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      {t(lang, 'වාහන ලියාපදිංචි අංකය *', 'Vehicle Reg. No. *', 'வாகன எண் *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={maintVehicleRegNo}
+                      onChange={(e) => setMaintVehicleRegNo(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      {t(lang, 'ධාවන දුර (Odometer km)', 'Odometer (km)', 'கிலோமீட்டர் (km)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={maintVehicleMileage}
+                      onChange={(e) => setMaintVehicleMileage(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                    />
+                  </div>
+                </>
+              )}
+
+              {maintCategorySpec.showLocationRoom && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {maintCategorySpec.locationLabel[lang]}
+                  </label>
+                  <input
+                    type="text"
+                    value={maintLocationRoom}
+                    onChange={(e) => setMaintLocationRoom(e.target.value)}
+                    placeholder={maintCategorySpec.locationPlaceholder[lang]}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                </div>
+              )}
+
+              {maintCategorySpec.showBrandModel && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {maintCategorySpec.brandModelLabel[lang]}
+                  </label>
+                  <input
+                    type="text"
+                    value={maintBrandModel}
+                    onChange={(e) => setMaintBrandModel(e.target.value)}
+                    placeholder={maintCategorySpec.brandModelPlaceholder[lang]}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  />
+                </div>
+              )}
+
+              {canEnterEstCost ? (
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-purple-900 dark:text-purple-200 mb-1">
+                    {t(lang, 'ඇස්තමේන්තු වියදම (රු. - ගිණුම් අංශය)', 'Est. Cost (LKR — Accounts Entry)', 'மதிப்பீட்டுச் செலவு')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={maintEstCost}
+                    onChange={(e) => setMaintEstCost(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                  />
+                </div>
+              ) : (
+                <div className="sm:col-span-2 rounded-xl bg-purple-50/75 dark:bg-purple-950/35 border border-purple-200 dark:border-purple-800 px-3 py-2 flex items-start gap-2 text-[11px] text-purple-950 dark:text-purple-100">
+                  <Landmark className="w-4 h-4 text-purple-700 dark:text-purple-300 shrink-0 mt-0.5" />
+                  <span>
+                    {t(
+                      lang,
+                      'ඇස්තමේන්තුගත වියදම (රු.) ඇතුළත් කරනු ලබන්නේ ගිණුම් අංශයේ නිලධාරියා විසිනි.',
+                      'Estimated Cost (LKR) is entered only by Accounts Branch officers.',
+                      'மதிப்பீட்டுத் தொகை கணக்குப் பிரிவு அதிகாரியால் மட்டுமே உள்ளிடப்படும்.'
+                    )}
+                  </span>
+                </div>
+              )}
+
+              <div className="sm:col-span-2">
+                {isOfficerAssignableMaintenanceCategory(maintCategory) ? (
+                  <>
+                    <label className="block text-xs font-semibold mb-1">
+                      {t(
+                        lang,
+                        'වගකිවයුතු නිලධාරියා (ලිපිද්‍රව්‍ය හා පරිභෝජන ද්‍රව්‍ය)',
+                        'Assign Individual Officer (Stationery & Consumables)',
+                        'பொறுப்பு அதிகாரி (எழுதுபொருள் & நுகர்பொருள்)'
+                      )}
+                    </label>
+                    <select
+                      value={maintAssignedUid}
+                      onChange={(e) => setMaintAssignedUid(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                    >
+                      <option value="">{t(lang, '-- නිලධාරියෙකු තෝරන්න --', '-- Select Officer --', '-- அதிகாரியைத் தேர்க --')}</option>
+                      {staffMembers.filter((m) => m.status === 'active').map((m) => (
+                        <option key={m.uid} value={m.uid}>
+                          {m.displayName} ({m.nic ? `${m.nic} · ` : ''}{m.designation})
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                ) : (
+                  <p className="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 px-3 py-2 text-[11px] font-medium text-amber-900 dark:text-amber-200">
+                    {t(
+                      lang,
+                      'මෙම ප්‍රවර්ගය ක්‍රියාත්මක කළ හැක්කේ අංශ ප්‍රධානී හෝ NIC මගින් නම් කළ ප්‍රවර්ග නිලධාරියෙකුට පමණි.',
+                      'This category can only be actioned by the Branch/Section Head or an NIC-nominated Category Officer.',
+                      'இந்த வகையை பிரிவுத் தலைவர் அல்லது நியமிக்கப்பட்ட அதிகாரி மட்டுமே கையாள முடியும்.'
+                    )}
+                  </p>
+                )}
+              </div>
+
+              {canSyncLinkedInventoryItem({
+                staff: identity.staffProfile,
+                effectiveRole: identity.effectiveRole,
+                isExecutiveOversight: identity.isExecutiveOversight,
+                isSuperAdmin: identity.isSuperAdmin,
+                isSystemAdmin: identity.isSystemAdmin,
+                submittedByUid: maintTarget.submittedByUid,
+                currentUid: user.uid,
+              }) && (
+                <div className="sm:col-span-2">
+                  <label className="inline-flex items-center gap-2 text-[11px] font-bold text-rose-800 dark:text-rose-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={maintSyncDamaged}
+                      onChange={(e) => setMaintSyncDamaged(e.target.checked)}
+                      className="rounded border-rose-400"
+                    />
+                    <span>
+                      {t(
+                        lang,
+                        "භාණ්ඩයේ තත්ත්වය 'හානි වී / අලුත්වැඩියා (Damaged)' ලෙස ස්වයංක්‍රීයව යාවත්කාලීන කරන්න",
+                        "Auto-update inventory status to 'Damaged'",
+                        "பொருளின் நிலையை 'சேதமடைந்துள்ளது' என மாற்றுக"
+                      )}
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'දෝෂය / නඩත්තු අවශ්‍යතාවය *', 'Defect / Maintenance Requirement *', 'பழுது / பராமரிப்பு விவரம் *')}
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={maintIssue}
+                  onChange={(e) => setMaintIssue(e.target.value)}
+                  placeholder={t(lang, 'අලුත්වැඩියා / නඩත්තු විස්තරය සටහන් කරන්න...', 'Describe repair or maintenance needed...', 'தேவையான பராமரிப்பை விவரிக்கவும்...')}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setMaintTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {busy
+                  ? t(lang, 'යොමු කරමින්...', 'Submitting...', 'அனுப்புகிறது...')
+                  : t(lang, 'නඩත්තු පෝලිමට යොමු කරන්න', 'Send to Maintenance', 'பராமரிப்புக்கு அனுப்பு')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Asset Maintenance History Modal */}
+      {historyTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4 my-auto text-xs">
+            <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
+                  <History className="w-4 h-4 text-indigo-600" />
+                  <span>{t(lang, 'වත්කම් නඩත්තු ඉතිහාසය', 'Asset Maintenance History', 'சொத்து பராமரிப்பு வரலாறு')}</span>
+                </h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                  <strong>{historyTarget.titleOrItem}</strong>{' '}
+                  {historyTarget.fields?.assetCode ? `(${historyTarget.fields.assetCode})` : ''} ·{' '}
+                  {getBranchLabel(historyTarget.divisionName, lang)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setHistoryTarget(null)} className="cursor-pointer">
+                <X className="w-5 h-5 text-slate-500" />
+              </button>
+            </div>
+
+            {(() => {
+              const linked = maintenanceByItemId.get(historyTarget.id) || [];
+              if (linked.length === 0) {
+                return (
+                  <div className="py-8 text-center text-slate-500 space-y-2">
+                    <Wrench className="w-8 h-8 mx-auto text-slate-300" />
+                    <p>{t(lang, 'මෙම භාණ්ඩය සඳහා තවම නඩත්තු වාර්තා නොමැත.', 'No maintenance tickets linked to this item yet.', 'பராமரிப்பு பதிவுகள் இல்லை.')}</p>
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
+                  {linked.map((m) => {
+                    const cat = m.fields?.category || m.subCategory || '';
+                    const ms = m.fields?.maintenanceStatus || 'Pending';
+                    return (
+                      <div key={m.id} className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono-tabular font-bold text-slate-700 dark:text-slate-300">
+                            {m.fields?.reportedDate || '—'} · {m.submittedByName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 text-[10px] font-bold">
+                            {getMaintenanceStatusLabel(ms, lang)}
+                          </span>
+                        </div>
+                        {m.fields?.faultSubType && (
+                          <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                            {pickOptionLabel(getMaintenanceCategorySpec(cat).faultSubTypeOptions, m.fields.faultSubType, lang)}
+                          </p>
+                        )}
+                        <p className="text-slate-900 dark:text-white">{m.fields?.issueDescription || '—'}</p>
+                        <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-300 font-mono-tabular pt-1">
+                          {m.fields?.estimatedCost && (
+                            <span>{t(lang, 'ඇස්තමේන්තු:', 'Est:', 'மதிப்பீடு:')} LKR {m.fields.estimatedCost}</span>
+                          )}
+                          {(m.fields?.paymentAmount || m.fields?.actualCost) && (
+                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                              {t(lang, 'ගෙවූ / සත්‍ය:', 'Paid/Actual:', 'தொகை:')} LKR {m.fields.paymentAmount || m.fields.actualCost}
+                            </span>
+                          )}
+                          {m.fields?.voucherNo && <span>V#: {m.fields.voucherNo}</span>}
+                          {m.fields?.vendorName && <span>{m.fields.vendorName}</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+              {onOpenMaintenance ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryTarget(null);
+                    onOpenMaintenance();
+                  }}
+                  className="text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
+                >
+                  {t(lang, 'සම්පූර්ණ නඩත්තු අංශය විවෘත කරන්න →', 'Open Full Maintenance Queue →', 'பராமரிப்புப் பிரிவைத் திற →')}
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = historyTarget;
+                    setHistoryTarget(null);
+                    openSendToMaintenance(target);
+                  }}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold cursor-pointer"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'නව නඩත්තුවක් යොමු කරන්න', 'New Maintenance', 'புதிய பராமரிப்பு')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
+                >
+                  {t(lang, 'වසන්න', 'Close', 'மூடு')}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -1285,38 +2050,46 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
             className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-950 dark:text-white">Transfer Item</h3>
+              <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                {t(lang, 'භාණ්ඩය මාරු කරන්න', 'Transfer Item', 'பொருளை இடமாற்று')}
+              </h3>
               <button type="button" onClick={() => setTransferTarget(null)} className="cursor-pointer">
                 <X className="w-5 h-5 text-slate-500" />
               </button>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              <strong>{transferTarget.titleOrItem}</strong> ({transferTarget.divisionName})
+              <strong>{transferTarget.titleOrItem}</strong> ({getBranchLabel(transferTarget.divisionName, lang)})
             </p>
             <div>
-              <label className="block text-xs font-semibold mb-1">Destination Branch / Division</label>
+              <label className="block text-xs font-semibold mb-1">
+                {t(lang, 'ගමනාන්ත අංශය', 'Destination Branch / Division', 'செல்லும் பிரிவு')}
+              </label>
               <select
                 value={transferToBranch}
                 onChange={(e) => setTransferToBranch(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               >
                 {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
-                  <option key={b.key} value={b.divisionName}>{b.divisionName}</option>
+                  <option key={b.key} value={b.divisionName}>{getBranchLabel(b.divisionName, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Receiving Officer Name</label>
+              <label className="block text-xs font-semibold mb-1">
+                {t(lang, 'භාරගන්නා නිලධාරියාගේ නම', 'Receiving Officer Name', 'பெறும் அதிகாரியின் பெயர்')}
+              </label>
               <input
                 type="text"
                 value={transferToOfficer}
                 onChange={(e) => setTransferToOfficer(e.target.value)}
-                placeholder="Officer receiving the item"
+                placeholder={t(lang, 'භාණ්ඩය භාරගන්නා නිලධාරියා', 'Officer receiving the item', 'பொருளைப் பெறும் அதிகாரி')}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Transfer Reason / Note</label>
+              <label className="block text-xs font-semibold mb-1">
+                {t(lang, 'මාරු කිරීමේ හේතුව / සටහන', 'Transfer Reason / Note', 'இடமாற்றக் காரணம் / குறிப்பு')}
+              </label>
               <textarea
                 rows={2}
                 value={transferNote}
@@ -1330,14 +2103,14 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
                 onClick={() => setTransferTarget(null)}
                 className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
               >
-                Cancel
+                {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
               >
-                Submit Transfer
+                {t(lang, 'මාරු කිරීම යොමු කරන්න', 'Submit Transfer', 'இடமாற்றத்தை அனுப்பு')}
               </button>
             </div>
           </form>

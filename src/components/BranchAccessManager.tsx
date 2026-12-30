@@ -58,6 +58,7 @@ export type StaffUpdatePayload = Partial<
     | 'customOfficerSubjects'
     | 'adminReportChapters'
     | 'hrPlanBranches'
+    | 'maintenanceCategories'
     | 'status'
     | 'canCreateBeneficiary'
     | 'canEditBeneficiary'
@@ -70,6 +71,10 @@ export type StaffUpdatePayload = Partial<
     | 'canEditHrPlan'
     | 'canManageOfficeOps'
     | 'canEnterPostMail'
+    | 'canHandleMaintenancePayments'
+    | 'canApproveMaintenancePayments'
+    | 'canManageHalls'
+    | 'canManageHallPayments'
   >
 >;
 
@@ -90,11 +95,16 @@ export interface ProvisionOfficerPayload {
   customOfficerSubjects?: string[];
   adminReportChapters?: string[];
   hrPlanBranches?: string[];
+  maintenanceCategories?: string[];
   canEditResourceProfile?: boolean;
   canCompileAdminReport?: boolean;
   canEditHrPlan?: boolean;
   canManageOfficeOps?: boolean;
   canEnterPostMail?: boolean;
+  canHandleMaintenancePayments?: boolean;
+  canApproveMaintenancePayments?: boolean;
+  canManageHalls?: boolean;
+  canManageHallPayments?: boolean;
 }
 
 interface BranchAccessManagerProps {

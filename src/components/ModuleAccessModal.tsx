@@ -3,6 +3,7 @@ import { Check, Search, ShieldCheck, X } from 'lucide-react';
 import { AppLanguage, StaffMember } from '../types';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
 import { DS_BRANCH_AND_SOCIAL_OPTIONS, isExecutiveRole, STAFF_ROLE_LABELS } from '../utils/sriLankaUtils';
+import { INVENTORY_CATEGORY_CATALOG } from '../utils/officeOpsCatalog';
 import { t } from '../utils/i18n';
 import { StaffUpdatePayload } from './BranchAccessManager';
 
@@ -65,12 +66,25 @@ export const ModuleAccessModal: React.FC<ModuleAccessModalProps> = ({
       | 'canCompileAdminReport'
       | 'canManageOfficeOps'
       | 'canEnterPostMail'
+      | 'canHandleMaintenancePayments'
+      | 'canApproveMaintenancePayments'
       | 'canExportData'
       | 'canDeleteBeneficiary'
   ) => {
     setBusyUid(staff.uid);
     try {
       await onUpdateStaff(staff.uid, { [key]: !staff[key] });
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const toggleMaintenanceCat = async (staff: StaffMember, cat: string) => {
+    setBusyUid(staff.uid);
+    try {
+      const current = Array.isArray(staff.maintenanceCategories) ? staff.maintenanceCategories : [];
+      const next = current.includes(cat) ? current.filter((c) => c !== cat) : [...current, cat];
+      await onUpdateStaff(staff.uid, { maintenanceCategories: next });
     } finally {
       setBusyUid(null);
     }
@@ -258,23 +272,63 @@ export const ModuleAccessModal: React.FC<ModuleAccessModalProps> = ({
                               </span>
                             )}
                           {scope === 'office_ops' && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => toggleFlag(staff, 'canEnterPostMail')}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                                staff.canEnterPostMail
-                                  ? 'bg-sky-700 text-white border-sky-700'
-                                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
-                              }`}
-                            >
-                              {staff.canEnterPostMail && <Check className="w-3 h-3" />}
-                              <span>
-                                {staff.canEnterPostMail
-                                  ? t(lang, 'තැපැල් ඇතුළත් නිලධාරී', 'Post Entry Officer', 'தபால் பதிவு அதிகாரி')
-                                  : t(lang, '+ තැපැල් ඇතුළත් කිරීම', '+ Post Entry', '+ தபால் பதிவு')}
-                              </span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => toggleFlag(staff, 'canEnterPostMail')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                  staff.canEnterPostMail
+                                    ? 'bg-sky-700 text-white border-sky-700'
+                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                                }`}
+                              >
+                                {staff.canEnterPostMail && <Check className="w-3 h-3" />}
+                                <span>
+                                  {staff.canEnterPostMail
+                                    ? t(lang, 'තැපැල් ඇතුළත් නිලධාරී', 'Post Entry Officer', 'தபால் பதிவு அதிகாரி')
+                                    : t(lang, '+ තැපැල් ඇතුළත් කිරීම', '+ Post Entry', '+ தபால் பதிவு')}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => toggleFlag(staff, 'canHandleMaintenancePayments')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                  staff.canHandleMaintenancePayments
+                                    ? 'bg-purple-700 text-white border-purple-700'
+                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                                }`}
+                              >
+                                {staff.canHandleMaintenancePayments && <Check className="w-3 h-3" />}
+                                <span>{t(lang, 'නඩත්තු ගෙවීම්', 'Maint. Pay', 'கொடுப்பனவு')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => toggleFlag(staff, 'canApproveMaintenancePayments')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                  staff.canApproveMaintenancePayments
+                                    ? 'bg-teal-700 text-white border-teal-700'
+                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                                }`}
+                              >
+                                {staff.canApproveMaintenancePayments && <Check className="w-3 h-3" />}
+                                <span>{t(lang, 'ගණකාධිකාරී අනුමැතිය', 'Accountant', 'கணக்காளர்')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedUid(isExp ? null : staff.uid)}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-950 dark:text-indigo-100 border border-indigo-300 dark:border-indigo-700 text-[11px] font-bold cursor-pointer"
+                              >
+                                {t(
+                                  lang,
+                                  `නඩත්තු වර්ග (${(staff.maintenanceCategories || []).length})`,
+                                  `Maint. Cat (${(staff.maintenanceCategories || []).length})`,
+                                  `வகை (${(staff.maintenanceCategories || []).length})`
+                                )}
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
@@ -374,6 +428,30 @@ export const ModuleAccessModal: React.FC<ModuleAccessModalProps> = ({
                           );
                         })}
                       </div>
+                    </div>
+                  )}
+
+                  {scope === 'office_ops' && !isExec && isExp && (
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap gap-1.5">
+                      {INVENTORY_CATEGORY_CATALOG.map((cat) => {
+                        const on = (staff.maintenanceCategories || []).includes(cat.value);
+                        return (
+                          <button
+                            key={cat.value}
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => toggleMaintenanceCat(staff, cat.value)}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                              on
+                                ? 'bg-indigo-700 text-white border-indigo-700'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                            }`}
+                          >
+                            {on ? '✓ ' : '+ '}
+                            {cat[lang]}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
 

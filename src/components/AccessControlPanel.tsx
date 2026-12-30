@@ -95,6 +95,7 @@ interface AccessControlPanelProps {
         | 'customOfficerSubjects'
         | 'adminReportChapters'
         | 'hrPlanBranches'
+        | 'maintenanceCategories'
         | 'status'
         | 'canCreateBeneficiary'
         | 'canEditBeneficiary'
@@ -107,6 +108,8 @@ interface AccessControlPanelProps {
         | 'canEditHrPlan'
         | 'canManageOfficeOps'
         | 'canEnterPostMail'
+        | 'canHandleMaintenancePayments'
+        | 'canApproveMaintenancePayments'
       >
     >
   ) => Promise<void>;
@@ -127,11 +130,14 @@ interface AccessControlPanelProps {
     customOfficerSubjects?: string[];
     adminReportChapters?: string[];
     hrPlanBranches?: string[];
+    maintenanceCategories?: string[];
     canEditResourceProfile?: boolean;
     canCompileAdminReport?: boolean;
     canEditHrPlan?: boolean;
     canManageOfficeOps?: boolean;
     canEnterPostMail?: boolean;
+    canHandleMaintenancePayments?: boolean;
+    canApproveMaintenancePayments?: boolean;
   }) => Promise<void>;
   onSendPasswordReset: (staff: StaffMember) => Promise<void>;
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
@@ -533,6 +539,8 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
       | 'canCompileAdminReport'
       | 'canEditHrPlan'
       | 'canManageOfficeOps'
+      | 'canHandleMaintenancePayments'
+      | 'canApproveMaintenancePayments'
   ) => {
     setBusyId(staff.uid);
     try {
@@ -2649,6 +2657,14 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                         [
                           'canManageOfficeOps',
                           t(lang, 'තැපැල්/ඉන්වෙන්ටරි/නඩත්තු', 'Post/Inventory/Maint.', 'தபால்/சரக்கு/பராமரிப்பு'),
+                        ],
+                        [
+                          'canHandleMaintenancePayments',
+                          t(lang, 'නඩත්තු ගෙවීම් (Accounts)', 'Maint. Payment Officer', 'பராமரிப்பு கொடுப்பனவு'),
+                        ],
+                        [
+                          'canApproveMaintenancePayments',
+                          t(lang, 'ගණකාධිකාරී ගෙවීම් අනුමැතිය', 'Accountant Approval', 'கணக்காளர் அனுமதி'),
                         ],
                       ] as const
                     ).map(([field, label]) => {

@@ -68,6 +68,10 @@ export interface OfficerPermissions {
   canEditHrPlan?: boolean;
   canManageOfficeOps?: boolean;
   canEnterPostMail?: boolean;
+  canHandleMaintenancePayments?: boolean;
+  canApproveMaintenancePayments?: boolean;
+  canManageHalls?: boolean;
+  canManageHallPayments?: boolean;
 }
 
 export interface StaffMember extends OfficerPermissions {
@@ -90,6 +94,7 @@ export interface StaffMember extends OfficerPermissions {
   customOfficerSubjects?: string[];
   adminReportChapters?: string[];
   hrPlanBranches?: string[];
+  maintenanceCategories?: string[];
   status: StaffStatus;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -550,6 +555,11 @@ export type QrDocumentType =
   | 'leave_advice'
   | 'podu_190'
   | 'general_177'
+  | 'podu_35a'
+  | 'field_duty'
+  | 'monthly_diary'
+  | 'letter_ao'
+  | 'duty_approval'
   | 'admin_report'
   | 'governance_plan'
   | 'ofms_handover'
@@ -730,4 +740,179 @@ export interface AccessibilityPrefs {
   highContrast: boolean;
   reduceMotion: boolean;
   underlineLinks: boolean;
+}
+
+// --- Hall Reservation Module Types ---
+export type HallVisibility = 'public_and_official' | 'internal_only';
+export type HallBookingType = 'public' | 'official';
+export type HallTimeSlot = 'half_day_am' | 'half_day_pm' | 'full_day';
+export type HallReservationStatus =
+  | 'pending_approval'
+  | 'approved_awaiting_payment'
+  | 'slip_uploaded'
+  | 'confirmed'
+  | 'rejected'
+  | 'cancelled';
+export type HallPaymentMethod = 'bank_slip' | 'govpay' | 'waived';
+
+export interface HallSpec {
+  id: string;
+  hallCode?: string;
+  officeId: string;
+  districtId: string;
+  officeName: string;
+  nameSi: string;
+  nameEn: string;
+  nameTa?: string;
+  visibility: HallVisibility;
+  capacity: number;
+  halfDayRateLkr: number;
+  fullDayRateLkr: number;
+  overtimeHourlyLkr: number;
+  securityDepositLkr: number;
+  locationDesc?: string;
+  facilities?: string;
+  bankInstructions?: string;
+  govPayServiceCode?: string;
+  assignedOfficerUid?: string;
+  assignedOfficerName?: string;
+  isActive: boolean;
+  createdByUid: string;
+  createdByName: string;
+  updatedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface HallReservationRecord {
+  id: string;
+  refCode: string;
+  hallId: string;
+  hallName: string;
+  officeId: string;
+  districtId: string;
+  officeName: string;
+  bookingType: HallBookingType;
+  startDate: string;
+  endDate: string;
+  timeSlot: HallTimeSlot;
+  eventTitle: string;
+  applicantName: string;
+  applicantNic: string;
+  applicantPhone: string;
+  applicantEmail?: string;
+  applicantAddress?: string;
+  organizationOrBranch?: string;
+  expectedAttendees: number;
+  purposeNotes?: string;
+  feeWaived: boolean;
+  hallFeeLkr: number;
+  depositLkr: number;
+  totalBilledLkr: number;
+  paidAmountLkr: number;
+  submittedAmountLkr?: number; // From hall_status_index before Subject Officer verification
+  status: HallReservationStatus;
+  paymentMethod?: HallPaymentMethod;
+  govPayRef?: string;
+  govPayBank?: string;
+  slipRef?: string;
+  slipUrl?: string;
+  slipFileName?: string;
+  paymentDate?: string;
+  payerRemarks?: string;
+  publicNote?: string;
+  internalRemarks?: string;
+  submittedDate: string;
+  assignedOfficerUid?: string;
+  assignedOfficerName?: string;
+  submittedByUid?: string;
+  approvedByUid?: string;
+  approvedByName?: string;
+  paymentVerifiedByUid?: string;
+  paymentVerifiedByName?: string;
+  updatedByUid?: string;
+  updatedByName?: string;
+  slotId?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface HallAvailabilitySlot {
+  id: string;
+  hallId: string;
+  officeId: string;
+  districtId: string;
+  startDate: string;
+  endDate: string;
+  timeSlot: HallTimeSlot;
+  bookingType: HallBookingType;
+  status: HallReservationStatus;
+  updatedAt?: unknown;
+}
+
+export interface HallStatusIndexRecord {
+  id: string;
+  refCode: string;
+  slotId?: string;
+  hallId: string;
+  hallName: string;
+  officeId: string;
+  districtId: string;
+  officeName: string;
+  bookingType: HallBookingType;
+  startDate: string;
+  endDate: string;
+  timeSlot: HallTimeSlot;
+  feeWaived: boolean;
+  hallFeeLkr: number;
+  depositLkr: number;
+  totalBilledLkr: number;
+  paidAmountLkr: number;
+  submittedAmountLkr?: number;
+  status: HallReservationStatus;
+  submittedDate: string;
+  bankInstructions?: string;
+  govPayServiceCode?: string;
+  publicNote?: string;
+  paymentMethod?: HallPaymentMethod;
+  govPayRef?: string;
+  govPayBank?: string;
+  slipRef?: string;
+  slipUrl?: string;
+  slipFileName?: string;
+  paymentDate?: string;
+  payerRemarks?: string;
+  updatedAt?: unknown;
+}
+
+export type CustomerFeedbackSource = 'public_portal' | 'tablet_kiosk' | 'excel_import';
+
+export interface CustomerFeedbackRecord {
+  id: string;
+  officeId: string;
+  districtId: string;
+  branchId: string;
+  branchLabel: string;
+  officerUid?: string;
+  officerName?: string;
+  officerDesignation?: string;
+  visitCount: number;
+  taskTitle: string;
+  serviceQualityRating: number;
+  staffBehaviorRating: number;
+  citizenName: string;
+  citizenPhone: string;
+  comment?: string;
+  source: CustomerFeedbackSource;
+  createdDate: string;
+  year: number;
+  month: string;
+  createdAt?: unknown;
+}
+
+export interface PublicBranchOfficerEntry {
+  uid: string;
+  name: string;
+  designation: string;
+  branchId: string;
 }

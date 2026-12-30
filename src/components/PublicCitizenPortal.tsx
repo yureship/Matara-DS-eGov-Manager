@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft,
+  Building2,
   Calendar,
   CheckCircle2,
   ClipboardList,
@@ -52,6 +53,7 @@ import {
 } from '../services/digitalGovernanceService';
 import { AccessibilityToolbar } from './AccessibilityToolbar';
 import { SriLankaEmblem } from './SriLankaEmblem';
+import { PublicHallReservationView } from './PublicHallReservationView';
 
 const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
   lang === 'si' ? si : lang === 'ta' ? ta : en;
@@ -78,7 +80,7 @@ const STATUS_BADGE: Record<string, { className: string; si: string; en: string; 
 
 interface PublicCitizenPortalProps {
   mode: 'public' | 'staff';
-  initialPublicTab?: 'apply' | 'track' | 'appointment' | 'iau';
+  initialPublicTab?: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation';
   lang: AppLanguage;
   onChangeLang?: (lang: AppLanguage) => void;
   darkMode?: boolean;
@@ -108,16 +110,21 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   canDelete = false,
 }) => {
   // Public tabs
-  const [publicTab, setPublicTab] = useState<'apply' | 'track' | 'appointment' | 'iau'>(() => {
+  const [publicTab, setPublicTab] = useState<'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation'>(() => {
     if (initialPublicTab) return initialPublicTab;
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       const tab = sp.get('tab');
-      if (tab === 'iau' || tab === 'track' || tab === 'appointment') return tab;
+      if (tab === 'iau' || tab === 'track' || tab === 'appointment' || tab === 'hall_reservation') return tab;
+      if (sp.get('portal') === 'hall-reservation' || sp.get('hallRef')) return 'hall_reservation';
       if (sp.get('ref')) return 'track';
     }
     return 'apply';
   });
+  const initialHallRef = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return (new URLSearchParams(window.location.search).get('hallRef') || '').trim();
+  }, []);
   const [showIauPoster, setShowIauPoster] = useState(false);
 
   useEffect(() => {
@@ -1281,7 +1288,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-4xl px-4 py-6 sm:py-8 space-y-6">
+      <main id="main-content" className={`mx-auto px-4 py-6 sm:py-8 space-y-6 ${publicTab === 'hall_reservation' ? 'max-w-5xl' : 'max-w-4xl'}`}>
         <div className="text-center space-y-2 no-print">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             {tr(
@@ -1302,7 +1309,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl border border-violet-200/80 bg-white/70 p-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 no-print">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-2xl border border-violet-200/80 bg-white/70 p-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 no-print">
           <button
             type="button"
             onClick={() => {
@@ -1310,7 +1317,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
               setConfirmation(null);
               setFormError(null);
             }}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition ${
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               publicTab === 'apply'
                 ? 'bg-violet-600 text-white shadow'
                 : 'text-slate-700 hover:bg-violet-50 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -1326,7 +1333,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
               setConfirmation(null);
               setFormError(null);
             }}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition ${
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               publicTab === 'track'
                 ? 'bg-violet-600 text-white shadow'
                 : 'text-slate-700 hover:bg-violet-50 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -1342,7 +1349,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
               setConfirmation(null);
               setFormError(null);
             }}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition ${
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               publicTab === 'appointment'
                 ? 'bg-violet-600 text-white shadow'
                 : 'text-slate-700 hover:bg-violet-50 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -1358,7 +1365,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
               setConfirmation(null);
               setFormError(null);
             }}
-            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition ${
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               publicTab === 'iau'
                 ? 'bg-sky-700 text-white shadow'
                 : 'text-sky-800 hover:bg-sky-50 dark:text-sky-200 dark:hover:bg-slate-800'
@@ -1367,10 +1374,28 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span>{tr(lang, 'අභ්‍යන්තර කටයුතු (IAU)', 'Internal Affairs', 'உள் விவகார (IAU)')}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPublicTab('hall_reservation');
+              setConfirmation(null);
+              setFormError(null);
+            }}
+            className={`col-span-2 sm:col-span-1 flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+              publicTab === 'hall_reservation'
+                ? 'bg-teal-600 text-white shadow'
+                : 'text-teal-800 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Building2 className="h-4 w-4 shrink-0" />
+            <span>{tr(lang, 'ශාලා වෙන්කිරීම', 'Hall Booking', 'மண்டபம்')}</span>
+          </button>
         </div>
 
         {confirmation ? (
           renderConfirmation()
+        ) : publicTab === 'hall_reservation' ? (
+          <PublicHallReservationView lang={lang} initialRefCode={initialHallRef} />
         ) : publicTab === 'apply' ? (
           <form onSubmit={handleSubmitRequest} className="glass-surface rounded-3xl p-5 sm:p-7 space-y-4">
             <h2 className="text-lg font-bold flex items-center gap-2">

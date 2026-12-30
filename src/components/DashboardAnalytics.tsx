@@ -766,6 +766,8 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         lang={lang}
         onOpenLeave={() => onOpenLeave?.()}
         onOpenPostMail={() => onOpenGovernanceView?.('post_mail')}
+        onOpenInventory={() => onOpenGovernanceView?.('inventory')}
+        onOpenMaintenance={() => onOpenGovernanceView?.('maintenance')}
       />
 
       {/* Executive Summary Metrics Strip (hidden for Super Admin) */}
