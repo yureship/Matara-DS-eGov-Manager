@@ -35,6 +35,7 @@ import {
   RefreshCw,
   Shield,
   ShoppingCart,
+  Star,
   Sun,
   TrendingUp,
   Upload,
@@ -228,6 +229,11 @@ import { QrVerifyPortalModal } from './components/DigitalQrApprovalStamp';
 import { HelpChatbotWidget } from './components/HelpChatbotWidget';
 import { AccessibilityToolbar } from './components/AccessibilityToolbar';
 import { PublicCitizenPortal } from './components/PublicCitizenPortal';
+import { CustomerFeedbackWorkspace } from './components/CustomerFeedbackWorkspace';
+import {
+  buildBranchAssignmentFields,
+  type CanonicalBranchKey,
+} from './utils/canonicalBranches';
 import { DigitalPaymentsHub } from './components/DigitalPaymentsHub';
 import { DtuDashboardWorkspace } from './components/DtuDashboardWorkspace';
 import { HallReservationDashboard } from './components/HallReservationDashboard';
@@ -248,6 +254,7 @@ type ActiveView =
   | DashboardGovernanceView
   | 'district_hub'
   | 'citizen_services'
+  | 'customer_feedback'
   | 'digital_payments'
   | 'dtu_dashboard'
   | 'progress'
@@ -326,15 +333,20 @@ function WorkspaceApp() {
     return (
       sp.get('view') === 'citizen' ||
       sp.get('portal') === 'hall-reservation' ||
+      sp.get('portal') === 'feedback' ||
       sp.get('tab') === 'hall_reservation' ||
+      sp.get('tab') === 'feedback' ||
+      sp.get('kiosk') === 'feedback' ||
+      sp.get('kiosk') === '1' ||
       Boolean(sp.get('hallRef'))
     );
   });
-  const [citizenPortalTab, setCitizenPortalTab] = useState<'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation'>(() => {
+  const [citizenPortalTab, setCitizenPortalTab] = useState<'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation' | 'feedback'>(() => {
     if (typeof window === 'undefined') return 'apply';
     const sp = new URLSearchParams(window.location.search);
     const tab = sp.get('tab');
-    if (tab === 'iau' || tab === 'track' || tab === 'appointment' || tab === 'hall_reservation') return tab;
+    if (tab === 'iau' || tab === 'track' || tab === 'appointment' || tab === 'hall_reservation' || tab === 'feedback') return tab;
+    if (sp.get('portal') === 'feedback' || sp.get('kiosk') === 'feedback' || sp.get('kiosk') === '1') return 'feedback';
     if (sp.get('portal') === 'hall-reservation' || sp.get('hallRef')) return 'hall_reservation';
     if (sp.get('ref')) return 'track';
     return 'apply';
@@ -1030,6 +1042,7 @@ function WorkspaceApp() {
                 url.searchParams.delete('ref');
                 url.searchParams.delete('portal');
                 url.searchParams.delete('hallRef');
+                url.searchParams.delete('kiosk');
                 window.history.replaceState({}, '', url.pathname + url.search);
               }
             }}
@@ -1217,6 +1230,34 @@ function WorkspaceApp() {
       details: `Updated officer permissions/sections`,
     });
     await loadWorkspaceData(identity);
+  };
+
+  const handleAssignStaffBranch = async (userIdOrNic: string, branchKey: CanonicalBranchKey) => {
+    const cleanKey = userIdOrNic.trim();
+    if (!cleanKey) throw new Error('Officer identifier is missing.');
+    const target = staffMembers.find(
+      (m) =>
+        m.uid === cleanKey ||
+        (m.nic && m.nic.trim().toLowerCase() === cleanKey.toLowerCase())
+    );
+    if (!target) {
+      throw new Error(`Officer record not found for "${cleanKey}".`);
+    }
+    const fields = buildBranchAssignmentFields(branchKey);
+    await updateStaffMember(target.uid, {
+      assignedBranches: fields.assignedBranches,
+      assignedSections: fields.assignedSections,
+      staffDivision: fields.staffDivision,
+    });
+    await logAuditAction({
+      user,
+      identity,
+      action: 'ASSIGN_CANONICAL_BRANCH',
+      targetType: 'staff',
+      targetId: target.uid,
+      details: `Assigned branch ${fields.branch.labelEn} (${branchKey})`,
+    });
+    await handleRefreshStaffOnly();
   };
 
   const handleRefreshStaffOnly = async () => {
@@ -1898,6 +1939,11 @@ function WorkspaceApp() {
               label: t(lang, 'මහජන e-සේවා / හමුවීම්', 'Citizen e-Services & Queue', 'பொது e-சேவைகள்'),
             },
             {
+              id: 'customer_feedback',
+              Icon: Star,
+              label: APP_STRINGS.nav.customerFeedback[lang],
+            },
+            {
               id: 'digital_payments',
               Icon: CreditCard,
               label: t(lang, 'GovPay & LankaQR ගෙවීම්', 'GovPay & LankaQR Hub', 'GovPay & LankaQR'),
@@ -2082,6 +2128,7 @@ function WorkspaceApp() {
                   getFirebaseIdToken={getPortalFirebaseIdToken}
                   portalUser={pfmsPortalUser}
                   portalStaffMembers={staffMembers}
+                  onAssignStaffBranch={identity.isSuperAdmin ? handleAssignStaffBranch : undefined}
                   onSaveAppsScriptUrl={
                     showAdminTab
                       ? async (url) => {
@@ -2111,6 +2158,7 @@ function WorkspaceApp() {
                   prefillNic={identity.staffProfile?.nic || ''}
                   portalUser={pfmsPortalUser}
                   portalStaffMembers={staffMembers}
+                  onAssignStaffBranch={identity.isSuperAdmin ? handleAssignStaffBranch : undefined}
                   getFirebaseIdToken={getPortalFirebaseIdToken}
                 />
               )}
@@ -2877,6 +2925,32 @@ function WorkspaceApp() {
                 />
               )}
 
+              {activeView === 'customer_feedback' && (
+                <CustomerFeedbackWorkspace
+                  mode="staff"
+                  lang={lang}
+                  onChangeLang={setLang}
+                  darkMode={theme === 'dark'}
+                  onToggleDarkMode={toggleTheme}
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  officeName={activeOfficeDisplayName}
+                  sectionSchemas={sectionSchemas}
+                  staffMembers={staffMembers}
+                  canDelete={
+                    showAdminTab ||
+                    [
+                      'divisional_secretary',
+                      'assistant_ds',
+                      'administrative_officer',
+                      'district_secretary',
+                      'district_admin',
+                      'system_admin',
+                    ].includes(identity.effectiveRole || '')
+                  }
+                />
+              )}
+
               {activeView === 'digital_payments' && (
                 <DigitalPaymentsHub
                   lang={lang}
@@ -3070,6 +3144,7 @@ function WorkspaceApp() {
                         getFirebaseIdToken={getPortalFirebaseIdToken}
                         portalUser={pfmsPortalUser}
                         portalStaffMembers={staffMembers}
+                        onAssignStaffBranch={identity.isSuperAdmin ? handleAssignStaffBranch : undefined}
                         onSaveAppsScriptUrl={
                           showAdminTab
                             ? async (url) => {
@@ -3192,6 +3267,7 @@ function WorkspaceApp() {
                         prefillNic={identity.staffProfile?.nic || ''}
                         portalUser={pfmsPortalUser}
                         portalStaffMembers={staffMembers}
+                        onAssignStaffBranch={identity.isSuperAdmin ? handleAssignStaffBranch : undefined}
                         getFirebaseIdToken={getPortalFirebaseIdToken}
                       />
                       {showAdminTab && (

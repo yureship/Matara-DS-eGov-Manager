@@ -19,6 +19,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Star,
   Sun,
   Trash2,
   X,
@@ -54,6 +55,7 @@ import {
 import { AccessibilityToolbar } from './AccessibilityToolbar';
 import { SriLankaEmblem } from './SriLankaEmblem';
 import { PublicHallReservationView } from './PublicHallReservationView';
+import { CustomerFeedbackWorkspace } from './CustomerFeedbackWorkspace';
 
 const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
   lang === 'si' ? si : lang === 'ta' ? ta : en;
@@ -80,7 +82,8 @@ const STATUS_BADGE: Record<string, { className: string; si: string; en: string; 
 
 interface PublicCitizenPortalProps {
   mode: 'public' | 'staff';
-  initialPublicTab?: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation';
+  initialPublicTab?: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation' | 'feedback';
+  initialKioskMode?: boolean;
   lang: AppLanguage;
   onChangeLang?: (lang: AppLanguage) => void;
   darkMode?: boolean;
@@ -97,6 +100,7 @@ interface PublicCitizenPortalProps {
 export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   mode,
   initialPublicTab,
+  initialKioskMode,
   lang,
   onChangeLang,
   darkMode,
@@ -110,16 +114,23 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
   canDelete = false,
 }) => {
   // Public tabs
-  const [publicTab, setPublicTab] = useState<'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation'>(() => {
+  const [publicTab, setPublicTab] = useState<'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation' | 'feedback'>(() => {
     if (initialPublicTab) return initialPublicTab;
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       const tab = sp.get('tab');
-      if (tab === 'iau' || tab === 'track' || tab === 'appointment' || tab === 'hall_reservation') return tab;
+      if (tab === 'iau' || tab === 'track' || tab === 'appointment' || tab === 'hall_reservation' || tab === 'feedback') return tab;
+      if (sp.get('portal') === 'feedback' || sp.get('kiosk') === 'feedback' || sp.get('kiosk') === '1') return 'feedback';
       if (sp.get('portal') === 'hall-reservation' || sp.get('hallRef')) return 'hall_reservation';
       if (sp.get('ref')) return 'track';
     }
     return 'apply';
+  });
+  const [kioskMode, setKioskMode] = useState<boolean>(() => {
+    if (typeof initialKioskMode === 'boolean') return initialKioskMode;
+    if (typeof window === 'undefined') return false;
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('kiosk') === '1' || sp.get('kiosk') === 'feedback';
   });
   const initialHallRef = useMemo(() => {
     if (typeof window === 'undefined') return '';
@@ -134,6 +145,12 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
       setFormError(null);
     }
   }, [initialPublicTab]);
+
+  useEffect(() => {
+    if (typeof initialKioskMode === 'boolean') {
+      setKioskMode(initialKioskMode);
+    }
+  }, [initialKioskMode]);
 
   // Apply online form
   const [serviceCategory, setServiceCategory] = useState<CitizenServiceCategory>('certificate');
@@ -1229,6 +1246,30 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
     );
   }
 
+  // --- STANDALONE TABLET KIOSK MODE (ONLY FEEDBACK CARD SHOWN) ---
+  if (mode === 'public' && publicTab === 'feedback' && kioskMode) {
+    return (
+      <CustomerFeedbackWorkspace
+        mode="kiosk"
+        lang={lang}
+        onChangeLang={onChangeLang}
+        darkMode={darkMode}
+        onToggleDarkMode={onToggleDarkMode}
+        officeId={officeId}
+        districtId={districtId}
+        officeName={officeName}
+        onExitKiosk={() => {
+          setKioskMode(false);
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('kiosk');
+            window.history.replaceState({}, '', url.pathname + url.search);
+          }
+        }}
+      />
+    );
+  }
+
   // --- PUBLIC NO-LOGIN CITIZEN PORTAL ---
   return (
     <div className="min-h-screen app-aura-bg text-slate-900 dark:text-slate-100">
@@ -1309,7 +1350,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-2xl border border-violet-200/80 bg-white/70 p-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 no-print">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 rounded-2xl border border-violet-200/80 bg-white/70 p-1.5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70 no-print">
           <button
             type="button"
             onClick={() => {
@@ -1381,7 +1422,7 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
               setConfirmation(null);
               setFormError(null);
             }}
-            className={`col-span-2 sm:col-span-1 flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
               publicTab === 'hall_reservation'
                 ? 'bg-teal-600 text-white shadow'
                 : 'text-teal-800 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-slate-800'
@@ -1390,10 +1431,37 @@ export const PublicCitizenPortal: React.FC<PublicCitizenPortalProps> = ({
             <Building2 className="h-4 w-4 shrink-0" />
             <span>{tr(lang, 'ශාලා වෙන්කිරීම', 'Hall Booking', 'மண்டபம்')}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPublicTab('feedback');
+              setConfirmation(null);
+              setFormError(null);
+            }}
+            className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl py-2.5 px-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+              publicTab === 'feedback'
+                ? 'bg-indigo-600 text-white shadow'
+                : 'text-indigo-800 hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Star className="h-4 w-4 shrink-0" />
+            <span>{tr(lang, 'ප්‍රතිවාර', 'Feedback', 'கருத்து')}</span>
+          </button>
         </div>
 
         {confirmation ? (
           renderConfirmation()
+        ) : publicTab === 'feedback' ? (
+          <CustomerFeedbackWorkspace
+            mode="public"
+            lang={lang}
+            onChangeLang={onChangeLang}
+            darkMode={darkMode}
+            onToggleDarkMode={onToggleDarkMode}
+            officeId={officeId}
+            districtId={districtId}
+            officeName={officeName}
+          />
         ) : publicTab === 'hall_reservation' ? (
           <PublicHallReservationView lang={lang} initialRefCode={initialHallRef} />
         ) : publicTab === 'apply' ? (

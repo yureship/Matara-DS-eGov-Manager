@@ -1,17 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {
   CalendarCheck,
   CalendarRange,
   CheckCircle2,
-  ClipboardCheck,
   Compass,
   Download,
   FileCheck2,
+  FileUp,
   Loader2,
   MapPin,
   Plus,
   Printer,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -19,6 +23,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { AppLanguage, OfficeBrandingConfig, StaffMember } from '../types';
+import { db } from '../services/firebase';
 import { ResolvedIdentity } from '../services/firestoreService';
 import {
   AdvanceProgramEntry,
@@ -28,9 +33,17 @@ import {
   saveMonthlyDiary,
   WorkDiaryEntry,
 } from '../services/smartOpsService';
+import type {
+  AttendanceRecord,
+  FieldDutyEntry,
+  General177Claim,
+  LeaveRequest,
+} from '../modules/leave/types/leave';
 import { DigitalQrApprovalStamp } from './DigitalQrApprovalStamp';
 import { t } from '../utils/i18n';
 import { STATE_EMBLEM_URL } from '../utils/sriLankaUtils';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface MonthlyDiaryWorkspaceProps {
   user: User;
@@ -94,6 +107,148 @@ function makeStageVerifyCode(monthKey: string, officerUid: string, stageNo: 1 | 
   return `DIARY-${ym}-${uidPart}-S${stageNo}`;
 }
 
+function normalizeMatchToken(val: unknown): string {
+  return String(val || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ');
+}
+
+function expandDatesInMonth(startDate: string, endDate: string, monthKey: string): string[] {
+  const s = String(startDate || '').slice(0, 10);
+  const e = String(endDate || s).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return [];
+  const start = new Date(`${s}T00:00:00Z`);
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(e) ? new Date(`${e}T00:00:00Z`) : start;
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
+  const out: string[] = [];
+  const cur = new Date(start.getTime());
+  let guard = 0;
+  while (cur.getTime() <= end.getTime() && guard < 45) {
+    const iso = cur.toISOString().slice(0, 10);
+    if (iso.startsWith(monthKey)) {
+      out.push(iso);
+    }
+    cur.setUTCDate(cur.getUTCDate() + 1);
+    guard += 1;
+  }
+  return out;
+}
+
+function normalizeAdvanceDateToken(rawToken: string, monthKey: string): string | null {
+  const tkn = rawToken.trim();
+  const isoMatch = tkn.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+  }
+  const dmyMatch = tkn.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  if (dmyMatch) {
+    const yyyy = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+    return `${yyyy}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+  }
+  const dayOnlyMatch = tkn.match(/^(\d{1,2})(?:st|nd|rd|th)?$/i);
+  if (dayOnlyMatch) {
+    const dayNum = Number(dayOnlyMatch[1]);
+    if (dayNum >= 1 && dayNum <= 31) {
+      return `${monthKey}-${String(dayNum).padStart(2, '0')}`;
+    }
+  }
+  return null;
+}
+
+function parseAdvanceProgramTextLocally(
+  rawText: string,
+  monthKey: string,
+  defaultLocation: string
+): AdvanceProgramEntry[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length >= 6);
+
+  const parsed: AdvanceProgramEntry[] = [];
+  const seenKey = new Set<string>();
+
+  for (const line of lines) {
+    if (/^(date|no\.?|#|sl\.?no|දිනය|ස්ථානය|රාජකාරිය|advance\s+program|monthly)/i.test(line)) {
+      continue;
+    }
+    const dateMatch = line.match(
+      /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\b\d{1,2}(?:st|nd|rd|th)?\b)\s*[-:|,\t]?\s+(.+)$/i
+    );
+    if (!dateMatch) continue;
+    const normalizedDate = normalizeAdvanceDateToken(dateMatch[1], monthKey);
+    if (!normalizedDate || !normalizedDate.startsWith(monthKey)) continue;
+
+    let body = dateMatch[2].trim();
+    if (body.length < 3) continue;
+
+    // Extract optional trailing or inline KM value (e.g. "12.5 km" or "12 KM")
+    let estimatedKm = 0;
+    const kmMatch = body.match(/(\d+(?:\.\d+)?)\s*(?:km|k\.m\.?)\b/i);
+    if (kmMatch) {
+      estimatedKm = Math.max(0, Number(kmMatch[1]) || 0);
+      body = body.replace(kmMatch[0], '').replace(/\s{2,}/g, ' ').trim();
+    }
+
+    // Try splitting duty vs location using tab, pipe, double-space, "@" or " - "
+    let plannedDuty = body;
+    let plannedLocation = defaultLocation;
+    const splitMatch = body.match(/^(.+?)\s*(?:\||@|\t|—|–| - )\s*(.+)$/);
+    if (splitMatch) {
+      plannedDuty = splitMatch[1].trim();
+      plannedLocation = splitMatch[2].trim() || defaultLocation;
+    }
+
+    if (!plannedDuty || plannedDuty.length < 2) continue;
+    const dedup = `${normalizedDate}::${plannedDuty.toLowerCase()}`;
+    if (seenKey.has(dedup)) continue;
+    seenKey.add(dedup);
+
+    parsed.push({
+      id: makeRowId(),
+      date: normalizedDate,
+      plannedDuty: plannedDuty.slice(0, 220),
+      plannedLocation: plannedLocation.slice(0, 120),
+      estimatedKm: Math.round(estimatedKm * 10) / 10,
+    });
+  }
+
+  return parsed.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+async function extractPdfPlainText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const docTask = pdfjsLib.getDocument({ data: bytes });
+  const pdf = await docTask.promise;
+  const pageChunks: string[] = [];
+
+  for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, 25); pageNo += 1) {
+    const page = await pdf.getPage(pageNo);
+    const content = await page.getTextContent();
+    const rowsByY = new Map<number, Array<{ x: number; str: string }>>();
+
+    for (const rawItem of content.items as Array<{ str?: string; transform?: number[] }>) {
+      const str = String(rawItem?.str || '').trim();
+      if (!str) continue;
+      const x = Number(rawItem?.transform?.[4] ?? 0);
+      const y = Math.round(Number(rawItem?.transform?.[5] ?? 0) / 4) * 4;
+      const bucket = rowsByY.get(y) || [];
+      bucket.push({ x, str });
+      rowsByY.set(y, bucket);
+    }
+
+    const sortedYs = Array.from(rowsByY.keys()).sort((a, b) => b - a);
+    for (const y of sortedYs) {
+      const cells = (rowsByY.get(y) || []).sort((a, b) => a.x - b.x).map((c) => c.str);
+      if (cells.length > 0) {
+        pageChunks.push(cells.join(' | '));
+      }
+    }
+  }
+  return pageChunks.join('\n');
+}
+
 export const MonthlyDiaryWorkspace: React.FC<MonthlyDiaryWorkspaceProps> = ({
   user,
   identity,
@@ -111,7 +266,17 @@ export const MonthlyDiaryWorkspace: React.FC<MonthlyDiaryWorkspaceProps> = ({
   const [allDiaries, setAllDiaries] = useState<MonthlyDiaryRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  const [syncingDiary, setSyncingDiary] = useState<boolean>(false);
+  const [parsingPdf, setParsingPdf] = useState<boolean>(false);
+  const [autoSyncSummary, setAutoSyncSummary] = useState<{
+    attendance: number;
+    fieldDuties: number;
+    leaves: number;
+    overtime: number;
+  } | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const advancePdfInputRef = useRef<HTMLInputElement | null>(null);
+  const autoSyncedKeyRef = useRef<string>('');
 
   // Editable draft buffers for the active diary
   const [advanceEntries, setAdvanceEntries] = useState<AdvanceProgramEntry[]>([]);
@@ -241,7 +406,352 @@ export const MonthlyDiaryWorkspace: React.FC<MonthlyDiaryWorkspaceProps> = ({
     setAdvanceEntries(activeDiary?.advanceEntries ? [...activeDiary.advanceEntries] : []);
     setWorkEntries(activeDiary?.workEntries ? [...activeDiary.workEntries] : []);
     setDiaryRemarks(activeDiary?.remarks || '');
+    setAutoSyncSummary(null);
   }, [activeDiary]);
+
+  const syncWorkDiaryFromSources = useCallback(
+    async (silent = false) => {
+      if (!activeOfficerInfo) return;
+      const officeIdSafe = (identity.officeId || 'MATARA_KS').trim();
+      const targetUid = activeOfficerInfo.uid;
+      const targetNic = normalizeMatchToken(activeOfficerInfo.nic);
+      const targetName = normalizeMatchToken(activeOfficerInfo.name);
+
+      const matchesOfficer = (candidate: {
+        userId?: string;
+        employeeCode?: string;
+        nic?: string;
+        employeeName?: string;
+      }): boolean => {
+        if (candidate.userId && candidate.userId === targetUid) return true;
+        if (targetNic) {
+          if (normalizeMatchToken(candidate.nic) === targetNic) return true;
+          if (normalizeMatchToken(candidate.employeeCode) === targetNic) return true;
+        }
+        if (targetName && normalizeMatchToken(candidate.employeeName) === targetName) return true;
+        return false;
+      };
+
+      setSyncingDiary(true);
+      try {
+        const [attSnap, fdSnap, lvSnap, g177Snap] = await Promise.all([
+          getDocs(query(collection(db, 'leave_attendance'), where('officeId', '==', officeIdSafe), limit(800))),
+          getDocs(query(collection(db, 'leave_field_duties'), where('officeId', '==', officeIdSafe), limit(600))),
+          getDocs(query(collection(db, 'leave_requests'), where('officeId', '==', officeIdSafe), limit(600))),
+          getDocs(query(collection(db, 'leave_general_177'), where('officeId', '==', officeIdSafe), limit(600))),
+        ]);
+
+        const autoRows: WorkDiaryEntry[] = [];
+        let attCount = 0;
+        let fdCount = 0;
+        let lvCount = 0;
+        let otCount = 0;
+
+        // Track dates already having Field Duty / Leave so summary labels stay informative
+        const fieldDuties = fdSnap.docs
+          .map((d) => {
+            const data = d.data() as { details?: FieldDutyEntry };
+            return data.details ? { ...data.details, id: d.id } : null;
+          })
+          .filter((x): x is FieldDutyEntry => Boolean(x))
+          .filter(
+            (fd) =>
+              String(fd.dutyDate || '').startsWith(monthKey) &&
+              String(fd.status || '').toUpperCase() === 'APPROVED' &&
+              matchesOfficer(fd)
+          );
+
+        for (const fd of fieldDuties) {
+          fdCount += 1;
+          autoRows.push({
+            id: `AUTO_FD_${fd.id}`,
+            date: fd.dutyDate.slice(0, 10),
+            timeFrom: fd.outTime || fd.officeArrivalTime || '08:30',
+            timeTo: fd.serviceEndTime || fd.inTime || '16:15',
+            location: fd.location || activeOfficerInfo.division || officeDisplayName,
+            dutyDone: `[ක්ෂේත්‍ර රාජකාරි / Field Duty] ${fd.purpose || fd.refNumber}`,
+            distanceKm: 0,
+            remarks: `Field Duty (${fd.refNumber}) · ${fd.fieldHours || 0}h${fd.approvedBy ? ` · Approved: ${fd.approvedBy}` : ''}`,
+          });
+        }
+
+        const leaves = lvSnap.docs
+          .map((d) => {
+            const data = d.data() as { details?: LeaveRequest };
+            return data.details ? { ...data.details, id: d.id } : null;
+          })
+          .filter((x): x is LeaveRequest => Boolean(x))
+          .filter((lv) => String(lv.status || '').toUpperCase() === 'APPROVED' && matchesOfficer(lv));
+
+        for (const lv of leaves) {
+          const days = expandDatesInMonth(lv.startDate, lv.endDate || lv.startDate, monthKey);
+          for (const dStr of days) {
+            lvCount += 1;
+            const timeFrom =
+              lv.leaveType === 'HALF_DAY' && lv.halfDaySession === 'AFTERNOON'
+                ? '12:30'
+                : '08:30';
+            const timeTo =
+              lv.leaveType === 'HALF_DAY' && lv.halfDaySession === 'MORNING'
+                ? '12:30'
+                : '16:15';
+            autoRows.push({
+              id: `AUTO_LV_${lv.id}_${dStr}`,
+              date: dStr,
+              timeFrom,
+              timeTo,
+              location: activeOfficerInfo.division || officeDisplayName,
+              dutyDone: `[අනුමත නිවාඩු / Approved Leave] ${lv.leaveType}${lv.halfDaySession ? ` (${lv.halfDaySession})` : ''}${lv.shortLeaveSlot ? ` (${lv.shortLeaveSlot})` : ''}`,
+              distanceKm: 0,
+              remarks: `${lv.refNumber} · ${lv.reason || 'Approved Leave'}`,
+            });
+          }
+        }
+
+        const attendanceRows = attSnap.docs
+          .map((d) => {
+            const data = d.data() as { details?: AttendanceRecord };
+            return data.details ? { ...data.details, id: d.id } : null;
+          })
+          .filter((x): x is AttendanceRecord => Boolean(x))
+          .filter((att) => String(att.date || '').startsWith(monthKey) && matchesOfficer(att));
+
+        for (const att of attendanceRows) {
+          attCount += 1;
+          const timeIn = att.officeArrivalTime || att.outTime || '08:30';
+          const timeOut = att.serviceEndTime || att.inTime || '16:15';
+          const punchesSummary = [
+            att.officeArrivalTime ? `In ${att.officeArrivalTime}` : '',
+            att.serviceEndTime ? `Out ${att.serviceEndTime}` : '',
+            att.lateMinutes > 0 ? `Late ${att.lateMinutes}m` : '',
+            att.extraStayMinutes > 0 ? `Extra ${att.extraStayMinutes}m` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+
+          autoRows.push({
+            id: `AUTO_ATT_${att.date.slice(0, 10)}_${att.id.slice(-6)}`,
+            date: att.date.slice(0, 10),
+            timeFrom: timeIn,
+            timeTo: timeOut,
+            location: activeOfficerInfo.division || officeDisplayName,
+            dutyDone: `[ඇඟිලි සලකුණ / Fingerprint Attendance] කාර්යාල රාජකාරි (${activeOfficerInfo.designation})`,
+            distanceKm: 0,
+            remarks: punchesSummary || (att.missedFingerprintFlag ? 'Missed FP Noted' : 'Fingerprint Recorded'),
+          });
+
+          if (Number(att.overtimeHours || 0) > 0) {
+            otCount += 1;
+            autoRows.push({
+              id: `AUTO_OT_ATT_${att.date.slice(0, 10)}_${att.id.slice(-6)}`,
+              date: att.date.slice(0, 10),
+              timeFrom: att.scheduledEndTime || '16:15',
+              timeTo: att.serviceEndTime || att.inTime || '18:15',
+              location: activeOfficerInfo.division || officeDisplayName,
+              dutyDone: `[අතිකාල / Overtime] ${att.overtimePurpose || 'Office Overtime Duty'} (${att.overtimeHours} hrs)`,
+              distanceKm: 0,
+              remarks: `OT Status: ${att.overtimeStatus || 'RECORDED'} · ${att.overtimeHours}h`,
+            });
+          }
+        }
+
+        const otClaims = g177Snap.docs
+          .map((d) => {
+            const data = d.data() as { details?: General177Claim };
+            return data.details ? { ...data.details, id: d.id } : null;
+          })
+          .filter((x): x is General177Claim => Boolean(x))
+          .filter(
+            (c) =>
+              (c.formType === 'GEN_35A' || c.claimKind === 'OVERTIME') &&
+              matchesOfficer(c)
+          );
+
+        for (const claim of otClaims) {
+          const otItems = Array.isArray(claim.overtimeItems) ? claim.overtimeItems : [];
+          otItems.forEach((item, idx) => {
+            const dStr = String(item.adjustedDate || item.date || item.dutyDate || '').slice(0, 10);
+            if (!dStr.startsWith(monthKey)) return;
+            otCount += 1;
+            const hrs = Number(item.adjustedHours ?? item.passedHours ?? item.overtimeHours ?? item.hours ?? 0);
+            autoRows.push({
+              id: `AUTO_OT35A_${claim.id}_${idx}`,
+              date: dStr,
+              timeFrom: item.adjustedFromTime || item.fromTime || item.startTime || '16:15',
+              timeTo: item.adjustedToTime || item.toTime || item.endTime || '18:15',
+              location: activeOfficerInfo.division || officeDisplayName,
+              dutyDone: `[පොදු 35අ අතිකාල / Gen 35A OT] ${item.purpose || 'Approved Overtime'} (${hrs} hrs)`,
+              distanceKm: 0,
+              remarks: `${claim.refNumber} · Status: ${claim.status}`,
+            });
+          });
+        }
+
+        setWorkEntries((prev) => {
+          const existingById = new Map(prev.map((row) => [row.id, row]));
+          const manualRows = prev.filter((row) => !row.id.startsWith('AUTO_'));
+          const mergedAuto = autoRows.map((row) => {
+            const existing = existingById.get(row.id);
+            if (existing && Number(existing.distanceKm || 0) > 0) {
+              return { ...row, distanceKm: existing.distanceKm };
+            }
+            return row;
+          });
+          return [...manualRows, ...mergedAuto].sort(
+            (a, b) => a.date.localeCompare(b.date) || a.timeFrom.localeCompare(b.timeFrom)
+          );
+        });
+
+        setAutoSyncSummary({
+          attendance: attCount,
+          fieldDuties: fdCount,
+          leaves: lvCount,
+          overtime: otCount,
+        });
+
+        if (!silent) {
+          setToast({
+            type: 'ok',
+            text: t(
+              lang,
+              `ස්වයංක්‍රීය සමමුහුර්තකරණය සම්පූර්ණයි: ඇඟිලි සලකුණු ${attCount}, ක්ෂේත්‍ර රාජකාරි ${fdCount}, නිවාඩු ${lvCount}, අතිකාල ${otCount}.`,
+              `Auto-synced diary: ${attCount} fingerprint, ${fdCount} field duties, ${lvCount} leave days, ${otCount} OT entries.`,
+              `தானியங்கி ஒத்திசைவு முடிந்தது: கைரேகை ${attCount}, களக்கடமை ${fdCount}, விடுமுறை ${lvCount}, மிகைநேரம் ${otCount}.`
+            ),
+          });
+        }
+      } catch (err) {
+        if (!silent) {
+          setToast({
+            type: 'err',
+            text: err instanceof Error ? err.message : 'Failed to auto-sync diary entries.',
+          });
+        }
+      } finally {
+        setSyncingDiary(false);
+      }
+    },
+    [activeOfficerInfo, identity.officeId, lang, monthKey, officeDisplayName]
+  );
+
+  useEffect(() => {
+    if (loading || !activeOfficerInfo) return;
+    const status = activeDiary?.status || 'draft';
+    const canEditNow = activeOfficerInfo.uid === user.uid && status === 'draft';
+    const syncKey = `${identity.officeId || 'MATARA_KS'}::${monthKey}::${activeOfficerInfo.uid}`;
+    if (canEditNow && autoSyncedKeyRef.current !== syncKey) {
+      autoSyncedKeyRef.current = syncKey;
+      void syncWorkDiaryFromSources(true);
+    }
+  }, [loading, activeOfficerInfo, activeDiary?.status, identity.officeId, monthKey, user.uid, syncWorkDiaryFromSources]);
+
+  const handleUploadAdvancePdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setParsingPdf(true);
+    setToast(null);
+    try {
+      const extractedText = await extractPdfPlainText(file);
+      if (!extractedText.trim()) {
+        throw new Error(
+          t(
+            lang,
+            'PDF ගොනුවෙන් පෙළ කියවීමට නොහැකි විය (Scan කළ රූප PDF එකක් විය හැක).',
+            'Could not extract selectable text from PDF.',
+            'PDF கோப்பிலிருந்து உரையைப் பிரித்தெடுக்க முடியவில்லை.'
+          )
+        );
+      }
+
+      let importedRows: AdvanceProgramEntry[] = [];
+      try {
+        const res = await fetch('/api/diary/parse-advance-pdf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            extractedText,
+            monthKey,
+            defaultLocation: activeOfficerInfo?.division || officeDisplayName,
+          }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as {
+            rows?: Array<{
+              date: string;
+              plannedDuty: string;
+              plannedLocation: string;
+              estimatedKm: number;
+            }>;
+          };
+          if (Array.isArray(json.rows) && json.rows.length > 0) {
+            importedRows = json.rows.map((r) => ({
+              id: makeRowId(),
+              date: r.date,
+              plannedDuty: r.plannedDuty,
+              plannedLocation: r.plannedLocation || officeDisplayName,
+              estimatedKm: Math.max(0, Number(r.estimatedKm || 0)),
+            }));
+          }
+        }
+      } catch {
+        // Static / offline mode falls back directly to built-in parser below
+      }
+
+      if (importedRows.length === 0) {
+        importedRows = parseAdvanceProgramTextLocally(
+          extractedText,
+          monthKey,
+          activeOfficerInfo?.division || officeDisplayName
+        );
+      }
+
+      if (importedRows.length === 0) {
+        setToast({
+          type: 'err',
+          text: t(
+            lang,
+            `${monthKey} මාසයට අදාළ පූර්ව වැඩසටහන් පේළි PDF ගොනුවෙන් හඳුනාගත නොහැකි විය.`,
+            `No Advance Program entries matched ${monthKey} inside the uploaded PDF.`,
+            `பதிவேற்றிய PDF இல் ${monthKey}க்கான திட்டப் பதிவுகள் கண்டறியப்படவில்லை.`
+          ),
+        });
+        return;
+      }
+
+      setAdvanceEntries((prev) => {
+        const existingKeys = new Set(
+          prev.map((x) => `${x.date}::${x.plannedDuty.trim().toLowerCase()}`)
+        );
+        const merged = [...prev];
+        for (const item of importedRows) {
+          const k = `${item.date}::${item.plannedDuty.trim().toLowerCase()}`;
+          if (!existingKeys.has(k)) {
+            existingKeys.add(k);
+            merged.push(item);
+          }
+        }
+        return merged.sort((a, b) => a.date.localeCompare(b.date));
+      });
+
+      setToast({
+        type: 'ok',
+        text: t(
+          lang,
+          `PDF ගොනුවෙන් පූර්ව වැඩසටහන් පේළි ${importedRows.length} ක් ස්වයංක්‍රීයව පුරවන ලදී! සුරැකීමට "වැඩසටහන සුරකින්න" ක්ලික් කරන්න.`,
+          `Auto-filled ${importedRows.length} Advance Program rows from PDF! Click "Save Program" to persist.`,
+          `PDF கோப்பிலிருந்து ${importedRows.length} முன் திட்டப் பதிவுகள் நிரப்பப்பட்டன! சேமிக்கவும்.`
+        ),
+      });
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to parse PDF.',
+      });
+    } finally {
+      setParsingPdf(false);
+    }
+  };
 
   const activeStatus: MonthlyDiaryStatus = activeDiary?.status || 'draft';
   const isOwner = (activeOfficerInfo?.uid || user.uid) === user.uid;
@@ -604,15 +1114,37 @@ export const MonthlyDiaryWorkspace: React.FC<MonthlyDiaryWorkspaceProps> = ({
                   )}
                 </h3>
                 {canOwnerEdit && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => persistDiary(activeStatus)}
-                    className="no-print inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>{saving ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...') : t(lang, 'වැඩසටහන සුරකින්න', 'Save Program', 'திட்டத்தை சேமி')}</span>
-                  </button>
+                  <div className="no-print flex flex-wrap items-center gap-2">
+                    <input
+                      ref={advancePdfInputRef}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      className="hidden"
+                      onChange={handleUploadAdvancePdf}
+                    />
+                    <button
+                      type="button"
+                      disabled={parsingPdf}
+                      onClick={() => advancePdfInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {parsingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+                      <span>
+                        {parsingPdf
+                          ? t(lang, 'PDF කියවමින්...', 'Parsing PDF...', 'PDF படிக்கப்படுகிறது...')
+                          : t(lang, 'PDF වෙතින් ස්වයංක්‍රීයව පුරවන්න', 'Auto-Fill from PDF', 'PDF மூலம் தானாக நிரப்புக')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => persistDiary(activeStatus)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{saving ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...') : t(lang, 'වැඩසටහන සුරකින්න', 'Save Program', 'திட்டத்தை சேமி')}</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -742,19 +1274,50 @@ export const MonthlyDiaryWorkspace: React.FC<MonthlyDiaryWorkspaceProps> = ({
                     )}
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    {t(lang, 'සේවා ස්ථාන, වේලාවන්, ඉටු කළ රාජකාරි හා ගමන් දුර (KM) සටහන් කරන්න.', 'Log daily locations, time range, duties performed and travel distance (KM).', 'தினசரி இடங்கள், நேரம், கடமைகள் மற்றும் தூரத்தை (KM) பதிவு செய்யவும்.')}
+                    {t(lang, 'ක්ෂේත්‍ර රාජකාරි, අනුමත නිවාඩු, අතිකාල හා ඇඟිලි සලකුණු අනුව ස්වයංක්‍රීයව යාවත්කාලීන වේ.', 'Auto-updates from Field Duties, Approved Leaves, Overtime & Fingerprint Attendance.', 'களக்கடமை, விடுமுறை, மிகைநேரம் மற்றும் கைரேகை பதிவுகளால் தானாக புதுப்பிக்கப்படும்.')}
                   </p>
+                  {autoSyncSummary && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200">
+                        Fingerprint: {autoSyncSummary.attendance}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200">
+                        Field Duty: {autoSyncSummary.fieldDuties}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                        Leave Days: {autoSyncSummary.leaves}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-200">
+                        Overtime: {autoSyncSummary.overtime}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 {canOwnerEdit && (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => persistDiary(activeStatus)}
-                    className="no-print inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>{saving ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...') : t(lang, 'දිනපොත සුරකින්න', 'Save Diary', 'நாட்குறிப்பை சேமி')}</span>
-                  </button>
+                  <div className="no-print flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={syncingDiary}
+                      onClick={() => void syncWorkDiaryFromSources(false)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${syncingDiary ? 'animate-spin' : ''}`} />
+                      <span>
+                        {syncingDiary
+                          ? t(lang, 'සමමුහුර්ත වෙමින්...', 'Syncing...', 'ஒத்திசைக்கிறது...')
+                          : t(lang, 'ස්වයංක්‍රීය සමමුහුර්තය (FP/Field/Leave/OT)', 'Auto-Sync (FP / Field / Leave / OT)', 'தானியங்கி ஒத்திசைவு')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => persistDiary(activeStatus)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{saving ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...') : t(lang, 'දිනපොත සුරකින්න', 'Save Diary', 'நாட்குறிப்பை சேமி')}</span>
+                    </button>
+                  </div>
                 )}
               </div>
 

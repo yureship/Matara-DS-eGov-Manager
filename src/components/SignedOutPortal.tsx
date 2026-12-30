@@ -18,6 +18,7 @@ import {
   QrCode,
   Search,
   ShieldAlert,
+  Star,
   Sun,
   Users,
 } from 'lucide-react';
@@ -38,7 +39,7 @@ interface SignedOutPortalProps {
   onSetLang: (lang: AppLanguage) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onOpenCitizenPortal?: (tab?: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation') => void;
+  onOpenCitizenPortal?: (tab?: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation' | 'feedback') => void;
 }
 
 export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
@@ -158,12 +159,12 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
     </>
   );
 
-  const openPortal = (tab: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation') => {
+  const openPortal = (tab: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation' | 'feedback') => {
     if (onOpenCitizenPortal) onOpenCitizenPortal(tab);
   };
 
   const citizenServices: Array<{
-    tab: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation';
+    tab: 'apply' | 'track' | 'appointment' | 'iau' | 'hall_reservation' | 'feedback';
     title: string;
     desc: string;
     meta: string;
@@ -245,7 +246,29 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       ),
       icon: <Building2 className="w-5 h-5" />,
       accentClass: 'bg-teal-500/15 text-teal-700 dark:bg-teal-400/20 dark:text-teal-300',
-      spanClass: 'sm:col-span-2',
+    },
+    {
+      tab: 'feedback',
+      title: t(
+        lang,
+        'පාරිභෝගික තෘප්තිමත්භාවය ඇගයීම',
+        'Customer Satisfaction Feedback',
+        'வாடிக்கையாளர் திருப்தி மதிப்பீடு'
+      ),
+      desc: t(
+        lang,
+        'අංශ 10 සේවා ගුණාත්මකභාවය සහ කාර්ය මණ්ඩල හැසිරීම පිළිබඳ ඔබගේ අවංක අදහස් පිවිසුමකින් තොරව ලබා දෙන්න (Tablet Kiosk / QR).',
+        'Rate service quality and staff support across all 10 branches with no login required (supports Tablet Kiosk & QR).',
+        '10 பிரிவுகளின் சேவைத் தரம் மற்றும் பணியாளர் நடத்தை பற்றி உள்நுழையாமல் கருத்து தெரிவிக்கவும்.'
+      ),
+      meta: t(
+        lang,
+        '06. සේවා ඇගයීම · ටැබ්ලට් කියොස්ක් / QR',
+        '06. Public Rating · Tablet Kiosk / QR',
+        '06. மதிப்பீடு · கியோஸ்க் / QR'
+      ),
+      icon: <Star className="w-5 h-5" />,
+      accentClass: 'bg-indigo-500/15 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-300',
     },
   ];
 
