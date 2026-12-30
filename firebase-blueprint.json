@@ -52,6 +52,7 @@
         "customOfficerSubjects": { "type": "array" },
         "adminReportChapters": { "type": "array" },
         "hrPlanBranches": { "type": "array" },
+        "maintenanceCategories": { "type": "array" },
         "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
         "canCreateBeneficiary": { "type": "boolean" },
         "canEditBeneficiary": { "type": "boolean" },
@@ -64,6 +65,10 @@
         "canEditHrPlan": { "type": "boolean" },
         "canManageOfficeOps": { "type": "boolean" },
         "canEnterPostMail": { "type": "boolean" },
+        "canHandleMaintenancePayments": { "type": "boolean" },
+        "canApproveMaintenancePayments": { "type": "boolean" },
+        "canManageHalls": { "type": "boolean" },
+        "canManageHallPayments": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -1040,6 +1045,298 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["paymentRef", "officeId", "districtId", "feeCategory", "method", "amountLkr", "payerName", "branchName", "receiptRef", "paymentDate", "status", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
+    },
+    "HallSpec": {
+      "title": "HallSpec",
+      "description": "Auditorium or conference hall registered under a District Secretariat or Divisional Secretariat.",
+      "type": "object",
+      "properties": {
+        "hallCode": { "type": "string", "maxLength": 40 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameSi": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameTa": { "type": "string", "maxLength": 160 },
+        "visibility": { "type": "string", "enum": ["public_and_official", "internal_only"] },
+        "capacity": { "type": "number" },
+        "halfDayRateLkr": { "type": "number" },
+        "fullDayRateLkr": { "type": "number" },
+        "overtimeHourlyLkr": { "type": "number" },
+        "securityDepositLkr": { "type": "number" },
+        "locationDesc": { "type": "string", "maxLength": 200 },
+        "facilities": { "type": "string", "maxLength": 400 },
+        "bankInstructions": { "type": "string", "maxLength": 500 },
+        "govPayServiceCode": { "type": "string", "maxLength": 120 },
+        "assignedOfficerUid": { "type": "string", "maxLength": 128 },
+        "assignedOfficerName": { "type": "string", "maxLength": 150 },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "officeName", "nameSi", "nameEn", "visibility", "capacity", "halfDayRateLkr", "fullDayRateLkr", "overtimeHourlyLkr", "securityDepositLkr", "isActive", "createdByUid", "createdByName", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "HallReservation": {
+      "title": "HallReservation",
+      "description": "Public or official auditorium/conference hall reservation dossier (PII-protected).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hallId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hallName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bookingType": { "type": "string", "enum": ["public", "official"] },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "timeSlot": { "type": "string", "enum": ["half_day_am", "half_day_pm", "full_day"] },
+        "eventTitle": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "applicantNic": { "type": "string", "maxLength": 20 },
+        "applicantPhone": { "type": "string", "maxLength": 25 },
+        "applicantEmail": { "type": "string", "maxLength": 150 },
+        "applicantAddress": { "type": "string", "maxLength": 300 },
+        "organizationOrBranch": { "type": "string", "maxLength": 160 },
+        "expectedAttendees": { "type": "number" },
+        "purposeNotes": { "type": "string", "maxLength": 800 },
+        "feeWaived": { "type": "boolean" },
+        "hallFeeLkr": { "type": "number" },
+        "depositLkr": { "type": "number" },
+        "totalBilledLkr": { "type": "number" },
+        "paidAmountLkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_approval", "approved_awaiting_payment", "slip_uploaded", "confirmed", "rejected", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["bank_slip", "govpay", "waived"] },
+        "govPayRef": { "type": "string", "maxLength": 100 },
+        "govPayBank": { "type": "string", "maxLength": 100 },
+        "slipRef": { "type": "string", "maxLength": 100 },
+        "slipUrl": { "type": "string", "maxLength": 500 },
+        "slipFileName": { "type": "string", "maxLength": 150 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "payerRemarks": { "type": "string", "maxLength": 400 },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "internalRemarks": { "type": "string", "maxLength": 600 },
+        "submittedDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "assignedOfficerUid": { "type": "string", "maxLength": 128 },
+        "assignedOfficerName": { "type": "string", "maxLength": 150 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 150 },
+        "paymentVerifiedByUid": { "type": "string", "maxLength": 128 },
+        "paymentVerifiedByName": { "type": "string", "maxLength": 150 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 150 },
+        "slotId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "hallId", "hallName", "officeId", "districtId", "officeName", "bookingType", "startDate", "endDate", "timeSlot", "eventTitle", "applicantName", "applicantNic", "applicantPhone", "expectedAttendees", "feeWaived", "hallFeeLkr", "depositLkr", "totalBilledLkr", "paidAmountLkr", "status", "submittedDate", "createdAt", "updatedAt"]
+    },
+    "HallAvailabilitySlot": {
+      "title": "HallAvailabilitySlot",
+      "description": "PII-free booked date and slot mirror for real-time public and internal conflict detection.",
+      "type": "object",
+      "properties": {
+        "hallId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "timeSlot": { "type": "string", "enum": ["half_day_am", "half_day_pm", "full_day"] },
+        "bookingType": { "type": "string", "enum": ["public", "official"] },
+        "status": { "type": "string", "enum": ["pending_approval", "approved_awaiting_payment", "slip_uploaded", "confirmed", "rejected", "cancelled"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hallId", "officeId", "districtId", "startDate", "endDate", "timeSlot", "bookingType", "status", "updatedAt"]
+    },
+    "HallStatusIndex": {
+      "title": "HallStatusIndex",
+      "description": "PII-free public reservation tracking & payment submission index accessed by exact reference code.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "slotId": { "type": "string", "maxLength": 128 },
+        "hallId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hallName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bookingType": { "type": "string", "enum": ["public", "official"] },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "timeSlot": { "type": "string", "enum": ["half_day_am", "half_day_pm", "full_day"] },
+        "feeWaived": { "type": "boolean" },
+        "hallFeeLkr": { "type": "number" },
+        "depositLkr": { "type": "number" },
+        "totalBilledLkr": { "type": "number" },
+        "paidAmountLkr": { "type": "number" },
+        "submittedAmountLkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_approval", "approved_awaiting_payment", "slip_uploaded", "confirmed", "rejected", "cancelled"] },
+        "submittedDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "bankInstructions": { "type": "string", "maxLength": 500 },
+        "govPayServiceCode": { "type": "string", "maxLength": 120 },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "paymentMethod": { "type": "string", "enum": ["bank_slip", "govpay", "waived"] },
+        "govPayRef": { "type": "string", "maxLength": 100 },
+        "govPayBank": { "type": "string", "maxLength": 100 },
+        "slipRef": { "type": "string", "maxLength": 100 },
+        "slipUrl": { "type": "string", "maxLength": 500 },
+        "slipFileName": { "type": "string", "maxLength": 150 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "payerRemarks": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "hallId", "hallName", "officeId", "districtId", "officeName", "bookingType", "startDate", "endDate", "timeSlot", "feeWaived", "hallFeeLkr", "depositLkr", "totalBilledLkr", "paidAmountLkr", "status", "submittedDate", "updatedAt"]
+    },
+    "PfmsRoleAssignment": {
+      "title": "PfmsRoleAssignment",
+      "description": "Per-office PFMS multi-role & Subject Officer designation scope assignments keyed by officeId + NIC.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nicNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "roles": { "type": "array" },
+        "assignedDesignations": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "nicNo", "roles", "assignedDesignations", "updatedByUid", "updatedAt"]
+    },
+    "MonthlyDiaryRecord": {
+      "title": "MonthlyDiaryRecord",
+      "description": "Officer Monthly Advance Program, Daily Work Done Diary, KM log & 4-stage QR verification.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officerNic": { "type": "string", "maxLength": 32 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerDesignation": { "type": "string", "maxLength": 150 },
+        "officerDivision": { "type": "string", "maxLength": 150 },
+        "advanceEntries": { "type": "array" },
+        "workEntries": { "type": "array" },
+        "totalKm": { "type": "number" },
+        "totalDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "officer_signed", "clerk_checked", "supervisor_approved", "head_approved", "returned"] },
+        "stageOfficer": { "type": "object" },
+        "stageClerk": { "type": "object" },
+        "stageSupervisor": { "type": "object" },
+        "stageHead": { "type": "object" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "monthKey", "officerUid", "officerName", "advanceEntries", "workEntries", "totalKm", "totalDays", "status", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "EPostItemRecord": {
+      "title": "EPostItemRecord",
+      "description": "Paperless circulars, inter-department memos, and PDF exchange records convertible to Inward Letters.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "postNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "category": { "type": "string", "enum": ["circular", "memo", "pdf_exchange", "notice"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "senderBranch": { "type": "string", "maxLength": 150 },
+        "targetBranches": { "type": "array" },
+        "body": { "type": "string", "maxLength": 2500 },
+        "attachmentUrl": { "type": "string", "maxLength": 800 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "convertedInwardNo": { "type": "string", "maxLength": 80 },
+        "convertedLetterId": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "postNo", "category", "title", "senderName", "targetBranches", "body", "createdByUid", "createdByName", "createdDate", "createdAt", "updatedAt"]
+    },
+    "ConnectMessageRecord": {
+      "title": "ConnectMessageRecord",
+      "description": "Internal office Connect messages across office-wide, branch, and direct channels.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "channelType": { "type": "string", "enum": ["office", "branch", "direct"] },
+        "channelKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channelLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "senderRoleLabel": { "type": "string", "maxLength": 120 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 150 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "attachmentUrl": { "type": "string", "maxLength": 800 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "sentAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "channelType", "channelKey", "channelLabel", "senderUid", "senderName", "body", "sentAtIso", "createdAt"]
+    },
+    "DutyAssignmentRecord": {
+      "title": "DutyAssignmentRecord",
+      "description": "Supervisory duty assignment, progress tracking, deadline extension, approval & rating.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dutyNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "priority": { "type": "string", "enum": ["Normal", "Urgent", "Top Urgent"] },
+        "branchId": { "type": "string", "maxLength": 32 },
+        "branchName": { "type": "string", "maxLength": 150 },
+        "assignedToUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedToName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "assignedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "attachmentUrl": { "type": "string", "maxLength": 800 },
+        "attachmentTitle": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "extension_requested", "completed_pending_review", "approved", "returned"] },
+        "progressPercent": { "type": "number" },
+        "progressNotes": { "type": "string", "maxLength": 1000 },
+        "requestedDueDate": { "type": "string", "maxLength": 20 },
+        "extensionReason": { "type": "string", "maxLength": 500 },
+        "rating": { "type": "number" },
+        "supervisorFeedback": { "type": "string", "maxLength": 600 },
+        "qrVerifyCode": { "type": "string", "maxLength": 64 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 150 },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "dutyNo", "title", "priority", "assignedToUid", "assignedToName", "assignedByUid", "assignedByName", "dueDate", "status", "progressPercent", "createdDate", "createdAt", "updatedAt"]
+    },
+    "ServiceRatingRecord": {
+      "title": "ServiceRatingRecord",
+      "description": "Public citizen service rating submitted from scanning an officer desk Name Board QR code.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "officerNic": { "type": "string", "maxLength": 32 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerDesignation": { "type": "string", "maxLength": 150 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 400 },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "officerName", "rating", "createdDate", "createdAt"]
     }
   },
   "firestore": {
@@ -1182,6 +1479,46 @@
     "/digital_payments/{paymentId}": {
       "schema": { "$ref": "#/entities/DigitalPaymentRecord" },
       "description": "GovPay, LankaQR, bank transfer, and cash receipt reconciliation ledger."
+    },
+    "/halls/{hallId}": {
+      "schema": { "$ref": "#/entities/HallSpec" },
+      "description": "Auditoriums and conference halls across District & Divisional Secretariats."
+    },
+    "/hall_reservations/{refCode}": {
+      "schema": { "$ref": "#/entities/HallReservation" },
+      "description": "PII-protected public and official hall reservation dossiers."
+    },
+    "/hall_availability_slots/{refCode}": {
+      "schema": { "$ref": "#/entities/HallAvailabilitySlot" },
+      "description": "PII-free reservation slot calendar mirror for real-time conflict checking."
+    },
+    "/hall_status_index/{refCode}": {
+      "schema": { "$ref": "#/entities/HallStatusIndex" },
+      "description": "PII-free public lookup and Bank Slip / GovPay submission mirror keyed by RefCode."
+    },
+    "/pfms_role_assignments/{assignId}": {
+      "schema": { "$ref": "#/entities/PfmsRoleAssignment" },
+      "description": "Per-office PFMS multi-role and Subject Officer designation assignments."
+    },
+    "/monthly_diaries/{diaryId}": {
+      "schema": { "$ref": "#/entities/MonthlyDiaryRecord" },
+      "description": "Officer Monthly Program, Work Done Diary & 4-stage QR signatures."
+    },
+    "/epost_items/{itemId}": {
+      "schema": { "$ref": "#/entities/EPostItemRecord" },
+      "description": "Paperless circulars, inter-dept memos & PDF exchanges."
+    },
+    "/connect_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ConnectMessageRecord" },
+      "description": "Internal office Connect messages and branch channels."
+    },
+    "/duty_assignments/{dutyId}": {
+      "schema": { "$ref": "#/entities/DutyAssignmentRecord" },
+      "description": "Supervisory duty assignments, extension requests, approvals & star ratings."
+    },
+    "/service_ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/ServiceRatingRecord" },
+      "description": "Public citizen service ratings collected via Name Board QR scans."
     }
   }
 }

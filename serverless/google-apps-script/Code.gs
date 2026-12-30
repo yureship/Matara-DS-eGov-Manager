@@ -207,6 +207,48 @@ function doPost(e) {
       return jsonOut_({ ok: true, count: added, sheetName: sheet.getName() });
     }
 
+    if (body.action === 'uploadPostScan') {
+      const dataUrl = String(body.dataUrl || body.fileBase64 || '');
+      const base64Match = dataUrl.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/i);
+      const resolvedMime = String(body.mimeType || (base64Match ? base64Match[1] : 'application/pdf'));
+      const rawB64 = base64Match ? base64Match[2] : dataUrl;
+      if (!rawB64) {
+        return jsonOut_({ ok: false, error: 'Missing file base64 content.' });
+      }
+      const cleanName = String(body.fileName || 'scanned_letter.pdf').replace(/[\\/:*?"<>|]+/g, '_');
+      const yr = String(body.year || new Date().getFullYear());
+      const directionLabel = String(body.direction || 'inward') === 'outward' ? 'Outward' : 'Inward';
+      const inwardRef = String(body.inwardNo || 'MAIL').replace(/[\\/:*?"<>|]+/g, '_');
+
+      const rootName = 'Matara_DS_Post_Mail_Scans';
+      const rootIt = DriveApp.getFoldersByName(rootName);
+      const rootFolder = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder(rootName);
+      const yrIt = rootFolder.getFoldersByName(yr);
+      const yrFolder = yrIt.hasNext() ? yrIt.next() : rootFolder.createFolder(yr);
+      const dirIt = yrFolder.getFoldersByName(directionLabel);
+      const targetFolder = dirIt.hasNext() ? dirIt.next() : yrFolder.createFolder(directionLabel);
+
+      const bytes = Utilities.base64Decode(rawB64);
+      const blob = Utilities.newBlob(bytes, resolvedMime, inwardRef + '_' + cleanName);
+      const driveFile = targetFolder.createFile(blob);
+      try {
+        driveFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (shareErr) {
+        // Organizational workspace policies may keep domain-only sharing; URL still works for staff
+      }
+      const fileId = driveFile.getId();
+      return jsonOut_({
+        ok: true,
+        fileId: fileId,
+        fileUrl: driveFile.getUrl(),
+        previewUrl: 'https://drive.google.com/file/d/' + fileId + '/preview',
+        downloadUrl: 'https://drive.google.com/uc?export=download&id=' + fileId,
+        fileName: driveFile.getName(),
+        mimeType: resolvedMime,
+        storageProvider: 'Google Drive (Apps Script)',
+      });
+    }
+
     return jsonOut_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err) });

@@ -65,8 +65,7 @@ service cloud.firestore {
     }
 
     function isDistrictOversight() {
-      return isSuperAdmin() ||
-        (isActiveStaff() && staffDoc().role in ['district_secretary', 'district_admin']);
+      return isActiveStaff() && staffDoc().role in ['district_secretary', 'district_admin'];
     }
 
     function isExecutiveStaff() {
@@ -130,6 +129,20 @@ service cloud.firestore {
         );
     }
 
+    function canActOnMaintenance(data) {
+      return isActiveStaff() &&
+        data.moduleId == 'maintenance' && (
+          staffDoc().get('canManageOfficeOps', false) == true ||
+          staffDoc().get('canHandleMaintenancePayments', false) == true ||
+          staffDoc().get('canApproveMaintenancePayments', false) == true ||
+          staffDoc().role in ['section_head', 'branch_staff_officer', 'records_officer'] ||
+          data.submittedByUid == request.auth.uid ||
+          data.fields.get('assignedOfficerUid', '') == request.auth.uid ||
+          (data.get('subCategory', '') in staffDoc().get('maintenanceCategories', [])) ||
+          (data.fields.get('category', '') in staffDoc().get('maintenanceCategories', []))
+        );
+    }
+
     // --- Entity Validation Blueprints ---
     function isValidSuperAdmin(data) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
@@ -151,10 +164,12 @@ service cloud.firestore {
           'uid', 'email', 'nic', 'authType', 'displayName', 'designation', 'staffDivision',
           'officeId', 'districtId', 'officeType', 'parentDistrictOfficeId',
           'photoURL', 'role', 'assignedBranches', 'assignedSections', 'assignedSubSections',
-          'customOfficerSubjects', 'adminReportChapters', 'hrPlanBranches', 'status',
+          'customOfficerSubjects', 'adminReportChapters', 'hrPlanBranches', 'maintenanceCategories', 'status',
           'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
           'canManageWelfare', 'canSyncSheets', 'canExportData',
           'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
+          'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
+          'canManageHalls', 'canManageHallPayments',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -204,6 +219,11 @@ service cloud.firestore {
           data.hrPlanBranches.size() <= 10 &&
           (data.hrPlanBranches.size() == 0 || (data.hrPlanBranches[0] is string && data.hrPlanBranches[0].size() <= 16))
         )) &&
+        (!('maintenanceCategories' in data) || (
+          data.maintenanceCategories is list &&
+          data.maintenanceCategories.size() <= 15 &&
+          (data.maintenanceCategories.size() == 0 || (data.maintenanceCategories[0] is string && data.maintenanceCategories[0].size() <= 60))
+        )) &&
         data.status in ['pending', 'active', 'suspended'] &&
         data.canCreateBeneficiary is bool &&
         data.canEditBeneficiary is bool &&
@@ -216,6 +236,10 @@ service cloud.firestore {
         (!('canEditHrPlan' in data) || data.canEditHrPlan is bool) &&
         (!('canManageOfficeOps' in data) || data.canManageOfficeOps is bool) &&
         (!('canEnterPostMail' in data) || data.canEnterPostMail is bool) &&
+        (!('canHandleMaintenancePayments' in data) || data.canHandleMaintenancePayments is bool) &&
+        (!('canApproveMaintenancePayments' in data) || data.canApproveMaintenancePayments is bool) &&
+        (!('canManageHalls' in data) || data.canManageHalls is bool) &&
+        (!('canManageHallPayments' in data) || data.canManageHallPayments is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -784,7 +808,9 @@ service cloud.firestore {
         data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 200 &&
         data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
         data.docType in [
-          'leave_advice', 'podu_190', 'general_177', 'admin_report', 'governance_plan',
+          'leave_advice', 'podu_190', 'general_177', 'podu_35a', 'field_duty',
+          'monthly_diary', 'letter_ao', 'duty_approval',
+          'admin_report', 'governance_plan',
           'ofms_handover', 'district_submission', 'leave_escalation', 'inter_office_transfer'
         ] &&
         data.docRef is string && data.docRef.size() <= 120 &&
@@ -1205,6 +1231,390 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // --- Hall Reservation Module Helpers & Validators ---
+    function canManageHalls() {
+      return isSuperAdmin() || isExecutiveStaff() || (
+        isActiveStaff() && (
+          staffDoc().get('canManageHalls', false) == true ||
+          staffDoc().get('canManageHallPayments', false) == true ||
+          staffDoc().get('canManageOfficeOps', false) == true
+        )
+      );
+    }
+
+    function canCreateOfficialHallReservation() {
+      return isSuperAdmin() || isExecutiveStaff() || (
+        isActiveStaff() && (
+          staffDoc().role in ['subject_officer', 'officer', 'section_head', 'branch_staff_officer'] ||
+          staffDoc().get('canManageHalls', false) == true ||
+          staffDoc().get('canManageHallPayments', false) == true
+        )
+      );
+    }
+
+    function isHallPaymentSubjectOfficer(hallId, resData) {
+      return isActiveStaff() && (
+        staffDoc().get('canManageHallPayments', false) == true ||
+        ('assignedOfficerUid' in resData && resData.assignedOfficerUid == request.auth.uid) ||
+        (
+          isValidId(hallId) &&
+          exists(/databases/$(database)/documents/halls/$(hallId)) &&
+          'assignedOfficerUid' in get(/databases/$(database)/documents/halls/$(hallId)).data &&
+          get(/databases/$(database)/documents/halls/$(hallId)).data.assignedOfficerUid == request.auth.uid
+        )
+      );
+    }
+
+    function isValidHallSpec(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'officeName', 'nameSi', 'nameEn',
+          'visibility', 'capacity', 'halfDayRateLkr', 'fullDayRateLkr',
+          'overtimeHourlyLkr', 'securityDepositLkr', 'isActive',
+          'createdByUid', 'createdByName', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hallCode', 'officeId', 'districtId', 'officeName', 'nameSi', 'nameEn', 'nameTa',
+          'visibility', 'capacity', 'halfDayRateLkr', 'fullDayRateLkr',
+          'overtimeHourlyLkr', 'securityDepositLkr', 'locationDesc', 'facilities',
+          'bankInstructions', 'govPayServiceCode', 'assignedOfficerUid', 'assignedOfficerName',
+          'isActive', 'createdByUid', 'createdByName', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('hallCode' in data) || (data.hallCode is string && data.hallCode.size() <= 40)) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 160 &&
+        data.nameSi is string && data.nameSi.size() >= 1 && data.nameSi.size() <= 160 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 160 &&
+        (!('nameTa' in data) || (data.nameTa is string && data.nameTa.size() <= 160)) &&
+        data.visibility in ['public_and_official', 'internal_only'] &&
+        data.capacity is number && data.capacity >= 1 && data.capacity <= 20000 &&
+        data.halfDayRateLkr is number && data.halfDayRateLkr >= 0 && data.halfDayRateLkr <= 10000000 &&
+        data.fullDayRateLkr is number && data.fullDayRateLkr >= 0 && data.fullDayRateLkr <= 10000000 &&
+        data.overtimeHourlyLkr is number && data.overtimeHourlyLkr >= 0 && data.overtimeHourlyLkr <= 5000000 &&
+        data.securityDepositLkr is number && data.securityDepositLkr >= 0 && data.securityDepositLkr <= 10000000 &&
+        (!('locationDesc' in data) || (data.locationDesc is string && data.locationDesc.size() <= 200)) &&
+        (!('facilities' in data) || (data.facilities is string && data.facilities.size() <= 400)) &&
+        (!('bankInstructions' in data) || (data.bankInstructions is string && data.bankInstructions.size() <= 500)) &&
+        (!('govPayServiceCode' in data) || (data.govPayServiceCode is string && data.govPayServiceCode.size() <= 120)) &&
+        (!('assignedOfficerUid' in data) || (data.assignedOfficerUid is string && data.assignedOfficerUid.size() <= 128)) &&
+        (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 150)) &&
+        data.isActive is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHallReservation(data) {
+      return data.keys().hasAll([
+          'refCode', 'hallId', 'hallName', 'officeId', 'districtId', 'officeName',
+          'bookingType', 'startDate', 'endDate', 'timeSlot', 'eventTitle',
+          'applicantName', 'applicantNic', 'applicantPhone', 'expectedAttendees',
+          'feeWaived', 'hallFeeLkr', 'depositLkr', 'totalBilledLkr', 'paidAmountLkr',
+          'status', 'submittedDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'hallId', 'hallName', 'officeId', 'districtId', 'officeName',
+          'bookingType', 'startDate', 'endDate', 'timeSlot', 'eventTitle',
+          'applicantName', 'applicantNic', 'applicantPhone', 'applicantEmail',
+          'applicantAddress', 'organizationOrBranch', 'expectedAttendees', 'purposeNotes',
+          'feeWaived', 'hallFeeLkr', 'depositLkr', 'totalBilledLkr', 'paidAmountLkr',
+          'status', 'paymentMethod', 'govPayRef', 'govPayBank', 'slipRef', 'slipUrl',
+          'slipFileName', 'paymentDate', 'payerRemarks', 'publicNote', 'internalRemarks',
+          'submittedDate', 'assignedOfficerUid', 'assignedOfficerName',
+          'submittedByUid', 'approvedByUid', 'approvedByName',
+          'paymentVerifiedByUid', 'paymentVerifiedByName',
+          'updatedByUid', 'updatedByName', 'slotId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.refCode) &&
+        isValidId(data.hallId) &&
+        data.hallName is string && data.hallName.size() >= 1 && data.hallName.size() <= 160 &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 160 &&
+        data.bookingType in ['public', 'official'] &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        data.timeSlot in ['half_day_am', 'half_day_pm', 'full_day'] &&
+        data.eventTitle is string && data.eventTitle.size() >= 2 && data.eventTitle.size() <= 200 &&
+        data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 150 &&
+        data.applicantNic is string && data.applicantNic.size() <= 20 &&
+        data.applicantPhone is string && data.applicantPhone.size() <= 25 &&
+        (!('applicantEmail' in data) || (data.applicantEmail is string && data.applicantEmail.size() <= 150)) &&
+        (!('applicantAddress' in data) || (data.applicantAddress is string && data.applicantAddress.size() <= 300)) &&
+        (!('organizationOrBranch' in data) || (data.organizationOrBranch is string && data.organizationOrBranch.size() <= 160)) &&
+        data.expectedAttendees is number && data.expectedAttendees >= 1 && data.expectedAttendees <= 20000 &&
+        (!('purposeNotes' in data) || (data.purposeNotes is string && data.purposeNotes.size() <= 800)) &&
+        data.feeWaived is bool &&
+        data.hallFeeLkr is number && data.hallFeeLkr >= 0 && data.hallFeeLkr <= 50000000 &&
+        data.depositLkr is number && data.depositLkr >= 0 && data.depositLkr <= 50000000 &&
+        data.totalBilledLkr is number && data.totalBilledLkr >= 0 && data.totalBilledLkr <= 100000000 &&
+        data.paidAmountLkr is number && data.paidAmountLkr >= 0 && data.paidAmountLkr <= 100000000 &&
+        data.status in ['pending_approval', 'approved_awaiting_payment', 'slip_uploaded', 'confirmed', 'rejected', 'cancelled'] &&
+        (!('paymentMethod' in data) || (data.paymentMethod in ['bank_slip', 'govpay', 'waived'])) &&
+        (!('govPayRef' in data) || (data.govPayRef is string && data.govPayRef.size() <= 100)) &&
+        (!('govPayBank' in data) || (data.govPayBank is string && data.govPayBank.size() <= 100)) &&
+        (!('slipRef' in data) || (data.slipRef is string && data.slipRef.size() <= 100)) &&
+        (!('slipUrl' in data) || (data.slipUrl is string && data.slipUrl.size() <= 500)) &&
+        (!('slipFileName' in data) || (data.slipFileName is string && data.slipFileName.size() <= 150)) &&
+        (!('paymentDate' in data) || (data.paymentDate is string && data.paymentDate.size() <= 20)) &&
+        (!('payerRemarks' in data) || (data.payerRemarks is string && data.payerRemarks.size() <= 400)) &&
+        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
+        (!('internalRemarks' in data) || (data.internalRemarks is string && data.internalRemarks.size() <= 600)) &&
+        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
+        (!('assignedOfficerUid' in data) || (data.assignedOfficerUid is string && data.assignedOfficerUid.size() <= 128)) &&
+        (!('assignedOfficerName' in data) || (data.assignedOfficerName is string && data.assignedOfficerName.size() <= 150)) &&
+        (!('submittedByUid' in data) || (data.submittedByUid is string && data.submittedByUid.size() <= 128)) &&
+        (!('approvedByUid' in data) || (data.approvedByUid is string && data.approvedByUid.size() <= 128)) &&
+        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 150)) &&
+        (!('paymentVerifiedByUid' in data) || (data.paymentVerifiedByUid is string && data.paymentVerifiedByUid.size() <= 128)) &&
+        (!('paymentVerifiedByName' in data) || (data.paymentVerifiedByName is string && data.paymentVerifiedByName.size() <= 150)) &&
+        (!('updatedByUid' in data) || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+        (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 150)) &&
+        (!('slotId' in data) || (data.slotId is string && data.slotId.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHallAvailabilitySlot(data) {
+      return data.keys().hasAll([
+          'hallId', 'officeId', 'districtId',
+          'startDate', 'endDate', 'timeSlot', 'bookingType', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'hallId', 'officeId', 'districtId',
+          'startDate', 'endDate', 'timeSlot', 'bookingType', 'status', 'updatedAt'
+        ]) &&
+        isValidId(data.hallId) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        data.timeSlot in ['half_day_am', 'half_day_pm', 'full_day'] &&
+        data.bookingType in ['public', 'official'] &&
+        data.status in ['pending_approval', 'approved_awaiting_payment', 'slip_uploaded', 'confirmed', 'rejected', 'cancelled'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHallStatusIndex(data) {
+      return data.keys().hasAll([
+          'refCode', 'hallId', 'hallName', 'officeId', 'districtId', 'officeName',
+          'bookingType', 'startDate', 'endDate', 'timeSlot', 'feeWaived',
+          'hallFeeLkr', 'depositLkr', 'totalBilledLkr', 'paidAmountLkr',
+          'status', 'submittedDate', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'slotId', 'hallId', 'hallName', 'officeId', 'districtId', 'officeName',
+          'bookingType', 'startDate', 'endDate', 'timeSlot', 'feeWaived',
+          'hallFeeLkr', 'depositLkr', 'totalBilledLkr', 'paidAmountLkr', 'submittedAmountLkr',
+          'status', 'submittedDate', 'bankInstructions', 'govPayServiceCode', 'publicNote',
+          'paymentMethod', 'govPayRef', 'govPayBank', 'slipRef', 'slipUrl',
+          'slipFileName', 'paymentDate', 'payerRemarks', 'updatedAt'
+        ]) &&
+        isValidId(data.refCode) &&
+        (!('slotId' in data) || (data.slotId is string && data.slotId.size() <= 128)) &&
+        isValidId(data.hallId) &&
+        data.hallName is string && data.hallName.size() >= 1 && data.hallName.size() <= 160 &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.officeName is string && data.officeName.size() >= 1 && data.officeName.size() <= 160 &&
+        data.bookingType in ['public', 'official'] &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 20 &&
+        data.timeSlot in ['half_day_am', 'half_day_pm', 'full_day'] &&
+        data.feeWaived is bool &&
+        data.hallFeeLkr is number && data.hallFeeLkr >= 0 && data.hallFeeLkr <= 50000000 &&
+        data.depositLkr is number && data.depositLkr >= 0 && data.depositLkr <= 50000000 &&
+        data.totalBilledLkr is number && data.totalBilledLkr >= 0 && data.totalBilledLkr <= 100000000 &&
+        data.paidAmountLkr is number && data.paidAmountLkr >= 0 && data.paidAmountLkr <= 100000000 &&
+        (!('submittedAmountLkr' in data) || (data.submittedAmountLkr is number && data.submittedAmountLkr >= 0 && data.submittedAmountLkr <= 100000000)) &&
+        data.status in ['pending_approval', 'approved_awaiting_payment', 'slip_uploaded', 'confirmed', 'rejected', 'cancelled'] &&
+        data.submittedDate is string && data.submittedDate.size() >= 4 && data.submittedDate.size() <= 20 &&
+        (!('bankInstructions' in data) || (data.bankInstructions is string && data.bankInstructions.size() <= 500)) &&
+        (!('govPayServiceCode' in data) || (data.govPayServiceCode is string && data.govPayServiceCode.size() <= 120)) &&
+        (!('publicNote' in data) || (data.publicNote is string && data.publicNote.size() <= 400)) &&
+        (!('paymentMethod' in data) || (data.paymentMethod in ['bank_slip', 'govpay', 'waived'])) &&
+        (!('govPayRef' in data) || (data.govPayRef is string && data.govPayRef.size() <= 100)) &&
+        (!('govPayBank' in data) || (data.govPayBank is string && data.govPayBank.size() <= 100)) &&
+        (!('slipRef' in data) || (data.slipRef is string && data.slipRef.size() <= 100)) &&
+        (!('slipUrl' in data) || (data.slipUrl is string && data.slipUrl.size() <= 500)) &&
+        (!('slipFileName' in data) || (data.slipFileName is string && data.slipFileName.size() <= 150)) &&
+        (!('paymentDate' in data) || (data.paymentDate is string && data.paymentDate.size() <= 20)) &&
+        (!('payerRemarks' in data) || (data.payerRemarks is string && data.payerRemarks.size() <= 400)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPfmsRoleAssignment(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'nicNo', 'roles', 'assignedDesignations', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'nicNo', 'roles', 'assignedDesignations', 'updatedByUid', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.nicNo is string && data.nicNo.size() >= 2 && data.nicNo.size() <= 32 &&
+        data.roles is list && data.roles.size() >= 1 && data.roles.size() <= 6 &&
+        data.assignedDesignations is list && data.assignedDesignations.size() <= 100 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyDiary(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'monthKey', 'officerUid', 'officerName',
+          'advanceEntries', 'workEntries', 'totalKm', 'totalDays', 'status',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'monthKey', 'officerUid', 'officerNic', 'officerName',
+          'officerDesignation', 'officerDivision', 'advanceEntries', 'workEntries',
+          'totalKm', 'totalDays', 'status', 'stageOfficer', 'stageClerk',
+          'stageSupervisor', 'stageHead', 'remarks', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.monthKey is string && data.monthKey.size() == 7 &&
+        isValidId(data.officerUid) &&
+        (!('officerNic' in data) || (data.officerNic is string && data.officerNic.size() <= 32)) &&
+        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
+        (!('officerDesignation' in data) || (data.officerDesignation is string && data.officerDesignation.size() <= 150)) &&
+        (!('officerDivision' in data) || (data.officerDivision is string && data.officerDivision.size() <= 150)) &&
+        data.advanceEntries is list && data.advanceEntries.size() <= 80 &&
+        data.workEntries is list && data.workEntries.size() <= 120 &&
+        data.totalKm is number && data.totalKm >= 0 && data.totalKm <= 50000 &&
+        data.totalDays is number && data.totalDays >= 0 && data.totalDays <= 31 &&
+        data.status in ['draft', 'officer_signed', 'clerk_checked', 'supervisor_approved', 'head_approved', 'returned'] &&
+        (!('stageOfficer' in data) || data.stageOfficer is map) &&
+        (!('stageClerk' in data) || data.stageClerk is map) &&
+        (!('stageSupervisor' in data) || data.stageSupervisor is map) &&
+        (!('stageHead' in data) || data.stageHead is map) &&
+        (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEPostItem(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'postNo', 'category', 'title', 'senderName',
+          'targetBranches', 'body', 'createdByUid', 'createdByName', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'postNo', 'category', 'title', 'senderName', 'senderBranch',
+          'targetBranches', 'body', 'attachmentUrl', 'attachmentName',
+          'convertedInwardNo', 'convertedLetterId', 'createdByUid', 'createdByName',
+          'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.postNo is string && data.postNo.size() >= 1 && data.postNo.size() <= 64 &&
+        data.category in ['circular', 'memo', 'pdf_exchange', 'notice'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
+        (!('senderBranch' in data) || (data.senderBranch is string && data.senderBranch.size() <= 150)) &&
+        data.targetBranches is list && data.targetBranches.size() <= 20 &&
+        data.body is string && data.body.size() <= 2500 &&
+        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 800)) &&
+        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+        (!('convertedInwardNo' in data) || (data.convertedInwardNo is string && data.convertedInwardNo.size() <= 80)) &&
+        (!('convertedLetterId' in data) || (data.convertedLetterId is string && data.convertedLetterId.size() <= 128)) &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 150 &&
+        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConnectMessage(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'channelType', 'channelKey', 'channelLabel',
+          'senderUid', 'senderName', 'body', 'sentAtIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'channelType', 'channelKey', 'channelLabel',
+          'senderUid', 'senderName', 'senderRoleLabel', 'recipientUid', 'recipientName',
+          'body', 'attachmentUrl', 'attachmentName', 'sentAtIso', 'createdAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.channelType in ['office', 'branch', 'direct'] &&
+        data.channelKey is string && data.channelKey.size() >= 1 && data.channelKey.size() <= 128 &&
+        data.channelLabel is string && data.channelLabel.size() >= 1 && data.channelLabel.size() <= 160 &&
+        isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150 &&
+        (!('senderRoleLabel' in data) || (data.senderRoleLabel is string && data.senderRoleLabel.size() <= 120)) &&
+        (!('recipientUid' in data) || (data.recipientUid is string && data.recipientUid.size() <= 128)) &&
+        (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 150)) &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 800)) &&
+        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+        data.sentAtIso is string && data.sentAtIso.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDutyAssignment(data) {
+      return data.keys().hasAll([
+          'officeId', 'districtId', 'dutyNo', 'title', 'priority', 'assignedToUid', 'assignedToName',
+          'assignedByUid', 'assignedByName', 'dueDate', 'status', 'progressPercent',
+          'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'dutyNo', 'title', 'description', 'priority',
+          'branchId', 'branchName', 'assignedToUid', 'assignedToName', 'assignedByUid', 'assignedByName',
+          'dueDate', 'attachmentUrl', 'attachmentTitle', 'status', 'progressPercent', 'progressNotes',
+          'requestedDueDate', 'extensionReason', 'rating', 'supervisorFeedback',
+          'qrVerifyCode', 'approvedByUid', 'approvedByName', 'createdDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        data.dutyNo is string && data.dutyNo.size() >= 1 && data.dutyNo.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        data.priority in ['Normal', 'Urgent', 'Top Urgent'] &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 32)) &&
+        (!('branchName' in data) || (data.branchName is string && data.branchName.size() <= 150)) &&
+        isValidId(data.assignedToUid) &&
+        data.assignedToName is string && data.assignedToName.size() >= 1 && data.assignedToName.size() <= 150 &&
+        isValidId(data.assignedByUid) &&
+        data.assignedByName is string && data.assignedByName.size() >= 1 && data.assignedByName.size() <= 150 &&
+        data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 20 &&
+        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 800)) &&
+        (!('attachmentTitle' in data) || (data.attachmentTitle is string && data.attachmentTitle.size() <= 160)) &&
+        data.status in ['assigned', 'in_progress', 'extension_requested', 'completed_pending_review', 'approved', 'returned'] &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        (!('progressNotes' in data) || (data.progressNotes is string && data.progressNotes.size() <= 1000)) &&
+        (!('requestedDueDate' in data) || (data.requestedDueDate is string && data.requestedDueDate.size() <= 20)) &&
+        (!('extensionReason' in data) || (data.extensionReason is string && data.extensionReason.size() <= 500)) &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('supervisorFeedback' in data) || (data.supervisorFeedback is string && data.supervisorFeedback.size() <= 600)) &&
+        (!('qrVerifyCode' in data) || (data.qrVerifyCode is string && data.qrVerifyCode.size() <= 64)) &&
+        (!('approvedByUid' in data) || (data.approvedByUid is string && data.approvedByUid.size() <= 128)) &&
+        (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 150)) &&
+        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceRating(data) {
+      return data.keys().hasAll(['officeId', 'districtId', 'officerName', 'rating', 'createdDate', 'createdAt']) &&
+        data.keys().hasOnly([
+          'officeId', 'districtId', 'officerUid', 'officerNic', 'officerName',
+          'officerDesignation', 'rating', 'comment', 'createdDate', 'createdAt'
+        ]) &&
+        isValidId(data.officeId) &&
+        data.districtId is string && data.districtId.size() >= 1 && data.districtId.size() <= 64 &&
+        (!('officerUid' in data) || (data.officerUid is string && data.officerUid.size() <= 128)) &&
+        (!('officerNic' in data) || (data.officerNic is string && data.officerNic.size() <= 32)) &&
+        data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 150 &&
+        (!('officerDesignation' in data) || (data.officerDesignation is string && data.officerDesignation.size() <= 150)) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() <= 400)) &&
+        data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 20 &&
+        data.createdAt is timestamp;
+    }
+
     // --- Collection 1: Hidden Super Admins ---
     match /super_admins/{uid} {
       allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
@@ -1241,6 +1651,7 @@ service cloud.firestore {
             (!('assignedSubSections' in incoming()) || incoming().assignedSubSections.size() == 0) &&
             (!('customOfficerSubjects' in incoming()) || incoming().customOfficerSubjects.size() == 0) &&
             (!('hrPlanBranches' in incoming()) || incoming().hrPlanBranches.size() == 0) &&
+            (!('maintenanceCategories' in incoming()) || incoming().maintenanceCategories.size() == 0) &&
             incoming().canCreateBeneficiary == false &&
             incoming().canEditBeneficiary == false &&
             incoming().canDeleteBeneficiary == false &&
@@ -1251,7 +1662,11 @@ service cloud.firestore {
             (!('canCompileAdminReport' in incoming()) || incoming().canCompileAdminReport == false) &&
             (!('canEditHrPlan' in incoming()) || incoming().canEditHrPlan == false) &&
             (!('canManageOfficeOps' in incoming()) || incoming().canManageOfficeOps == false) &&
-            (!('canEnterPostMail' in incoming()) || incoming().canEnterPostMail == false)
+            (!('canEnterPostMail' in incoming()) || incoming().canEnterPostMail == false) &&
+            (!('canHandleMaintenancePayments' in incoming()) || incoming().canHandleMaintenancePayments == false) &&
+            (!('canApproveMaintenancePayments' in incoming()) || incoming().canApproveMaintenancePayments == false) &&
+            (!('canManageHalls' in incoming()) || incoming().canManageHalls == false) &&
+            (!('canManageHallPayments' in incoming()) || incoming().canManageHallPayments == false)
           ) ||
           isSystemAdmin() ||
           isSuperAdmin()
@@ -1268,11 +1683,20 @@ service cloud.firestore {
               'displayName', 'designation', 'staffDivision', 'nic', 'authType', 'photoURL',
               'officeId', 'districtId', 'officeType', 'parentDistrictOfficeId',
               'role', 'assignedBranches', 'assignedSections', 'assignedSubSections', 'customOfficerSubjects',
-              'adminReportChapters', 'hrPlanBranches', 'status',
+              'adminReportChapters', 'hrPlanBranches', 'maintenanceCategories', 'status',
               'canCreateBeneficiary', 'canEditBeneficiary', 'canDeleteBeneficiary',
               'canManageWelfare', 'canSyncSheets', 'canExportData',
               'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
+              'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
+              'canManageHalls', 'canManageHallPayments',
               'updatedAt'
+            ])
+          ) ||
+          (
+            isExecutiveStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'maintenanceCategories', 'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
+              'canManageHalls', 'canManageHallPayments', 'updatedAt'
             ])
           ) ||
           (
@@ -1286,7 +1710,7 @@ service cloud.firestore {
                 existing().get('assignedSections', []).hasAny(staffDoc().get('assignedSections', [])))
             ) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'hrPlanBranches', 'canEditHrPlan', 'adminReportChapters', 'updatedAt'
+              'hrPlanBranches', 'canEditHrPlan', 'adminReportChapters', 'maintenanceCategories', 'updatedAt'
             ])
           ) ||
           (
@@ -1569,7 +1993,7 @@ service cloud.firestore {
 
       allow create: if isValidId(planId) &&
         isValidGovernancePlan(incoming()) &&
-        canWriteGovernanceModule(incoming().moduleId) &&
+        (canWriteGovernanceModule(incoming().moduleId) || (incoming().moduleId == 'maintenance' && isActiveStaff())) &&
         incoming().submittedByUid == request.auth.uid &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -1595,6 +2019,12 @@ service cloud.firestore {
             canActOnRoutedMail(existing()) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'fields', 'status', 'updatedByUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            canActOnMaintenance(existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fields', 'status', 'subCategory', 'updatedByUid', 'updatedAt'
             ])
           )
         );
@@ -1926,14 +2356,7 @@ service cloud.firestore {
 
     // --- Collection 21: Personal Files (PFMS) Office Records ---
     match /pfms_records/{recordId} {
-      allow get: if isValidId(recordId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -1965,14 +2388,7 @@ service cloud.firestore {
 
     // --- Collection 22: Personal Files Staff Document Links ---
     match /pfms_staff_docs/{docId} {
-      allow get: if isValidId(docId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -1997,14 +2413,7 @@ service cloud.firestore {
 
     // --- Collection 23: PFMS Immutable Audit Logs ---
     match /pfms_audit_logs/{logId} {
-      allow get: if isValidId(logId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2022,14 +2431,7 @@ service cloud.firestore {
 
     // --- Collection 24: Per-Office Leave Rules, Holidays & Catalogs ---
     match /leave_office_configs/{officeId} {
-      allow get: if isValidId(officeId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2057,14 +2459,7 @@ service cloud.firestore {
 
     // --- Collection 25: Office-Scoped Leave Staff Profiles & Balances ---
     match /leave_staff_profiles/{profileId} {
-      allow get: if isValidId(profileId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2118,14 +2513,7 @@ service cloud.firestore {
 
     // --- Collection 26: Office-Scoped Leave Requests ---
     match /leave_requests/{requestId} {
-      allow get: if isValidId(requestId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2191,14 +2579,7 @@ service cloud.firestore {
 
     // --- Collection 27: Office-Scoped Field Duties ---
     match /leave_field_duties/{dutyId} {
-      allow get: if isValidId(dutyId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2239,14 +2620,7 @@ service cloud.firestore {
 
     // --- Collection 28: Office-Scoped General 177 / 35A Claims ---
     match /leave_general_177/{claimId} {
-      allow get: if isValidId(claimId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2285,14 +2659,7 @@ service cloud.firestore {
 
     // --- Collection 29: Office-Scoped Attendance & Overtime Records ---
     match /leave_attendance/{recordId} {
-      allow get: if isValidId(recordId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          existing().officeId == staffOfficeId() ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           existing().officeId == staffOfficeId() ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2347,14 +2714,7 @@ service cloud.firestore {
 
     // --- Collection 31: Leave Module Immutable Audit Logs ---
     match /leave_audit_logs/{logId} {
-      allow get: if isValidId(logId) && (
-        isSuperAdmin() ||
-        (isActiveStaff() && (
-          (isOfficeLeaveOfficer(existing().officeId) && existing().officeId == staffOfficeId()) ||
-          (isDistrictOversight() && existing().districtId == staffDistrictId())
-        ))
-      );
-      allow list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || (
         isActiveStaff() && (
           (isOfficeLeaveOfficer(existing().officeId) && existing().officeId == staffOfficeId()) ||
           (isDistrictOversight() && existing().districtId == staffDistrictId())
@@ -2539,6 +2899,476 @@ service cloud.firestore {
       allow delete: if isValidId(paymentId) && (
         isSuperAdmin() ||
         (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 36: Halls & Auditoriums Registry ---
+    match /halls/{hallId} {
+      allow get: if isValidId(hallId) && (
+        existing().visibility == 'public_and_official' ||
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if existing().visibility == 'public_and_official' ||
+        isSuperAdmin() || (
+          isActiveStaff() && (
+            existing().officeId == staffOfficeId() ||
+            (isDistrictOversight() && existing().districtId == staffDistrictId())
+          )
+        );
+
+      allow create: if isValidId(hallId) &&
+        isValidHallSpec(incoming()) &&
+        (
+          isSuperAdmin() ||
+          (canManageHalls() && incoming().officeId == staffOfficeId())
+        ) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(hallId) &&
+        isValidHallSpec(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (canManageHalls() && existing().officeId == staffOfficeId())
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'hallCode', 'officeName', 'nameSi', 'nameEn', 'nameTa',
+          'visibility', 'capacity', 'halfDayRateLkr', 'fullDayRateLkr',
+          'overtimeHourlyLkr', 'securityDepositLkr', 'locationDesc', 'facilities',
+          'bankInstructions', 'govPayServiceCode', 'assignedOfficerUid', 'assignedOfficerName',
+          'isActive', 'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(hallId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 37: Hall Reservations (PII-protected) ---
+    match /hall_reservations/{refCode} {
+      allow get: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ))
+      );
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(refCode) &&
+        isValidHallReservation(incoming()) &&
+        incoming().refCode == refCode &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/halls/$(incoming().hallId)) &&
+        (
+          (
+            incoming().bookingType == 'public' &&
+            incoming().status == 'pending_approval' &&
+            incoming().feeWaived == false &&
+            incoming().paidAmountLkr == 0 &&
+            !('updatedByUid' in incoming()) &&
+            !('approvedByUid' in incoming()) &&
+            !('paymentVerifiedByUid' in incoming()) &&
+            get(/databases/$(database)/documents/halls/$(incoming().hallId)).data.visibility == 'public_and_official' &&
+            get(/databases/$(database)/documents/halls/$(incoming().hallId)).data.isActive == true
+          ) ||
+          (
+            incoming().bookingType == 'official' &&
+            incoming().status == 'confirmed' &&
+            incoming().feeWaived == true &&
+            incoming().submittedByUid == request.auth.uid &&
+            incoming().updatedByUid == request.auth.uid &&
+            (
+              isSuperAdmin() ||
+              (canCreateOfficialHallReservation() && incoming().officeId == staffOfficeId())
+            )
+          )
+        );
+
+      allow update: if isValidId(refCode) &&
+        isValidHallReservation(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().hallId == existing().hallId &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().bookingType == existing().bookingType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            // Non-payment workflow actions (Admin / AO / Executive / Hall Staff): Approve request, Reject, Cancel
+            canManageHalls() &&
+            existing().officeId == staffOfficeId() &&
+            incoming().status in ['pending_approval', 'approved_awaiting_payment', 'rejected', 'cancelled'] &&
+            incoming().paidAmountLkr == existing().paidAmountLkr &&
+            !incoming().diff(existing()).affectedKeys().hasAny([
+              'paymentVerifiedByUid', 'paymentVerifiedByName', 'paidAmountLkr',
+              'paymentMethod', 'govPayRef', 'govPayBank', 'slipRef', 'slipUrl', 'slipFileName', 'paymentDate'
+            ]) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'publicNote', 'internalRemarks',
+              'assignedOfficerUid', 'assignedOfficerName',
+              'approvedByUid', 'approvedByName',
+              'updatedByUid', 'updatedByName', 'updatedAt'
+            ])
+          ) ||
+          (
+            // Strict Subject Officer Payment Verification & Payment Actions
+            isHallPaymentSubjectOfficer(existing().hallId, existing()) &&
+            existing().officeId == staffOfficeId() &&
+            incoming().paymentVerifiedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paidAmountLkr', 'paymentMethod', 'govPayRef', 'govPayBank',
+              'slipRef', 'slipUrl', 'slipFileName', 'paymentDate', 'payerRemarks',
+              'publicNote', 'internalRemarks', 'paymentVerifiedByUid', 'paymentVerifiedByName',
+              'updatedByUid', 'updatedByName', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 38: PII-Free Hall Availability Slots (Real-Time Calendar) ---
+    match /hall_availability_slots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if (existing().hallId is string && existing().hallId.size() > 0) ||
+        isSuperAdmin() ||
+        (isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        ));
+
+      allow create: if isValidId(slotId) &&
+        isValidHallAvailabilitySlot(incoming()) &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/halls/$(incoming().hallId)) &&
+        (
+          (
+            incoming().bookingType == 'public' &&
+            incoming().status == 'pending_approval' &&
+            get(/databases/$(database)/documents/halls/$(incoming().hallId)).data.visibility == 'public_and_official' &&
+            get(/databases/$(database)/documents/halls/$(incoming().hallId)).data.isActive == true
+          ) ||
+          (
+            incoming().bookingType == 'official' &&
+            incoming().status == 'confirmed' &&
+            (isSuperAdmin() || (canCreateOfficialHallReservation() && incoming().officeId == staffOfficeId()))
+          )
+        );
+
+      allow update: if isValidId(slotId) &&
+        isValidHallAvailabilitySlot(incoming()) &&
+        incoming().hallId == existing().hallId &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().bookingType == existing().bookingType &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isActiveStaff() &&
+            existing().officeId == staffOfficeId() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['startDate', 'endDate', 'timeSlot', 'status', 'updatedAt'])
+          ) ||
+          (
+            existing().bookingType == 'public' &&
+            existing().status in ['approved_awaiting_payment', 'slip_uploaded'] &&
+            incoming().status == 'slip_uploaded' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(slotId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 39: PII-Free Hall Status & Citizen Payment Index ---
+    match /hall_status_index/{refCode} {
+      allow get: if isValidId(refCode);
+      allow list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(refCode) &&
+        isValidHallStatusIndex(incoming()) &&
+        incoming().refCode == refCode &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/hall_reservations/$(refCode)) &&
+        (
+          (incoming().bookingType == 'public' && incoming().status == 'pending_approval' && incoming().paidAmountLkr == 0) ||
+          (incoming().bookingType == 'official' && incoming().status == 'confirmed' &&
+            (isSuperAdmin() || canCreateOfficialHallReservation()))
+        );
+
+      allow update: if isValidId(refCode) &&
+        isValidHallStatusIndex(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().hallId == existing().hallId &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().bookingType == existing().bookingType &&
+        incoming().submittedDate == existing().submittedDate &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            // Non-payment workflow status updates by Hall staff / Admin
+            canManageHalls() &&
+            existing().officeId == staffOfficeId() &&
+            incoming().status in ['pending_approval', 'approved_awaiting_payment', 'rejected', 'cancelled'] &&
+            incoming().paidAmountLkr == existing().paidAmountLkr &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'publicNote', 'updatedAt'])
+          ) ||
+          (
+            // Strict Subject Officer payment verification sync
+            isHallPaymentSubjectOfficer(existing().hallId, existing()) &&
+            existing().officeId == staffOfficeId() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paidAmountLkr', 'paymentMethod', 'govPayRef', 'govPayBank',
+              'slipRef', 'slipUrl', 'slipFileName', 'paymentDate', 'payerRemarks',
+              'publicNote', 'updatedAt'
+            ])
+          ) ||
+          (
+            // Citizen submission of Bank Slip OR GovPay Online Ref (only after booking is approved!)
+            existing().bookingType == 'public' &&
+            existing().status in ['approved_awaiting_payment', 'slip_uploaded'] &&
+            incoming().status == 'slip_uploaded' &&
+            incoming().paidAmountLkr == existing().paidAmountLkr &&
+            incoming().totalBilledLkr == existing().totalBilledLkr &&
+            incoming().paymentMethod in ['bank_slip', 'govpay'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentMethod', 'govPayRef', 'govPayBank', 'slipRef', 'slipUrl',
+              'slipFileName', 'paymentDate', 'submittedAmountLkr', 'payerRemarks', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(refCode) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId())
+      );
+    }
+
+    // --- Collection 40: PFMS Role & Subject Designation Assignments ---
+    match /pfms_role_assignments/{assignId} {
+      allow get, list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create, update: if isValidId(assignId) &&
+        isValidPfmsRoleAssignment(incoming()) &&
+        (
+          isSuperAdmin() ||
+          (isExecutiveStaff() && incoming().officeId == staffOfficeId())
+        ) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(assignId) && (isSuperAdmin() || isSystemAdmin());
+    }
+
+    // --- Collection 41: Monthly Program & Work Done Diary (4-Stage QR Workflow) ---
+    match /monthly_diaries/{diaryId} {
+      allow get, list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(diaryId) &&
+        isValidMonthlyDiary(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().officerUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().status in ['draft', 'officer_signed'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(diaryId) &&
+        isValidMonthlyDiary(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().monthKey == existing().monthKey &&
+        incoming().officerUid == existing().officerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isActiveStaff() && existing().officeId == staffOfficeId() && (
+              (
+                existing().officerUid == request.auth.uid &&
+                existing().status in ['draft', 'returned'] &&
+                incoming().status in ['draft', 'officer_signed']
+              ) ||
+              (
+                (isExecutiveStaff() || staffDoc().role in ['section_head', 'branch_staff_officer', 'records_officer', 'subject_officer']) &&
+                incoming().status in ['clerk_checked', 'supervisor_approved', 'returned']
+              ) ||
+              (
+                isExecutiveStaff() &&
+                incoming().status == 'head_approved'
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(diaryId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().officeId == staffOfficeId() && existing().officerUid == request.auth.uid && existing().status == 'draft')
+      );
+    }
+
+    // --- Collection 42: Paperless E-Post (Circulars, Memos, PDF Exchange) ---
+    match /epost_items/{itemId} {
+      allow get, list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(itemId) &&
+        isValidEPostItem(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(itemId) &&
+        isValidEPostItem(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId()));
+
+      allow delete: if isValidId(itemId) && (
+        isSuperAdmin() ||
+        isSystemAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().createdByUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection 43: Internal Connect Messaging ---
+    match /connect_messages/{msgId} {
+      allow get, list: if isSuperAdmin() || (
+        isActiveStaff() && existing().officeId == staffOfficeId()
+      );
+
+      allow create: if isValidId(msgId) &&
+        isValidConnectMessage(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(msgId) && (
+        isSuperAdmin() ||
+        isSystemAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().senderUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection 44: Supervisory Duty Assignments & Rating ---
+    match /duty_assignments/{dutyId} {
+      allow get, list: if isSuperAdmin() || (
+        isActiveStaff() && (
+          existing().officeId == staffOfficeId() ||
+          (isDistrictOversight() && existing().districtId == staffDistrictId())
+        )
+      );
+
+      allow create: if isValidId(dutyId) &&
+        isValidDutyAssignment(incoming()) &&
+        (isSuperAdmin() || (isActiveStaff() && incoming().officeId == staffOfficeId())) &&
+        incoming().assignedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(dutyId) &&
+        isValidDutyAssignment(incoming()) &&
+        incoming().officeId == existing().officeId &&
+        incoming().districtId == existing().districtId &&
+        incoming().assignedByUid == existing().assignedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            isActiveStaff() && existing().officeId == staffOfficeId() && (
+              (
+                existing().assignedToUid == request.auth.uid &&
+                incoming().status in ['assigned', 'in_progress', 'extension_requested', 'completed_pending_review'] &&
+                !incoming().diff(existing()).affectedKeys().hasAny(['rating', 'approvedByUid', 'approvedByName', 'qrVerifyCode', 'assignedByUid', 'assignedByName', 'dueDate']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressPercent', 'progressNotes', 'requestedDueDate', 'extensionReason', 'updatedAt'])
+              ) ||
+              (
+                existing().assignedByUid == request.auth.uid ||
+                isExecutiveStaff() ||
+                staffDoc().role in ['section_head', 'branch_staff_officer']
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(dutyId) && (
+        isSuperAdmin() ||
+        (isExecutiveStaff() && existing().officeId == staffOfficeId()) ||
+        (isActiveStaff() && existing().assignedByUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection 45: Public Name Board QR Service Ratings ---
+    match /service_ratings/{ratingId} {
+      allow get, list: if isSuperAdmin() || (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(ratingId) &&
+        isValidServiceRating(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(ratingId) && (
+        isSuperAdmin() || isSystemAdmin() || (isExecutiveStaff() && existing().officeId == staffOfficeId())
       );
     }
   }

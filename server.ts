@@ -601,6 +601,199 @@ Rules:
     }
   });
 
+  app.post('/api/post-mail/scan', express.json({ limit: '16mb' }), async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        return res.status(503).json({
+          error:
+            'AI letter scanning is not configured on the server (GEMINI_API_KEY missing). You can still upload the scan and fill the form manually.',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        fileBase64?: string;
+        mimeType?: string;
+        directionHint?: 'inward' | 'inward_internal' | 'outward';
+        officeName?: string;
+      };
+
+      const rawBase64 = typeof body.fileBase64 === 'string' ? body.fileBase64.trim() : '';
+      const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '');
+      const mimeType = sanitizeText(body.mimeType, 80).toLowerCase() || 'image/jpeg';
+
+      if (!cleanBase64 || cleanBase64.length < 32) {
+        return res.status(400).json({ error: 'Scanned letter file data is missing or empty.' });
+      }
+      if (cleanBase64.length > 14 * 1024 * 1024) {
+        return res.status(413).json({ error: 'Scanned file is too large for OCR (max ~10MB).' });
+      }
+
+      const allowedMime = [
+        'image/jpeg',
+        'image/jpg',
+        'image/png',
+        'image/webp',
+        'application/pdf',
+      ];
+      if (!allowedMime.includes(mimeType)) {
+        return res.status(400).json({
+          error: 'Unsupported file type. Upload JPG, PNG, WEBP, or PDF.',
+        });
+      }
+
+      const normalizedMime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
+      const isPdf = normalizedMime === 'application/pdf';
+      const directionHint =
+        body.directionHint === 'outward'
+          ? 'outward'
+          : body.directionHint === 'inward_internal'
+            ? 'inward_internal'
+            : 'inward';
+      const officeName =
+        sanitizeText(body.officeName, 140) ||
+        'Matara Four Gravets Divisional Secretariat (මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය)';
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const scanPrompt = `You are a Sri Lankan Divisional Secretariat Registry & Post Room OCR Specialist for "${officeName}".
+Carefully read the attached scanned ${isPdf ? 'PDF document' : 'letter image'} (which may be in Sinhala, Tamil, English, or mixed languages, printed or handwritten).
+Register Hint from officer: "${directionHint}" ("inward" = received from outside, "inward_internal" = internal memo, "outward" = letter being sent out by this office).
+
+Extract the following structured fields accurately:
+1. detectedDirection: "inward", "inward_internal", or "outward" (respect hint if clear, or detect if letterhead is FROM this DS office to an external recipient => outward).
+2. subject: Concise, accurate subject line of the letter in the primary language of the letter (max 160 chars).
+3. senderOrRecipient: If inward/internal, the SENDER person/institution/Ministry/Dept. If outward, the RECIPIENT person/institution/address.
+4. externalRefNo: Any "My No." / "මගේ අංකය" / "Reference No." printed on the letter (leave "" if none).
+5. letterDate: Date printed on the letter converted strictly to YYYY-MM-DD format (e.g. "2026-12-29"), or "" if illegible.
+6. letterType: Best match from ["Official", "Public / Citizen", "Circular", "RTI Request", "Memo", "Audit / Legal"].
+7. priority: Best match from ["Normal", "Urgent", "Top Urgent", "Confidential"] (check stamps like URGENT/හදිසි/TOP URGENT/අති හදිසි/CONFIDENTIAL/රහසිගත).
+8. deliveryMode: Best match from ["Post", "Email", "Fax", "Registered Post", "By Hand", "Courier"] (default "Post" if unclear).
+9. recommendedBranchKey: Route to the most relevant DS branch from:
+   - B01: Establishments (staff appointments, transfers, discipline, leave, personal files)
+   - B02: Administration (vehicles, buildings, inventory, office ops, permits, general admin)
+   - B03: Accounts (vouchers, payments, budgets, salaries, procurement bills, maintenance payments)
+   - B04: Registrar (birth/marriage/death certificates, citizenship, NIC/civil registration)
+   - B05: Samurdhi (Samurdhi/Aswesuma subsidies, livelihood grants)
+   - B06: Lands (land grants, permits, encroachment, survey, LDO)
+   - B07: Development (development projects, nutrition, preschool, women/child, vocational)
+   - B08: Grama Niladhari (GN divisions, GN admin, village certificates)
+   - SOCIAL: Social Services (disability, elderly 70+, kidney/cancer aid, medical destitute, voluntary orgs)
+   - B10: Pensions (pensions, W&OP, Agrahara retirement)
+10. summaryRemarks: Brief 1-2 sentence action summary in the letter's main language (Sinhala preferred if mixed, max 350 chars).`;
+
+      const scanSchema = {
+        type: 'object',
+        properties: {
+          detectedDirection: {
+            type: 'string',
+            enum: ['inward', 'inward_internal', 'outward'],
+          },
+          subject: { type: 'string' },
+          senderOrRecipient: { type: 'string' },
+          externalRefNo: { type: 'string' },
+          letterDate: { type: 'string' },
+          letterType: {
+            type: 'string',
+            enum: ['Official', 'Public / Citizen', 'Circular', 'RTI Request', 'Memo', 'Audit / Legal'],
+          },
+          priority: {
+            type: 'string',
+            enum: ['Normal', 'Urgent', 'Top Urgent', 'Confidential'],
+          },
+          deliveryMode: {
+            type: 'string',
+            enum: ['Post', 'Email', 'Fax', 'Registered Post', 'By Hand', 'Courier'],
+          },
+          recommendedBranchKey: {
+            type: 'string',
+            enum: ['B01', 'B02', 'B03', 'B04', 'B05', 'B06', 'B07', 'B08', 'SOCIAL', 'B10'],
+          },
+          summaryRemarks: { type: 'string' },
+        },
+        required: [
+          'detectedDirection',
+          'subject',
+          'senderOrRecipient',
+          'letterType',
+          'priority',
+          'deliveryMode',
+          'recommendedBranchKey',
+          'summaryRemarks',
+        ],
+      };
+
+      const mediaBlock = isPdf
+        ? {
+            type: 'document' as const,
+            mime_type: 'application/pdf',
+            data: cleanBase64,
+          }
+        : {
+            type: 'image' as const,
+            mime_type: normalizedMime,
+            data: cleanBase64,
+          };
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        input: [
+          mediaBlock,
+          {
+            type: 'text',
+            text: scanPrompt,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: scanSchema,
+        },
+        generation_config: {
+          thinking_level: 'low',
+        },
+      });
+
+      const rawOut = interaction.output_text?.trim() || '';
+      if (!rawOut) {
+        return res.status(502).json({ error: 'OCR returned an empty response. Please try a clearer image.' });
+      }
+
+      const parsed = JSON.parse(rawOut) as Record<string, string>;
+      const isoDate = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.letterDate || '').trim())
+        ? String(parsed.letterDate).trim()
+        : '';
+
+      return res.json({
+        detectedDirection:
+          parsed.detectedDirection === 'outward' || parsed.detectedDirection === 'inward_internal'
+            ? parsed.detectedDirection
+            : 'inward',
+        subject: sanitizeText(parsed.subject, 180),
+        senderOrRecipient: sanitizeText(parsed.senderOrRecipient, 180),
+        externalRefNo: sanitizeText(parsed.externalRefNo, 80),
+        letterDate: isoDate,
+        letterType: sanitizeText(parsed.letterType, 40) || 'Official',
+        priority: sanitizeText(parsed.priority, 30) || 'Normal',
+        deliveryMode: sanitizeText(parsed.deliveryMode, 30) || 'Post',
+        recommendedBranchKey: sanitizeText(parsed.recommendedBranchKey, 16) || 'B02',
+        summaryRemarks: sanitizeText(parsed.summaryRemarks, 450),
+      });
+    } catch (err) {
+      console.error('[Post Mail Scan Error]', err);
+      const message = err instanceof Error ? err.message : 'Failed to scan correspondence.';
+      return res.status(500).json({ error: message });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
