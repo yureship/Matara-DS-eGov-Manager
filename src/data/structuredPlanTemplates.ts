@@ -323,12 +323,7 @@ export function getGroupLabel(col: StructuredPlanColumnDef, lang: AppLanguage): 
 export const DEFAULT_ACTION_PLAN_HEADER_2027 = {
   thrustArea: '',
   goal: '',
-  objective: [
-    'Objective 13: රටේ ජාතික දැක්මට අදාළ ඉලක්ක සපුරා ගැනීමට කටයුතු කිරීම',
-    'තිරසර සංවර්ධන ඉලක්ක ළඟාකර ගැනීම',
-    'ඉහත සඳහන් කළ සෑම ක්ෂේත්‍රයක් සඳහාම ඵලදායිතා විෂය හඳුන්වා දීම',
-    'ඵලදායිතා විෂය ක්‍රියාත්මක කිරීම තුළින් ඉහත අංශයන්හි ගුණාත්මකභාවය වැඩි කිරීම තුළින් රටේ සංවර්ධනයට දායක වීම',
-  ].join('\n'),
+  objective: '',
   strategies: '',
   outputText: '',
   outcomeText: '',

@@ -1,14 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import * as XLSX from 'xlsx';
 import {
+  Check,
   CheckCircle2,
   ClipboardList,
+  Copy,
   Download,
+  ExternalLink,
   FilePlus2,
   Globe,
+  Lock,
+  MessageCircle,
   Plus,
+  Printer,
   RefreshCw,
   Send,
+  Share2,
   Table2,
   ToggleLeft,
   ToggleRight,
@@ -37,6 +46,7 @@ const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
 
 export interface DynamicFormsWorkspaceProps {
   mode?: 'staff' | 'public';
+  initialFormId?: string;
   lang: AppLanguage;
   officeId?: string;
   districtId?: string;
@@ -47,6 +57,7 @@ export interface DynamicFormsWorkspaceProps {
 
 export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
   mode = 'staff',
+  initialFormId,
   lang,
   officeId = DEFAULT_OFFICE_ID,
   districtId = DEFAULT_DISTRICT_ID,
@@ -83,8 +94,28 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
   const [newFieldOptions, setNewFieldOptions] = useState('');
   const [creating, setCreating] = useState(false);
 
+  // Share / Publish modal state
+  const [shareForm, setShareForm] = useState<DynamicFormDefinition | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [autoOpenedInitial, setAutoOpenedInitial] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+
   // Submissions filter
   const [selectedSubFormId, setSelectedSubFormId] = useState<string>('all');
+
+  const buildShareUrl = useCallback(
+    (form: DynamicFormDefinition) => {
+      if (typeof window === 'undefined') return '';
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.hash = '';
+      url.searchParams.set('portal', 'form');
+      url.searchParams.set('formId', form.id);
+      url.searchParams.set('office', form.officeId || officeId);
+      return url.toString();
+    },
+    [officeId]
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -95,8 +126,10 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
         const sList = await listDynamicFormSubmissions(officeId);
         setSubmissions(sList);
       }
+      return fList;
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Failed to load forms.' });
+      return [] as DynamicFormDefinition[];
     } finally {
       setLoading(false);
     }
@@ -105,6 +138,18 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!initialFormId || autoOpenedInitial || forms.length === 0) return;
+    const match = forms.find((x) => x.id === initialFormId);
+    if (match) {
+      setActiveForm(match);
+      setAnswers({});
+      setSubmittedOk(false);
+      setTab('fill');
+      setAutoOpenedInitial(true);
+    }
+  }, [initialFormId, autoOpenedInitial, forms]);
 
   const submissionCounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -156,7 +201,7 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
     setCreating(true);
     setNotice(null);
     try {
-      await createDynamicForm({
+      const created = await createDynamicForm({
         officeId,
         districtId,
         title: formTitle.trim(),
@@ -172,10 +217,20 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
       setFields([{ id: 'field_1', label: 'Details / විස්තරය', type: 'textarea', required: true }]);
       setNotice({
         type: 'ok',
-        text: tr(lang, 'නව පෝරමය සාර්ථකව සාදන ලදී!', 'Dynamic form published successfully!', 'புதிய படிவம் உருவாக்கப்பட்டது!'),
+        text: tr(
+          lang,
+          'නව පෝරමය සාර්ථකව සාදන ලදී! පහත සබැඳිය හෝ QR කේතය මගින් බෙදාගන්න.',
+          'Dynamic form published! Share the link or QR code below.',
+          'படிவம் வெளியிடப்பட்டது! கீழே உள்ள இணைப்பு அல்லது QR ஐப் பகிரவும்.'
+        ),
       });
       setTab('forms');
-      await loadData();
+      const updatedList = await loadData();
+      const createdForm = updatedList.find((x) => x.id === created.id);
+      if (createdForm) {
+        setShareForm(createdForm);
+        setCopiedLink(false);
+      }
     } catch (err) {
       setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Failed to create form.' });
     } finally {
@@ -391,6 +446,18 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
                 >
                   <Send className="h-3.5 w-3.5" />
                   <span>{tr(lang, 'පුරවන්න', 'Fill Form', 'நிரப்பு')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShareForm(f);
+                    setCopiedLink(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                  title={tr(lang, 'Link සහ QR බෙදාගන්න', 'Publish & Share Link / QR', 'இணைப்பு & QR பகிர்')}
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{tr(lang, 'බෙදාගන්න / QR', 'Share / QR', 'பகிர் / QR')}</span>
                 </button>
                 {!isPublic && (
                   <button
@@ -810,6 +877,217 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
           </div>
         </div>
       )}
+
+      {/* PUBLISH & SHARE / QR MODAL */}
+      {shareForm &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4"
+            onClick={() => setShareForm(null)}
+          >
+            <div
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900 space-y-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Share2 className="h-5 w-5 text-emerald-600" />
+                    <span>{tr(lang, 'පෝරමය Publish කර බෙදාගන්න', 'Publish & Share Form', 'படிவத்தை வெளியிட்டு பகிர்')}</span>
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-0.5">{shareForm.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShareForm(null)}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Publish Status & Quick Toggles for Managers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      {tr(lang, 'තත්ත්වය (Active)', 'Form Status', 'படிவ நிலை')}
+                    </p>
+                    <p className={`text-[11px] font-semibold ${shareForm.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`}>
+                      {shareForm.isActive ? tr(lang, 'සක්‍රීයයි (Published)', 'Live / Active', 'செயலில்') : tr(lang, 'අක්‍රීයයි (Paused)', 'Inactive / Closed', 'நிறுத்தம்')}
+                    </p>
+                  </div>
+                  {!isPublic && canManage && (
+                    <button
+                      type="button"
+                      disabled={shareBusy}
+                      onClick={async () => {
+                        setShareBusy(true);
+                        try {
+                          const next = !shareForm.isActive;
+                          await updateDynamicFormStatus(shareForm.id, { isActive: next });
+                          setShareForm({ ...shareForm, isActive: next });
+                          await loadData();
+                        } finally {
+                          setShareBusy(false);
+                        }
+                      }}
+                      className="cursor-pointer disabled:opacity-50"
+                      title="Toggle Active"
+                    >
+                      {shareForm.isActive ? (
+                        <ToggleRight className="h-7 w-7 text-emerald-600" />
+                      ) : (
+                        <ToggleLeft className="h-7 w-7 text-slate-400" />
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      {tr(lang, 'ප්‍රවේශය (Public)', 'Access Mode', 'அணுகல்')}
+                    </p>
+                    <p className={`text-[11px] font-semibold flex items-center gap-1 ${shareForm.allowPublic ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600'}`}>
+                      {shareForm.allowPublic ? <Globe className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+                      {shareForm.allowPublic
+                        ? tr(lang, 'මහජන (Login නැත)', 'Public (No Login)', 'பொது (Login இல்லை)')
+                        : tr(lang, 'නිලධාරීන්ට පමණයි', 'Staff Only', 'அலுவலர்களுக்கு மட்டும்')}
+                    </p>
+                  </div>
+                  {!isPublic && canManage && (
+                    <button
+                      type="button"
+                      disabled={shareBusy}
+                      onClick={async () => {
+                        setShareBusy(true);
+                        try {
+                          const next = !shareForm.allowPublic;
+                          await updateDynamicFormStatus(shareForm.id, { allowPublic: next });
+                          setShareForm({ ...shareForm, allowPublic: next });
+                          await loadData();
+                        } finally {
+                          setShareBusy(false);
+                        }
+                      }}
+                      className="cursor-pointer disabled:opacity-50"
+                      title="Toggle Public Access"
+                    >
+                      {shareForm.allowPublic ? (
+                        <ToggleRight className="h-7 w-7 text-sky-600" />
+                      ) : (
+                        <ToggleLeft className="h-7 w-7 text-slate-400" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {(!shareForm.isActive || !shareForm.allowPublic) && (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/50 px-3.5 py-2.5 text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  {tr(
+                    lang,
+                    'සැලකිය යුතුයි: බාහිර මහජනතාවට Login එකක් නැතිව පිරවීමට නම් ඉහත "Active" සහ "Public" යන දෙකම ON කළ යුතුය.',
+                    'Note: Turn ON both "Active" and "Public" above so citizens can fill this form without signing in.',
+                    'குறிப்பு: பொதுமக்கள் உள்நுழையாமல் நிரப்ப "Active" மற்றும் "Public" இரண்டையும் ON செய்யவும்.'
+                  )}
+                </div>
+              )}
+
+              {/* Direct Share Link */}
+              {(() => {
+                const shareUrl = buildShareUrl(shareForm);
+                const waText = encodeURIComponent(
+                  `${shareForm.title}\n${shareForm.description ? shareForm.description + '\n' : ''}${shareUrl}`
+                );
+                return (
+                  <>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        {tr(lang, 'සෘජු බෙදාගැනීමේ සබැඳිය (Direct Share Link)', 'Direct Shareable Link', 'நேரடி பகிர்வு இணைப்பு')}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          readOnly
+                          value={shareUrl}
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(shareUrl);
+                              setCopiedLink(true);
+                              setTimeout(() => setCopiedLink(false), 2500);
+                            } catch {
+                              setCopiedLink(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shrink-0 cursor-pointer"
+                        >
+                          {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{copiedLink ? tr(lang, 'Copy විය!', 'Copied!', 'நகலெடுக்கப்பட்டது') : tr(lang, 'Copy', 'Copy', 'Copy')}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Printable QR Code Card */}
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-gradient-to-br from-slate-50 to-emerald-50/50 dark:from-slate-800/80 dark:to-slate-900 p-4 flex flex-col sm:flex-row items-center gap-4">
+                      <div className="rounded-2xl bg-white p-3 shadow-sm border border-slate-200 shrink-0">
+                        <QRCodeSVG value={shareUrl} size={132} includeMargin />
+                      </div>
+                      <div className="space-y-2 text-center sm:text-left">
+                        <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {tr(lang, 'QR කේතය ස්කෑන් කර පෝරමය විවෘත කරන්න', 'Scan QR Code to Open Form', 'QR ஐ ஸ்கேன் செய்து படிவத்தைத் திறக்கவும்')}
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {tr(
+                            lang,
+                            'මෙම QR කේතය මුද්‍රණය කර දැන්වීම් පුවරුවේ / කවුන්ටරයේ ප්‍රදර්ශනය කරන්න. නැතහොත් WhatsApp හරහා කෙලින්ම යවන්න.',
+                            'Print this QR for notice boards or counters, or share the direct link via WhatsApp / SMS / Email.',
+                            'இந்த QR குறியீட்டை அச்சிட்டு அறிவிப்பு பலகையில் ஒட்டலாம் அல்லது WhatsApp வழியாகப் பகிரலாம்.'
+                          )}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                          <a
+                            href={`https://wa.me/?text=${waText}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+                          <a
+                            href={shareUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>{tr(lang, 'විවෘත කරන්න', 'Preview', 'முன்னோட்டம்')}</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>{tr(lang, 'Print', 'Print', 'அச்சிடு')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

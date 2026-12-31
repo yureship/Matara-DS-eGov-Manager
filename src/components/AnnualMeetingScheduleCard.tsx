@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarClock,
   ChevronRight,
@@ -376,9 +377,10 @@ export const AnnualMeetingScheduleCard: React.FC<AnnualMeetingScheduleCardProps>
       </section>
 
       {/* Full 12-Month Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-2 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[96vw] max-h-[92vh] flex flex-col overflow-hidden">
+      {modalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-2 sm:p-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[96vw] max-h-[92vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-violet-50/70 dark:bg-violet-950/30">
               <div className="min-w-0">
@@ -671,7 +673,8 @@ export const AnnualMeetingScheduleCard: React.FC<AnnualMeetingScheduleCardProps>
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

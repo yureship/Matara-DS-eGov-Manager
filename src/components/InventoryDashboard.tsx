@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeftRight,
   BarChart3,
   BookOpen,
+  Boxes,
   CheckCircle2,
   Clock,
   Download,
@@ -12,6 +14,7 @@ import {
   History,
   Landmark,
   LayoutGrid,
+  Loader2,
   MapPin,
   Package,
   PackagePlus,
@@ -19,6 +22,7 @@ import {
   Printer,
   Search,
   Trash2,
+  Upload,
   UserCircle2,
   Wrench,
   X,
@@ -56,9 +60,17 @@ import {
   MaintenancePriorityValue,
   pickOptionLabel,
 } from '../utils/officeOpsCatalog';
-import { exportRowsToExcelXlsx, exportRowsToWordDoc } from '../utils/exportAndExcelUtils';
+import {
+  exportRowsToExcelXlsx,
+  exportRowsToWordDoc,
+  parseUploadedExcelFile,
+} from '../utils/exportAndExcelUtils';
+import { extractPdfTextLines } from '../utils/pdfAutofill';
+import { buildRowsWordDocBlob } from '../services/userDriveService';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
+import { SaveToMyDriveButton } from './SaveToMyDriveButton';
+import { StoresWorkspace } from './StoresWorkspace';
 
 type InventoryTab =
   | 'dashboard'
@@ -127,6 +139,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
   onRefresh,
   onOpenMaintenance,
 }) => {
+  const [workspaceMode, setWorkspaceMode] = useState<'stores' | 'inventory'>('stores');
   const [activeTab, setActiveTab] = useState<InventoryTab>('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -134,6 +147,28 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
   const [branchFilter, setBranchFilter] = useState<string>('all');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Inventory Register PDF / Excel Bulk Upload State
+  const invFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [invImportBusy, setInvImportBusy] = useState(false);
+  const [invImportFileName, setInvImportFileName] = useState('');
+  const [invImportPreview, setInvImportPreview] = useState<
+    Array<{
+      itemName: string;
+      assetCode: string;
+      category: string;
+      itemType: string;
+      serialNo: string;
+      itemStatus: InventoryItemStatus;
+      divisionName: string;
+      custodianName: string;
+      quantity: string;
+      unitValue: string;
+      locationRoom: string;
+      remarks: string;
+    }>
+  >([]);
+  const [showInvImportModal, setShowInvImportModal] = useState(false);
 
   // Modal state for Create / Edit
   const [showItemModal, setShowItemModal] = useState(false);
@@ -693,10 +728,275 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
     { key: 'export', label: t(lang, 'බාගන්න', 'Export', 'ஏற்றுமதி'), icon: Download },
   ];
 
+  const normalizeImportStatus = (raw: string): InventoryItemStatus => {
+    const s = raw.trim().toLowerCase();
+    if (s.includes('store') || s.includes('ගබඩා')) return 'In Store';
+    if (s.includes('damag') || s.includes('හානි')) return 'Damaged';
+    if (s.includes('verif') || s.includes('තහවුරු')) return 'Pending Verif.';
+    if (s.includes('transfer') || s.includes('මාරු')) return 'Pending Transfer';
+    return 'In Use';
+  };
+
+  const handleInventoryFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setInvImportBusy(true);
+    setInvImportFileName(file.name);
+    const defaultDivision =
+      identity.staffProfile?.staffDivision || DS_BRANCH_AND_SOCIAL_OPTIONS[0].divisionName;
+
+    try {
+      const lower = file.name.toLowerCase();
+      const parsed: Array<{
+        itemName: string;
+        assetCode: string;
+        category: string;
+        itemType: string;
+        serialNo: string;
+        itemStatus: InventoryItemStatus;
+        divisionName: string;
+        custodianName: string;
+        quantity: string;
+        unitValue: string;
+        locationRoom: string;
+        remarks: string;
+      }> = [];
+
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
+        const result = await parseUploadedExcelFile(file);
+        const pick = (row: Record<string, string>, patterns: string[]): string => {
+          for (const key of Object.keys(row)) {
+            const lk = key.toLowerCase();
+            if (patterns.some((p) => lk.includes(p))) {
+              const v = String(row[key] ?? '').trim();
+              if (v) return v;
+            }
+          }
+          return '';
+        };
+        for (const row of result.rows) {
+          const name = pick(row, ['item name', 'item', 'name', 'description', 'asset', 'භාණ්ඩ', 'නම']);
+          if (!name) continue;
+          const rawCat = pick(row, ['category', 'group', 'ප්‍රවර්ග']);
+          const matchedCat =
+            INVENTORY_CATEGORIES.find((c) => rawCat && c.toLowerCase().includes(rawCat.toLowerCase())) ||
+            INVENTORY_CATEGORIES[0];
+          const rawType = pick(row, ['type', 'වර්ගය']);
+          const matchedType =
+            INVENTORY_TYPES.find((tp) => rawType && tp.toLowerCase().includes(rawType.toLowerCase())) ||
+            INVENTORY_TYPES[0];
+          parsed.push({
+            itemName: name,
+            assetCode: pick(row, ['asset code', 'code', 'ledger', 'කේත']),
+            category: matchedCat,
+            itemType: matchedType,
+            serialNo: pick(row, ['serial', 's/n', 'අනුක්‍රමික']),
+            itemStatus: normalizeImportStatus(pick(row, ['status', 'condition', 'තත්ත්ව'])),
+            divisionName: pick(row, ['branch', 'division', 'section', 'අංශ']) || defaultDivision,
+            custodianName: pick(row, ['custodian', 'officer', 'භාරකරු']) || currentOfficerName,
+            quantity: pick(row, ['qty', 'quantity', 'count', 'ප්‍රමාණ']) || '1',
+            unitValue: (pick(row, ['value', 'price', 'cost', 'වටිනාකම']).replace(/[^0-9.]/g, '')) || '0',
+            locationRoom: pick(row, ['location', 'room', 'ස්ථානය']),
+            remarks: pick(row, ['remark', 'note', 'grn', 'සටහන්']),
+          });
+        }
+      } else if (lower.endsWith('.pdf')) {
+        const { lines } = await extractPdfTextLines(file, 15);
+        for (const line of lines) {
+          const cleaned = line.trim();
+          if (cleaned.length < 4) continue;
+          if (/^(no\.?|s\/n|item\s+name|asset\s+code|page\s+\d+|total|inventory\s+register)/i.test(cleaned)) {
+            continue;
+          }
+          const parts = cleaned.split(/\s{2,}|\t|\|/).map((p) => p.trim()).filter(Boolean);
+          if (parts.length >= 2) {
+            const codeCandidate = parts[0].length <= 28 && /[0-9]/.test(parts[0]) ? parts[0] : '';
+            const nameCandidate = codeCandidate ? parts[1] : parts[0];
+            if (!nameCandidate || nameCandidate.length < 2) continue;
+            parsed.push({
+              itemName: nameCandidate,
+              assetCode: codeCandidate,
+              category: INVENTORY_CATEGORIES[0],
+              itemType: INVENTORY_TYPES[0],
+              serialNo: parts.length >= 3 ? parts[2].slice(0, 40) : '',
+              itemStatus: 'In Store',
+              divisionName: defaultDivision,
+              custodianName: currentOfficerName,
+              quantity: '1',
+              unitValue: '0',
+              locationRoom: '',
+              remarks: `Imported from PDF: ${file.name}`,
+            });
+          } else {
+            const m = cleaned.match(/^([A-Z0-9/-]{3,24})\s+(.{3,120})$/);
+            if (m) {
+              parsed.push({
+                itemName: m[2].trim(),
+                assetCode: m[1].trim(),
+                category: INVENTORY_CATEGORIES[0],
+                itemType: INVENTORY_TYPES[0],
+                serialNo: '',
+                itemStatus: 'In Store',
+                divisionName: defaultDivision,
+                custodianName: currentOfficerName,
+                quantity: '1',
+                unitValue: '0',
+                locationRoom: '',
+                remarks: `Imported from PDF: ${file.name}`,
+              });
+            }
+          }
+        }
+      } else {
+        setToast({
+          type: 'err',
+          text: t(lang, 'කරුණාකර PDF, XLSX, XLS හෝ CSV ගොනුවක් තෝරන්න.', 'Please upload a PDF, XLSX, XLS, or CSV file.', 'PDF, XLSX, XLS அல்லது CSV கோப்பைத் தேர்ந்தெடுக்கவும்.'),
+        });
+        return;
+      }
+
+      if (parsed.length === 0) {
+        setToast({
+          type: 'err',
+          text: t(lang, 'ගොනුවෙන් භාණ්ඩ දත්ත හඳුනාගත නොහැකි විය.', 'No inventory items could be parsed from the file.', 'கோப்பிலிருந்து பொருட்கள் எதுவும் வாசிக்கப்படவில்லை.'),
+        });
+        return;
+      }
+
+      setInvImportPreview(parsed.slice(0, 120));
+      setShowInvImportModal(true);
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to parse file.',
+      });
+    } finally {
+      setInvImportBusy(false);
+    }
+  };
+
+  const handleConfirmInventoryImport = async () => {
+    if (invImportPreview.length === 0) return;
+    setInvImportBusy(true);
+    const today = new Date().toISOString().slice(0, 10);
+    let createdCount = 0;
+    try {
+      for (const row of invImportPreview) {
+        await createGovernancePlan(
+          {
+            moduleId: 'inventory',
+            subCategory: row.itemStatus,
+            planYear: today.slice(0, 4),
+            divisionName: row.divisionName,
+            titleOrItem: row.itemName,
+            status: 'submitted',
+            fields: {
+              assetCode: row.assetCode,
+              category: row.category,
+              itemType: row.itemType,
+              serialNo: row.serialNo,
+              itemStatus: row.itemStatus,
+              receivedDate: today,
+              quantity: row.quantity || '1',
+              unitValue: row.unitValue || '0',
+              locationRoom: row.locationRoom,
+              custodianName: row.custodianName || currentOfficerName,
+              remarks: row.remarks,
+            },
+          },
+          user,
+          currentOfficerName,
+          currentRoleLabel
+        );
+        createdCount += 1;
+      }
+      setShowInvImportModal(false);
+      setInvImportPreview([]);
+      setToast({
+        type: 'ok',
+        text: t(
+          lang,
+          `ඉන්වෙන්ටරි භාණ්ඩ ${createdCount} ක් සාර්ථකව ආයාත කරන ලදී.`,
+          `Successfully imported ${createdCount} inventory items.`,
+          `${createdCount} சரக்குப் பொருட்கள் வெற்றிகரமாக இறக்குமதி செய்யப்பட்டன.`
+        ),
+      });
+      await onRefresh();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : `Import stopped after ${createdCount} items.`,
+      });
+    } finally {
+      setInvImportBusy(false);
+    }
+  };
+
   const officerDivision = identity.staffProfile?.staffDivision || officeConfig.officeNameEn;
 
   return (
     <div className="space-y-5">
+      {/* Top Mode Switcher: Stores & Vote Control vs Assets & Inventory Register */}
+      <div className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-2.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setWorkspaceMode('stores')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              workspaceMode === 'stores'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/20'
+                : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800'
+            }`}
+          >
+            <Boxes className="w-4 h-4" />
+            <span>
+              {t(
+                lang,
+                'ගබඩා සහ වැය ශීර්ෂ පාලනය (Stores)',
+                'Stores & Vote Control',
+                'களஞ்சியம் & வாக்குக் கட்டுப்பாடு'
+              )}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkspaceMode('inventory')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              workspaceMode === 'inventory'
+                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/20'
+                : 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800'
+            }`}
+          >
+            <Landmark className="w-4 h-4" />
+            <span>
+              {t(
+                lang,
+                'වත්කම් සහ ඉන්වෙන්ටරි ලේඛනය (Inventory)',
+                'Assets & Inventory Register',
+                'சொத்து & சரக்குப் பதிவேடு'
+              )}
+            </span>
+          </button>
+        </div>
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 px-2">
+          {t(lang, 'ගබඩා සහ ඉන්වෙන්ටරි (Stores & Inventory)', 'Stores & Inventory', 'களஞ்சியம் & சரக்குப் பதிவேடு')}
+        </span>
+      </div>
+
+      {workspaceMode === 'stores' ? (
+        <StoresWorkspace
+          identity={identity}
+          user={user}
+          staffMembers={staffMembers}
+          currentOfficerName={currentOfficerName}
+          currentRoleLabel={currentRoleLabel}
+          officeConfig={officeConfig}
+          lang={lang}
+        />
+      ) : (
+        <>
       {/* Top Horizontal Icon Tab Bar */}
       <nav className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm px-4 py-3 flex items-center gap-2 overflow-x-auto">
         {topTabs.map((tab) => {
@@ -744,7 +1044,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
             <span className="w-9 h-9 rounded-xl bg-blue-600 text-white inline-flex items-center justify-center shrink-0">
               <Package className="w-5 h-5" />
             </span>
-            <span>{t(lang, 'ඉන්වෙන්ටරි පාලන පුවරුව', 'Inventory Dashboard', 'இருப்புப் பட்டியல் முகப்பு')}</span>
+            <span>{t(lang, 'ගබඩා සහ ඉන්වෙන්ටරි පාලන පුවරුව (Stores & Inventory)', 'Stores & Inventory Dashboard', 'களஞ்சியம் & சரக்குப் பட்டியல் முகப்பு')}</span>
           </h2>
           <div className="flex flex-wrap items-center gap-2.5 mt-1.5 text-xs text-slate-600 dark:text-slate-300">
             <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold">
@@ -764,14 +1064,60 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="no-print inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t(lang, 'භාණ්ඩයක් ලියාපදිංචි කරන්න', 'Register Item', 'பொருளைப் பதிவு செய்')}</span>
-        </button>
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <input
+            ref={invFileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv,.pdf"
+            onChange={handleInventoryFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={invImportBusy}
+            onClick={() => invFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60"
+          >
+            {invImportBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+            <span>{t(lang, 'PDF / Excel උඩුගත කරන්න', 'Upload PDF / Excel', 'PDF / Excel பதிவேற்று')}</span>
+          </button>
+          <SaveToMyDriveButton
+            logicalKey={`inventory_register_${officeConfig.officeCode || 'MATARA_KS'}`}
+            title={`Inventory Register — ${officeConfig.officeNameEn}`}
+            category="reports"
+            lang={lang}
+            compact
+            getFile={() => ({
+              blob: buildRowsWordDocBlob(
+                `Assets & Inventory Register (${officeConfig.officeCode})`,
+                `${lang === 'si' ? officeConfig.officeNameSi : officeConfig.officeNameEn} · Saved on ${new Date().toLocaleDateString()} · Total Items: ${inventoryRecords.length}`,
+                ['Item', 'Asset Code', 'Category', 'Type', 'Serial', 'Status', 'Branch', 'Custodian', 'Qty', 'Value'],
+                inventoryRecords.map((r) => [
+                  r.titleOrItem || '',
+                  r.fields?.assetCode || '',
+                  r.fields?.category || '',
+                  r.fields?.itemType || '',
+                  r.fields?.serialNo || '',
+                  getItemStatus(r),
+                  r.divisionName || '',
+                  r.fields?.custodianName || '',
+                  r.fields?.quantity || '1',
+                  r.fields?.unitValue || '0',
+                ])
+              ),
+              fileName: `Inventory_Register_${officeConfig.officeCode.replace(/\W+/g, '_')}.doc`,
+              mimeType: 'application/msword',
+            })}
+          />
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t(lang, 'භාණ්ඩයක් ලියාපදිංචි කරන්න', 'Register Item', 'பொருளைப் பதிவு செய்')}</span>
+          </button>
+        </div>
       </div>
 
       {toast && (
@@ -2204,6 +2550,104 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
           }
         }}
       />
+
+      {/* Inventory PDF / Excel Import Preview Modal */}
+      {showInvImportModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-700 bg-gradient-to-r from-amber-50 to-blue-50 dark:from-slate-800 dark:to-slate-800">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-amber-600" />
+                    <span>
+                      {t(
+                        lang,
+                        `ආයාත පෙරදසුන — ${invImportFileName} (${invImportPreview.length} භාණ්ඩ)`,
+                        `Import Preview — ${invImportFileName} (${invImportPreview.length} items)`,
+                        `இறக்குமதி முன்னோட்டம் — ${invImportFileName} (${invImportPreview.length})`
+                      )}
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                    {t(
+                      lang,
+                      'තහවුරු කිරීමෙන් පසු සියලු භාණ්ඩ Firestore ඉන්වෙන්ටරි ලේඛනයට එක් කෙරේ.',
+                      'All rows below will be added to your Firestore Inventory Register upon confirmation.',
+                      'உறுதிசெய்த பிறகு அனைத்துப் பொருட்களும் பதிவேட்டில் சேர்க்கப்படும்.'
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowInvImportModal(false)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto p-4">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-left">
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">#</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Item Name</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Asset Code</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Category</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Serial</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Status</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Qty</th>
+                      <th className="p-2 border border-slate-200 dark:border-slate-700">Value (LKR)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invImportPreview.map((r, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <td className="p-2 border border-slate-200 dark:border-slate-700 font-mono-tabular">{idx + 1}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700 font-semibold">{r.itemName}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700 font-mono-tabular">{r.assetCode || '—'}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700">{r.category}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700 font-mono-tabular">{r.serialNo || '—'}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700">{r.itemStatus}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700 font-mono-tabular">{r.quantity}</td>
+                        <td className="p-2 border border-slate-200 dark:border-slate-700 font-mono-tabular">{r.unitValue}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                <button
+                  type="button"
+                  onClick={() => setShowInvImportModal(false)}
+                  disabled={invImportBusy}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-semibold cursor-pointer"
+                >
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmInventoryImport}
+                  disabled={invImportBusy}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {invImportBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  <span>
+                    {t(
+                      lang,
+                      `සියල්ල ආයාත කරන්න (${invImportPreview.length})`,
+                      `Import All (${invImportPreview.length})`,
+                      `அனைத்தையும் இறக்குமதி செய் (${invImportPreview.length})`
+                    )}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+        </>
+      )}
     </div>
   );
 };
