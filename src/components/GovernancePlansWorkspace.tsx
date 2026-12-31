@@ -53,6 +53,8 @@ import {
   parseUploadedExcelOrWordFile,
 } from '../utils/exportAndExcelUtils';
 import { DS_BRANCHES_8, DS_BRANCH_AND_SOCIAL_OPTIONS, DS_DIVISIONS, isExecutiveRole, SERVICE_SECTIONS_16 } from '../utils/sriLankaUtils';
+import { SaveToMyDriveButton } from './SaveToMyDriveButton';
+import { buildRowsWordDocBlob } from '../services/userDriveService';
 import {
   buildUpstreamContext,
   deriveQuarterFromTextOrMonth,
@@ -1651,6 +1653,39 @@ export const GovernancePlansWorkspace: React.FC<GovernancePlansWorkspaceProps> =
                 <Download className="w-3.5 h-3.5" />
                 <span>Excel (.xlsx)</span>
               </button>
+              <SaveToMyDriveButton
+                logicalKey={`gov_${moduleId}_${selectedYear}`}
+                title={`${lang === 'si' ? template.labelSi : lang === 'ta' ? template.labelTa : template.labelEn} (${selectedYear})`}
+                category="plans"
+                lang={lang}
+                getFile={() => {
+                  const sectionTitle = lang === 'si' ? template.labelSi : lang === 'ta' ? template.labelTa : template.labelEn;
+                  const headers = [
+                    t(lang, 'වර්ෂය', 'Year', 'ஆண்டு'),
+                    t(lang, 'අංශය', 'Division', 'பிரிவு'),
+                    ...activeColumns.map((c) => c.label),
+                    t(lang, 'තත්ත්වය', 'Status', 'நிலை'),
+                  ];
+                  const rows = filteredRecords.map((rec) => [
+                    rec.planYear,
+                    rec.divisionName,
+                    ...activeColumns.map((c) => rec.fields?.[c.key] ?? rec.fields?.[c.label] ?? ''),
+                    STATUS_META[rec.status]?.[lang] || rec.status,
+                  ]);
+                  const blob = buildRowsWordDocBlob(
+                    sectionTitle,
+                    `MATARA DS e-GOV MANAGER | ${t(lang, 'වර්ෂය', 'Year', 'ஆண்டு')}: ${selectedYear} | ${selectedDivision}`,
+                    headers,
+                    rows,
+                    'landscape'
+                  );
+                  return {
+                    blob,
+                    fileName: `MATARA_DS_${moduleId}_${selectedYear}.doc`,
+                    mimeType: 'application/msword',
+                  };
+                }}
+              />
               {canModifyModule && onSubmitPlanToDistrict && filteredRecords.length > 0 && (
                 <button
                   type="button"

@@ -30,6 +30,8 @@ import {
 import { DS_BRANCH_AND_SOCIAL_OPTIONS } from '../utils/sriLankaUtils';
 import { getBranchLabel } from '../utils/officeOpsCatalog';
 import { t } from '../utils/i18n';
+import { SaveToMyDriveButton } from './SaveToMyDriveButton';
+import { buildKeyValueWordDocBlob } from '../services/userDriveService';
 
 interface EPostConnectPanelProps {
   mode: 'epost' | 'connect';
@@ -539,6 +541,35 @@ export const EPostConnectPanel: React.FC<EPostConnectPanelProps> = ({
                           </span>
                         </button>
                       )}
+
+                      <SaveToMyDriveButton
+                        logicalKey={`epost_${item.id}`}
+                        title={item.title}
+                        category="letters"
+                        lang={lang}
+                        compact
+                        getFile={() => {
+                          const blob = buildKeyValueWordDocBlob(
+                            item.title,
+                            `e-Post Circular / Memo | ${item.category}`,
+                            [
+                              [t(lang, 'මාතෘකාව', 'Title', 'தலைப்பு'), item.title],
+                              [t(lang, 'වර්ගය', 'Category', 'வகை'), item.category],
+                              [t(lang, 'යවන්නා', 'Sender', 'அனுப்புநர்'), item.senderName],
+                              [t(lang, 'ඉලක්ක අංශ', 'Target Branches', 'இலக்கு பிரிவுகள்'), item.targetBranches.join(', ')],
+                              [t(lang, 'ලැබෙන ලිපි අංකය', 'Converted Inward No', 'உள்வரும் எண்'), item.convertedInwardNo || '—'],
+                              [t(lang, 'විස්තරය', 'Content', 'விவரம்'), item.body || '—'],
+                              [t(lang, 'ඇමුණුම් සබැඳිය', 'Attachment URL', 'இணைப்பு'), item.attachmentUrl || '—'],
+                            ]
+                          );
+                          const safeName = item.title.replace(/[^a-zA-Z0-9\u0D80-\u0DFF_-]+/g, '_').slice(0, 60) || item.id;
+                          return {
+                            blob,
+                            fileName: `ePost_${safeName}.doc`,
+                            mimeType: 'application/msword',
+                          };
+                        }}
+                      />
 
                       {canDeleteItem(item) && (
                         <button

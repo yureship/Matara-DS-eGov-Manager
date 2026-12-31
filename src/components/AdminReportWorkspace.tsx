@@ -57,6 +57,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { DigitalQrApprovalStamp } from './DigitalQrApprovalStamp';
 import { StaffUpdatePayload } from './BranchAccessManager';
 import { ModuleAccessModal } from './ModuleAccessModal';
+import { SaveToMyDriveButton } from './SaveToMyDriveButton';
+import { buildWordDocBlobFromHtml } from '../services/userDriveService';
 
 export interface SaveAdminReportChapterInput {
   reportYear: string;
@@ -1019,6 +1021,39 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                   <Printer className="w-3.5 h-3.5" />
                   <span>{t(lang, 'Print / PDF', 'Print / PDF', 'அச்சிடு / PDF')}</span>
                 </button>
+                <SaveToMyDriveButton
+                  logicalKey={`admin_report_${selectedYear}`}
+                  title={`Annual Administration Report — ${selectedYear}`}
+                  category="reports"
+                  lang={lang}
+                  getFile={() => {
+                    const esc = (s: unknown) =>
+                      String(s ?? '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/\n/g, '<br/>');
+                    const chaptersHtml = resolvedChapters
+                      .map((r) => {
+                        const c = r.doc;
+                        return `<div style="page-break-before:always;margin-top:14px;">
+                          <h2 style="font-size:14px;border-bottom:1px solid #334155;padding-bottom:3px;">${esc(c.chapterNo)}. ${esc(c.chapterTitle || '')}</h2>
+                          <div style="font-size:10.5px;line-height:1.55;">${esc(c.narrativeText || '')}</div>
+                        </div>`;
+                      })
+                      .join('');
+                    const title = `${officeName || 'Divisional Secretariat'} — Annual Administration Report ${selectedYear}`;
+                    return {
+                      blob: buildWordDocBlobFromHtml(
+                        title,
+                        `<h1 style="text-align:center;">${esc(title)}</h1>${chaptersHtml}`,
+                        'portrait'
+                      ),
+                      fileName: `Admin_Report_${selectedYear}.doc`,
+                      mimeType: 'application/msword',
+                    };
+                  }}
+                />
               </>
             )}
           </div>

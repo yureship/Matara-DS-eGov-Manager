@@ -43,6 +43,8 @@ import {
   INITIAL_MOVEMENT_LOGS,
 } from './officialFilesMockData';
 import { DS_BRANCHES_8, SERVICE_SECTIONS_16 } from '../../utils/sriLankaUtils';
+import { SaveToMyDriveButton } from '../../components/SaveToMyDriveButton';
+import { buildRowsWordDocBlob } from '../../services/userDriveService';
 
 export type Lang = 'si' | 'ta' | 'en';
 
@@ -1460,6 +1462,43 @@ export function OfficialFilesModuleWorkspace({
                     <Printer className="w-4 h-4" />
                     <span>{t('නිශ්කාශන වාර්තාව මුද්‍රණය', 'Print Clearance Report', 'அறிக்கையை அச்சிடு')}</span>
                   </button>
+                  <SaveToMyDriveButton
+                    logicalKey={`ofms_clearance_${selectedClearanceOfficer}`}
+                    title={`${selectedClearanceOfficer} - Clearance Report`}
+                    category="files"
+                    lang={mainLang}
+                    getFile={() => {
+                      const headers = [
+                        t('ගොනු අංකය', 'File No', 'கோப்பு எண்'),
+                        t('ගොනු නම', 'File Name', 'கோப்பு பெயர்'),
+                        t('අංශය', 'Division', 'பிரிவு'),
+                        t('ස්ථානය', 'Location', 'இடம்'),
+                        t('ආරම්භක දිනය', 'Open Date', 'தொடக்க தேதி'),
+                        t('තත්ත්වය', 'Status', 'நிலை'),
+                      ];
+                      const rows = officerHeldFiles.map((f) => [
+                        f.fileNumber,
+                        f.fileName,
+                        f.division,
+                        f.location,
+                        f.openDate,
+                        f.status,
+                      ]);
+                      const blob = buildRowsWordDocBlob(
+                        `${selectedClearanceOfficer} — Official File Clearance Report`,
+                        `Held Files: ${officerHeldFiles.length} | Generated ${new Date().toISOString().slice(0, 10)}`,
+                        headers,
+                        rows,
+                        'landscape'
+                      );
+                      const safeOfficer = selectedClearanceOfficer.replace(/[^a-zA-Z0-9\u0D80-\u0DFF_-]+/g, '_').slice(0, 48) || 'officer';
+                      return {
+                        blob,
+                        fileName: `OFMS_Clearance_${safeOfficer}.doc`,
+                        mimeType: 'application/msword',
+                      };
+                    }}
+                  />
                 </div>
               )}
             </div>

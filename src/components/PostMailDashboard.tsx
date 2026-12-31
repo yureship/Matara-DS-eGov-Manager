@@ -70,6 +70,8 @@ import { User } from 'firebase/auth';
 import { DS_BRANCH_AND_SOCIAL_OPTIONS } from '../utils/sriLankaUtils';
 import { getBranchLabel } from '../utils/officeOpsCatalog';
 import { exportRowsToExcelXlsx, exportRowsToWordDoc } from '../utils/exportAndExcelUtils';
+import { SaveToMyDriveButton } from './SaveToMyDriveButton';
+import { buildKeyValueWordDocBlob, buildRowsWordDocBlob } from '../services/userDriveService';
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DigitalQrApprovalStamp } from './DigitalQrApprovalStamp';
@@ -1306,6 +1308,30 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
               >
                 <Printer className="w-3.5 h-3.5" /> {t(lang, 'මුද්‍රණය', 'Print', 'அச்சிடு')}
               </button>
+              <SaveToMyDriveButton
+                logicalKey={`post_mail_register_${activeTab}_${todayIso}`}
+                title={`Post Mail Register — ${activeTab} (${todayIso})`}
+                category="letters"
+                lang={lang}
+                getFile={() => ({
+                  blob: buildRowsWordDocBlob(
+                    `Documents Inward / Outward Register (${officeConfig.officeCode})`,
+                    `Date: ${todayIso} · Records: ${filteredRecords.length}`,
+                    ['No.', 'Type/Priority', 'From / Subject', 'Date', 'Branch / File', 'Status / Assigned'],
+                    filteredRecords.map((r) => [
+                      r.fields?.inwardNo || '-',
+                      `${r.fields?.letterType || ''} (${r.fields?.priority || ''})`,
+                      `${r.fields?.senderOrRecipient || ''} — ${r.titleOrItem || ''}`,
+                      r.fields?.receivedDate || r.fields?.letterDate || '',
+                      `${r.divisionName || ''} / ${r.fields?.fileNo || '-'}`,
+                      `${getMailStatus(r)} (${r.fields?.routedOfficerName || 'Branch'})`,
+                    ]),
+                    'landscape'
+                  ),
+                  fileName: `Post_Mail_Register_${activeTab}_${todayIso}.doc`,
+                  mimeType: 'application/msword',
+                })}
+              />
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -1661,6 +1687,37 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                                 <span>{t(lang, 'ක්‍රියා', 'Action', 'செயல்')}</span>
                               </button>
                             )}
+                            <SaveToMyDriveButton
+                              logicalKey={`letter_${rec.id}`}
+                              title={`${rec.fields?.inwardNo || rec.id} — ${rec.titleOrItem || 'Letter'}`}
+                              category="letters"
+                              lang={lang}
+                              compact
+                              getFile={() => ({
+                                blob: buildKeyValueWordDocBlob(
+                                  rec.titleOrItem || 'Official Letter Record',
+                                  `${officeConfig.officeNameSi} · ${rec.fields?.inwardNo || ''}`,
+                                  [
+                                    ['Inward / Outward No', rec.fields?.inwardNo],
+                                    ['Register', rec.subCategory],
+                                    ['Type / Priority', `${rec.fields?.letterType || ''} (${rec.fields?.priority || ''})`],
+                                    ['From / To', rec.fields?.senderOrRecipient],
+                                    ['Subject', rec.titleOrItem],
+                                    ['Letter Date', rec.fields?.letterDate],
+                                    ['Received Date', rec.fields?.receivedDate],
+                                    ['Branch / Division', rec.divisionName],
+                                    ['File Ref No', rec.fields?.fileNo],
+                                    ['Routed Officer', rec.fields?.routedOfficerName],
+                                    ['Call-Up (BF) Date', rec.fields?.callUpDate],
+                                    ['Status', getMailStatus(rec)],
+                                    ['Remarks / Action Note', rec.fields?.officerActionNote || rec.fields?.remarks],
+                                    ['Scan Link', rec.fields?.scanFileUrl || ''],
+                                  ]
+                                ),
+                                fileName: `Letter_${(rec.fields?.inwardNo || rec.id).replace(/[^a-zA-Z0-9_-]+/g, '_')}.doc`,
+                                mimeType: 'application/msword',
+                              })}
+                            />
                             {canEnterMail && (
                               <>
                                 <button
