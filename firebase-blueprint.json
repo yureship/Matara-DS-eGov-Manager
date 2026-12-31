@@ -1583,6 +1583,39 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "officers", "updatedByUid", "updatedAt"]
+    },
+    "UserDriveConfig": {
+      "title": "UserDriveConfig",
+      "description": "Per-user linked Google Drive folder URLs (strictly private to owner UID).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "folders": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "folders", "updatedAt"]
+    },
+    "UserDriveSavedDoc": {
+      "title": "UserDriveSavedDoc",
+      "description": "Registry of each user's saved Google Drive files keyed by logicalKey for automatic delete-and-replace overwrite.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logicalKey": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 220 },
+        "category": { "type": "string", "enum": ["reports", "letters", "plans", "files", "general"] },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "folderId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "folderName": { "type": "string", "maxLength": 160 },
+        "driveFileId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "driveWebViewLink": { "type": "string", "maxLength": 500 },
+        "fileSizeBytes": { "type": "number" },
+        "version": { "type": "number" },
+        "savedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "logicalKey", "category", "folderId", "driveFileId", "version", "updatedAt"]
     }
   },
   "firestore": {
@@ -1813,6 +1846,14 @@
     "/planning_stream_config/{officeId}": {
       "schema": { "$ref": "#/entities/PlanningStreamConfig" },
       "description": "Designated Development Branch Subject Officers and District Secretariat email per planning stream."
+    },
+    "/user_drive_configs/{uid}": {
+      "schema": { "$ref": "#/entities/UserDriveConfig" },
+      "description": "Strictly owner-private linked personal Google Drive folders per user."
+    },
+    "/user_drive_saved_docs/{docId}": {
+      "schema": { "$ref": "#/entities/UserDriveSavedDoc" },
+      "description": "Strictly owner-private saved Google Drive document registry for auto-delete overwrite."
     }
   }
 }

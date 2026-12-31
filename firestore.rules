@@ -3759,5 +3759,44 @@ service cloud.firestore {
         (canAdminDeleteInOffice() && officeId == staffOfficeId())
       );
     }
+
+    // --- Collection 58: Personal Google Drive Linked Folder Configs (Strictly Owner-Private) ---
+    match /user_drive_configs/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isSignedIn() &&
+        request.auth.uid == uid &&
+        incoming().uid == uid &&
+        incoming().folders is list &&
+        incoming().folders.size() <= 40 &&
+        (incoming().folders.size() == 0 || incoming().folders[0] is map) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // --- Collection 59: Personal Google Drive Saved Document Registry (Strictly Owner-Private) ---
+    match /user_drive_saved_docs/{docId} {
+      allow get: if isSignedIn() && (
+        (resource == null && docId.matches('^' + request.auth.uid + '__.*')) ||
+        existing().uid == request.auth.uid
+      );
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create, update: if isSignedIn() &&
+        isValidId(docId) &&
+        incoming().uid == request.auth.uid &&
+        reqStr(incoming(), 'logicalKey', 1, 100) &&
+        reqStr(incoming(), 'driveFileId', 1, 120) &&
+        reqStr(incoming(), 'folderId', 1, 100) &&
+        optStr(incoming(), 'folderName', 160) &&
+        optStr(incoming(), 'title', 220) &&
+        optStr(incoming(), 'fileName', 200) &&
+        optStr(incoming(), 'mimeType', 120) &&
+        optStr(incoming(), 'driveWebViewLink', 500) &&
+        optStr(incoming(), 'savedAtIso', 40) &&
+        incoming().category in ['reports', 'letters', 'plans', 'files', 'general'] &&
+        incoming().version is number && incoming().version >= 1 &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && existing().uid == request.auth.uid;
+    }
   }
 }
