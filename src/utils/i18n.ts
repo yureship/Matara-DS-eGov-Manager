@@ -72,7 +72,11 @@ export const APP_STRINGS = {
     activityPlan: { si: 'ක්‍රියාකාරකම් සැලැස්ම', en: 'Activity Plan', ta: 'செயற்பாட்டுத் திட்டம்' },
     procurementPlan: { si: 'ප්‍රසම්පාදන සැලැස්ම', en: 'Procurement Plan', ta: 'கொள்முதல் திட்டம்' },
     postMail: { si: 'තැපැල් හා ලේඛන (Post)', en: 'Post & Mail', ta: 'தபால் பதிவு' },
-    inventory: { si: 'ඉන්වෙන්ටරි / භාණ්ඩ', en: 'Inventory Register', ta: 'சரக்குப் பதிவேடு' },
+    inventory: {
+      si: 'ගබඩා සහ ඉන්වෙන්ටරි (Stores & Inventory)',
+      en: 'Stores & Inventory',
+      ta: 'களஞ்சியம் & சரக்குப் பதிவேடு',
+    },
     maintenance: { si: 'නඩත්තු කටයුතු', en: 'Maintenance', ta: 'பராமரிப்பு' },
     hallReservation: { si: 'ශාලා වෙන්කිරීම', en: 'Hall Reservation', ta: 'மண்டப முன்பதிவு' },
     monthlyDiary: { si: 'මාසික වැඩසටහන සහ දිනපොත (Diary)', en: 'Monthly Program & Diary', ta: 'மாதாந்த திட்டம் & நாட்குறிப்பு' },

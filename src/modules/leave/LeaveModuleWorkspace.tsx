@@ -2499,26 +2499,72 @@ export function LeaveModuleWorkspace({
     currentUser.role === 'LEAVE_OFFICER';
   const isAdmin = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'SYSTEM_ADMIN';
 
-  const navItems: { id: ActiveView; label: string; icon: React.ReactNode; show: boolean; count?: number }[] = [
-    { id: 'dashboard', label: t(lang, 'dashboard'), icon: <LayoutDashboard className="w-4 h-4" />, show: true },
-    { id: 'my-leaves', label: t(lang, 'myLeaves'), icon: <FileText className="w-4 h-4" />, show: true },
+  const navItems: {
+    id: ActiveView;
+    label: string;
+    icon: React.ReactNode;
+    show: boolean;
+    count?: number;
+    activeTile: string;
+    idleTile: string;
+    activeText: string;
+  }[] = [
+    {
+      id: 'dashboard',
+      label: t(lang, 'dashboard'),
+      icon: <LayoutDashboard className="w-5 h-5" />,
+      show: true,
+      activeTile: 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/35 ring-2 ring-blue-300/60',
+      idleTile: 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 group-hover:bg-blue-100',
+      activeText: 'text-blue-700 dark:text-blue-300',
+    },
+    {
+      id: 'my-leaves',
+      label: t(lang, 'myLeaves'),
+      icon: <FileText className="w-5 h-5" />,
+      show: true,
+      activeTile: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/35 ring-2 ring-emerald-300/60',
+      idleTile: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 group-hover:bg-emerald-100',
+      activeText: 'text-emerald-700 dark:text-emerald-300',
+    },
     {
       id: 'field-duty',
       label: t(lang, 'fieldDutyNav'),
-      icon: <Briefcase className="w-4 h-4" />,
+      icon: <Briefcase className="w-5 h-5" />,
       show: true,
       count: pendingFieldApprovalsCount,
+      activeTile: 'bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-lg shadow-amber-500/35 ring-2 ring-amber-300/60',
+      idleTile: 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 group-hover:bg-amber-100',
+      activeText: 'text-amber-700 dark:text-amber-300',
     },
     {
       id: 'approvals',
       label: t(lang, 'approvalsQueue'),
-      icon: <FileCheck2 className="w-4 h-4" />,
+      icon: <FileCheck2 className="w-5 h-5" />,
       show: isReviewer || hasAssignedReviewTasks,
       count: pendingApprovalsCount,
+      activeTile: 'bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-lg shadow-rose-500/35 ring-2 ring-rose-300/60',
+      idleTile: 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 group-hover:bg-rose-100',
+      activeText: 'text-rose-700 dark:text-rose-300',
     },
-    { id: 'calendar', label: t(lang, 'divisionCalendar'), icon: <CalendarDays className="w-4 h-4" />, show: true },
-    { id: 'admin', label: t(lang, 'adminConsole'), icon: <Settings className="w-4 h-4" />, show: isReviewer },
-    { id: 'apps-script', label: t(lang, 'appsScriptHub'), icon: <Sheet className="w-4 h-4" />, show: isAdmin },
+    {
+      id: 'calendar',
+      label: t(lang, 'divisionCalendar'),
+      icon: <CalendarDays className="w-5 h-5" />,
+      show: true,
+      activeTile: 'bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/35 ring-2 ring-violet-300/60',
+      idleTile: 'bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300 border border-violet-200/80 dark:border-violet-800/60 group-hover:bg-violet-100',
+      activeText: 'text-violet-700 dark:text-violet-300',
+    },
+    {
+      id: 'admin',
+      label: t(lang, 'adminConsole'),
+      icon: <Settings className="w-5 h-5" />,
+      show: isReviewer,
+      activeTile: 'bg-gradient-to-br from-cyan-500 to-sky-600 text-white shadow-lg shadow-cyan-500/35 ring-2 ring-cyan-300/60',
+      idleTile: 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-300 border border-cyan-200/80 dark:border-cyan-800/60 group-hover:bg-cyan-100',
+      activeText: 'text-cyan-700 dark:text-cyan-300',
+    },
   ];
 
   const renderWorkflowTracker = (r: LeaveRequest) => {
@@ -2790,9 +2836,9 @@ export function LeaveModuleWorkspace({
           </div>
         </header>
 
-        {/* Top Icon-Tile Navigation Strip (Matching Post Mail Layout) */}
-        <div className="no-print bg-white/80 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-start gap-2 sm:gap-3 overflow-x-auto flex-1 pb-0.5">
+        {/* Top Colorful Icon-Tile Navigation Strip */}
+        <div className="no-print bg-white/90 dark:bg-slate-950/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-3 sm:px-6 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-2.5 sm:gap-3.5 overflow-x-auto flex-1 pb-1">
             {navItems
               .filter((n) => n.show)
               .map((item) => {
@@ -2802,19 +2848,21 @@ export function LeaveModuleWorkspace({
                     key={item.id}
                     type="button"
                     onClick={() => setActiveView(item.id)}
-                    className="group relative flex flex-col items-center gap-1.5 min-w-[68px] sm:min-w-[76px] px-1 py-0.5 transition-all cursor-pointer shrink-0"
+                    className={`group relative flex flex-col items-center gap-1.5 min-w-[92px] sm:min-w-[112px] px-2 py-1.5 rounded-2xl transition-all cursor-pointer shrink-0 ${
+                      isAct
+                        ? 'bg-slate-50/90 dark:bg-white/5 shadow-sm'
+                        : 'hover:bg-slate-50/70 dark:hover:bg-white/5'
+                    }`}
                   >
                     <div
-                      className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all ${
-                        isAct
-                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-2 ring-blue-400/40'
-                          : 'bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 group-hover:bg-slate-200/80 dark:group-hover:bg-slate-700/90 group-hover:text-slate-900 dark:group-hover:text-white'
+                      className={`relative w-12 h-12 rounded-2xl flex items-center justify-center transition-all group-hover:scale-105 ${
+                        isAct ? item.activeTile : item.idleTile
                       }`}
                     >
                       {item.icon}
                       {typeof item.count === 'number' && item.count > 0 && (
                         <span
-                          className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full font-mono tabular-nums text-[10px] font-bold flex items-center justify-center border ${
+                          className={`absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full font-mono tabular-nums text-[10px] font-extrabold flex items-center justify-center border-2 shadow-sm ${
                             isAct
                               ? 'bg-amber-400 text-slate-950 border-white'
                               : 'bg-rose-500 text-white border-white dark:border-slate-950'
@@ -2825,10 +2873,10 @@ export function LeaveModuleWorkspace({
                       )}
                     </div>
                     <span
-                      className={`text-[11px] font-bold leading-tight text-center whitespace-nowrap max-w-[100px] truncate ${
+                      className={`text-[11px] sm:text-xs font-extrabold leading-tight text-center ${
                         isAct
-                          ? 'text-blue-600 dark:text-sky-400'
-                          : 'text-slate-600 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white'
+                          ? item.activeText
+                          : 'text-slate-700 dark:text-slate-200 group-hover:text-slate-950 dark:group-hover:text-white'
                       }`}
                     >
                       {item.label}
@@ -2853,204 +2901,17 @@ export function LeaveModuleWorkspace({
         {/* Main Viewport */}
         <main className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto space-y-4 sm:space-y-6 no-print">
 
-          {(() => {
-            const activeMode = getBackendMode();
-            const activeGasUrl = getConfiguredAppsScriptUrl();
-            const isAdminViewer =
-              currentUser.role === 'SUPER_ADMIN' ||
-              currentUser.role === 'SYSTEM_ADMIN' ||
-              currentUser.role === 'LEAVE_OFFICER';
-            const showSheetConnectBar =
-              isAdminViewer &&
-              (isPortalLocalMode ||
-                activeMode !== 'serverless' ||
-                requests.length === 0 ||
-                showQuickSheetForm);
-            const handleQuickConnectSheet = async (e: React.FormEvent) => {
-              e.preventDefault();
-              setQuickSheetBusy(true);
-              setQuickSheetFeedback(null);
-              try {
-                const trimmed = quickSheetUrl.trim();
-                const res = await connectServerlessAppsScript(trimmed);
-                setInjectedAppsScriptUrl(res.scriptUrl, false);
-                if (onSaveAppsScriptUrl) {
-                  await onSaveAppsScriptUrl(res.scriptUrl);
-                }
-                isPortalLocalModeRef.current = false;
-                setIsPortalLocalMode(false);
-                setAuthToken(null);
-                setCurrentUser(null);
-                setRules(null);
-                ssoAttemptedRef.current = false;
-                ssoRunIdRef.current += 1;
-                setShowQuickSheetForm(false);
-                setAuthStatus({
-                  checked: true,
-                  initialized: res.initialized,
-                  hasEnvPasscode: res.hasEnvPasscode,
-                  needsServerlessConnect: false,
-                  serverlessUrl: res.scriptUrl,
-                  isEnvLocked: isAppsScriptLockedByEnv(),
-                  serverlessError: '',
-                });
-                setQuickSheetFeedback({
-                  type: 'ok',
-                  text: pickLang(
-                    lang,
-                    'Google Sheet connected! Loading all leave data...',
-                    'Google Sheet සම්බන්ධ විය! සියලුම නිවාඩු දත්ත පූරණය වෙමින් පවතී...',
-                    'Google Sheet இணைக்கப்பட்டது! தரவு ஏற்றப்படுகிறது...'
-                  ),
-                });
-              } catch (err) {
-                setQuickSheetFeedback({
-                  type: 'err',
-                  text: err instanceof Error ? err.message : 'Unable to connect Google Apps Script URL.',
-                });
-              } finally {
-                setQuickSheetBusy(false);
-              }
-            };
-
-            return (
-              <div className="space-y-3 no-print">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white/75 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700/80 text-xs">
-                  <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-200">
-                    <span
-                      className={`inline-block w-2 h-2 rounded-full ${
-                        activeMode === 'serverless' && !isPortalLocalMode
-                          ? 'bg-emerald-500'
-                          : isPortalLocalMode
-                            ? 'bg-amber-500'
-                            : 'bg-sky-500'
-                      }`}
-                    />
-                    <span className="font-semibold">
-                      {activeMode === 'serverless' && !isPortalLocalMode
-                        ? pickLang(
-                            lang,
-                            `Source: Google Sheet (Live) · ${requests.length} leaves`,
-                            `දත්ත මූලාශ්‍රය: Google Sheet (Live) · නිවාඩු ${requests.length}`,
-                            `மூலம்: Google Sheet (Live) · ${requests.length}`
-                          )
-                        : isPortalLocalMode
-                          ? pickLang(
-                              lang,
-                              `Source: Direct Portal Fallback · ${requests.length} leaves`,
-                              `දත්ත මූලාශ්‍රය: Google Sheet සම්බන්ධ නැත (Fallback) · නිවාඩු ${requests.length}`,
-                              `மூலம்: Fallback · ${requests.length}`
-                            )
-                          : pickLang(
-                              lang,
-                              `Source: Unified Cloud (Firestore) · ${requests.length} leaves`,
-                              `දත්ත මූලාශ්‍රය: ඒකාබද්ධ Cloud (Firestore) · නිවාඩු ${requests.length}`,
-                              `மூலம்: Cloud (Firestore) · ${requests.length}`
-                            )}
-                    </span>
-                  </div>
-                  {isAdminViewer && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {activeGasUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            ssoAttemptedRef.current = false;
-                            ssoRunIdRef.current += 1;
-                            isPortalLocalModeRef.current = false;
-                            setIsPortalLocalMode(false);
-                            setAuthToken(null);
-                            setCurrentUser(null);
-                            setRules(null);
-                            void checkBootstrapStatus();
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
-                        >
-                          {pickLang(
-                            lang,
-                            'Reload Google Sheet',
-                            'Google Sheet නැවත පූරණය කරන්න',
-                            'மீண்டும் ஏற்று'
-                          )}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickSheetUrl(activeGasUrl || '');
-                          setShowQuickSheetForm((p) => !p);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-semibold cursor-pointer"
-                      >
-                        {showQuickSheetForm
-                          ? pickLang(lang, 'Hide URL Box', 'සඟවන්න', 'மறை')
-                          : activeGasUrl
-                            ? pickLang(lang, 'Change Sheet URL', 'Google Sheet URL වෙනස් කරන්න', 'URL மாற்று')
-                            : pickLang(
-                                lang,
-                                'Connect December Google Sheet',
-                                'පරණ Google Sheet (දෙසැම්බර් දත්ත) සම්බන්ධ කරන්න',
-                                'Google Sheet இணை'
-                              )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {showSheetConnectBar && (officeId === 'MATARA_KS' || showQuickSheetForm || isPortalLocalMode) && (
-                  <div className="rounded-xl p-4 bg-amber-50/95 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-600/60 space-y-3 text-xs text-amber-950 dark:text-amber-100">
-                    {!activeGasUrl ? (
-                      <p className="leading-relaxed">
-                        {pickLang(
-                          lang,
-                          'Your previous Leave app saved December data in Google Sheets. Paste your Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec) below to load all December records immediately.',
-                          'දෙසැම්බර් මාසයේ පරණ Leave app එකෙන් දැමූ දත්ත තිබෙන්නේ ඔබේ Google Sheet එකේය. මෙම Live App එකට තවම එම Google Apps Script Web App URL (/exec) එක සම්බන්ධ කර නැත. පහතින් එය Paste කර "සම්බන්ධ කර දත්ත ලබාගන්න" ඔබන්න.',
-                          'டிசம்பர் மாத விடுமுறை தரவு Google Sheet இல் உள்ளது. அதை ஏற்ற https://script.google.com/macros/s/.../exec URL ஐ கீழே ஒட்டவும்.'
-                        )}
-                      </p>
-                    ) : (
-                      sessionNotice && <p className="leading-relaxed font-medium">{sessionNotice}</p>
-                    )}
-                    <form onSubmit={handleQuickConnectSheet} className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="url"
-                        required
-                        value={quickSheetUrl}
-                        onChange={(e) => setQuickSheetUrl(e.target.value)}
-                        placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                        className="flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-white dark:bg-slate-950 border border-amber-400 dark:border-amber-600 text-xs font-mono text-slate-900 dark:text-white"
-                      />
-                      <button
-                        type="submit"
-                        disabled={quickSheetBusy}
-                        className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
-                      >
-                        {quickSheetBusy
-                          ? pickLang(lang, 'Connecting...', 'සම්බන්ධ වෙමින්...', 'இணைக்கிறது...')
-                          : pickLang(
-                              lang,
-                              'Connect & Load Data',
-                              'සම්බන්ධ කර දත්ත ලබාගන්න',
-                              'இணைத்து தரவை ஏற்று'
-                            )}
-                      </button>
-                    </form>
-                    {quickSheetFeedback && !(quickSheetFeedback.type === 'ok' && sessionNotice) && (
-                      <p
-                        className={`text-xs font-semibold ${
-                          quickSheetFeedback.type === 'ok'
-                            ? 'text-emerald-800 dark:text-emerald-300'
-                            : 'text-red-700 dark:text-red-300'
-                        }`}
-                      >
-                        {quickSheetFeedback.text}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-xl bg-white/80 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-700/80 text-xs no-print">
+            <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-sm shadow-emerald-500/40" />
+            <span className="font-bold text-slate-800 dark:text-slate-100">
+              {pickLang(
+                lang,
+                `Cloud Database (Firestore) · ${requests.length} leaves`,
+                `ඒකාබද්ධ Cloud (Firestore) · නිවාඩු ${requests.length}`,
+                `Cloud (Firestore) · விடுமுறைகள் ${requests.length}`
+              )}
+            </span>
+          </div>
 
           {isPortalLocalMode && sessionNotice && (
             <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/55 border border-amber-200 dark:border-amber-400/35 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200 backdrop-blur-md">
