@@ -202,7 +202,6 @@ import {
 import { DashboardAnalytics, DashboardGovernanceView } from './components/DashboardAnalytics';
 import { SubjectSectionWorkspace } from './components/SubjectSectionWorkspace';
 import { GovernancePlansWorkspace } from './components/GovernancePlansWorkspace';
-import { StructuredPlanningWorkspace } from './components/StructuredPlanningWorkspace';
 import { AdminReportWorkspace } from './components/AdminReportWorkspace';
 import { BeneficiaryRegistry } from './components/BeneficiaryRegistry';
 import { WelfareActivities } from './components/WelfareActivities';
@@ -398,7 +397,6 @@ function WorkspaceApp() {
   const [rateRouteData, setRateRouteData] = useState(initialRoute.rateData);
   const [externalAppsLoaded, setExternalAppsLoaded] = useState(false);
   const [hrPlanModule, setHrPlanModule] = useState<'hr_plan_cadre' | 'hr_plan_3d_gap' | 'hr_plan_priority'>('hr_plan_cadre');
-  const [showLegacyPlanViews, setShowLegacyPlanViews] = useState<Record<string, boolean>>({});
   const [selectedSectionId, setSelectedSectionId] = useState<WorkspaceSectionId>('14');
   const [selectedSubSectionId, setSelectedSubSectionId] = useState<SubSectionId>('main');
   const [expandedSidebarSecs, setExpandedSidebarSecs] = useState<Record<string, boolean>>({});
@@ -2928,68 +2926,7 @@ function WorkspaceApp() {
               )}
 
               {activeView === 'progress' && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setShowLegacyPlanViews((prev) => ({ ...prev, progress: false }))
-                      }
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                        !showLegacyPlanViews.progress
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      {t(
-                        lang,
-                        'වාර්ෂික / කාර්තු ප්‍රගති ආකෘතිය (තීරු 16)',
-                        '16-Column Progress Sheet & Dev. Branch Workflow',
-                        '16-நெடுவரிசை முன்னேற்ற படிவம்'
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setShowLegacyPlanViews((prev) => ({ ...prev, progress: true }))
-                      }
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                        showLegacyPlanViews.progress
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      {t(
-                        lang,
-                        'ප්‍රගති සාරාංශ පුවරුව (Legacy)',
-                        'Progress Analytics Summary',
-                        'முன்னேற்ற சுருக்கம்'
-                      )}
-                    </button>
-                  </div>
-
-                  {!showLegacyPlanViews.progress ? (
-                    <StructuredPlanningWorkspace
-                      initialStream="progress_report"
-                      officeId={identity.officeId}
-                      districtId={identity.districtId || 'MATARA'}
-                      officeName={activeOfficeDisplayName}
-                      currentUserUid={user.uid}
-                      currentOfficerName={currentOfficerName}
-                      currentOfficerDesignation={currentRoleLabel}
-                      currentOfficerNic={identity.staffProfile?.nic}
-                      currentOfficerDivision={identity.staffProfile?.staffDivision}
-                      identity={identity}
-                      staffMembers={staffMembers}
-                      lang={lang}
-                      onOpenStream={(s) => {
-                        if (s === 'action_plan' || s === 'strategic_plan' || s === 'hr_plan') {
-                          setActiveView(s);
-                        }
-                      }}
-                    />
-                  ) : (
-                    <InstitutionalProgressWorkspace
+                <InstitutionalProgressWorkspace
                   currentUserUid={user.uid}
                   currentOfficerName={currentOfficerName}
                   currentOfficerDesignation={currentRoleLabel}
@@ -3031,8 +2968,6 @@ function WorkspaceApp() {
                     await loadWorkspaceData(identity);
                   }}
                 />
-                  )}
-                </div>
               )}
 
               {activeView === 'district_hub' && (
@@ -3200,98 +3135,10 @@ function WorkspaceApp() {
                 />
               )}
 
-              {(activeView === 'action_plan' ||
-                activeView === 'strategic_plan') &&
-                !showLegacyPlanViews[activeView] && (
-                  <StructuredPlanningWorkspace
-                    initialStream={activeView}
-                    officeId={identity.officeId}
-                    districtId={identity.districtId || 'MATARA'}
-                    officeName={activeOfficeDisplayName}
-                    currentUserUid={user.uid}
-                    currentOfficerName={currentOfficerName}
-                    currentOfficerDesignation={currentRoleLabel}
-                    currentOfficerNic={identity.staffProfile?.nic}
-                    currentOfficerDivision={identity.staffProfile?.staffDivision}
-                    identity={identity}
-                    staffMembers={staffMembers}
-                    lang={lang}
-                    onSwitchToLegacyView={() =>
-                      setShowLegacyPlanViews((prev) => ({ ...prev, [activeView]: true }))
-                    }
-                    onOpenStream={(s) => {
-                      if (s === 'progress_report') setActiveView('progress');
-                      else setActiveView(s);
-                    }}
-                  />
-                )}
-
-              {activeView === 'hr_plan' && (
-                <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowLegacyPlanViews((prev) => ({ ...prev, hr_plan: false }))
-                    }
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                      !showLegacyPlanViews.hr_plan
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    {t(
-                      lang,
-                      'HR සැලැස්ම — සංවර්ධන අංශයට යොමු කිරීම / ඒකාබද්ධ කිරීම',
-                      'HR Plan Submission & Consolidation Workflow',
-                      'HR திட்டம் — சமர்ப்பிப்பு & ஒருங்கிணைப்பு'
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowLegacyPlanViews((prev) => ({ ...prev, hr_plan: true }))
-                    }
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                      showLegacyPlanViews.hr_plan
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    {t(
-                      lang,
-                      'HR ආකෘති පත්‍ර 1–3 (Cadre / 3D Gap / Priority)',
-                      'HR Forms 1–3 (Legacy)',
-                      'HR படிவங்கள் 1–3'
-                    )}
-                  </button>
-                </div>
-              )}
-
-              {activeView === 'hr_plan' && !showLegacyPlanViews.hr_plan && (
-                <StructuredPlanningWorkspace
-                  initialStream="hr_plan"
-                  officeId={identity.officeId}
-                  districtId={identity.districtId || 'MATARA'}
-                  officeName={activeOfficeDisplayName}
-                  currentUserUid={user.uid}
-                  currentOfficerName={currentOfficerName}
-                  currentOfficerDesignation={currentRoleLabel}
-                  currentOfficerNic={identity.staffProfile?.nic}
-                  currentOfficerDivision={identity.staffProfile?.staffDivision}
-                  identity={identity}
-                  staffMembers={staffMembers}
-                  lang={lang}
-                  onOpenStream={(s) => {
-                    if (s === 'progress_report') setActiveView('progress');
-                    else setActiveView(s);
-                  }}
-                />
-              )}
-
               {(activeView === 'resource_profile' ||
-                (activeView === 'hr_plan' && showLegacyPlanViews.hr_plan) ||
-                (activeView === 'action_plan' && showLegacyPlanViews.action_plan) ||
-                (activeView === 'strategic_plan' && showLegacyPlanViews.strategic_plan) ||
+                activeView === 'hr_plan' ||
+                activeView === 'action_plan' ||
+                activeView === 'strategic_plan' ||
                 activeView === 'activity_plan' ||
                 activeView === 'procurement_plan') && (
                 <GovernancePlansWorkspace
