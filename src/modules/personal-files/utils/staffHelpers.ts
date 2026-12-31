@@ -906,10 +906,14 @@ export function hasRole(user: UserAccount | null | undefined, role: RoleType): b
 }
 
 export function isStaffUnderSubjectScope(user: UserAccount, staff: StaffRecord): boolean {
-  if (!hasRole(user, 'SUBJECT_OFFICER')) return false;
+  if (!hasRole(user, 'SUBJECT_OFFICER') && !hasRole(user, 'SECTION_HEAD')) return false;
   const assigned = user.assignedDesignations || [];
   if (assigned.includes('*')) return true;
-  return matchesAssignedScopeLabel(assigned, staff);
+  if (matchesAssignedScopeLabel(assigned, staff)) return true;
+  if (hasRole(user, 'SECTION_HEAD') && user.division) {
+    return matchesAssignedScopeLabel([user.division], staff);
+  }
+  return false;
 }
 
 export function canEditStaffRecord(user: UserAccount | null | undefined, staff: StaffRecord): boolean {
@@ -935,6 +939,7 @@ export function canViewStaffDirectory(user: UserAccount | null | undefined): boo
     hasRole(user, 'SUPER_ADMIN') ||
     hasRole(user, 'SYSTEM_ADMIN') ||
     hasRole(user, 'ADMIN_VIEWER') ||
+    hasRole(user, 'SECTION_HEAD') ||
     hasRole(user, 'SUBJECT_OFFICER')
   );
 }
@@ -945,6 +950,7 @@ export function canPrintAllStaff(user: UserAccount | null | undefined): boolean 
     hasRole(user, 'SUPER_ADMIN') ||
     hasRole(user, 'SYSTEM_ADMIN') ||
     hasRole(user, 'ADMIN_VIEWER') ||
+    hasRole(user, 'SECTION_HEAD') ||
     hasRole(user, 'SUBJECT_OFFICER')
   );
 }
@@ -957,11 +963,17 @@ export function formatRoleLabel(role: RoleType): Record<TrilingualLang, string> 
       return { si: 'පද්ධති පරිපාලක', ta: 'கணினி நிர்வாகி', en: 'System Admin' };
     case 'ADMIN_VIEWER':
       return { si: 'පරිපාලන නිලධාරී', ta: 'நிர்வாக அதிகாரி', en: 'Administrative Officer' };
+    case 'SECTION_HEAD':
+      return {
+        si: 'අංශ ප්‍රධානී',
+        ta: 'பிரிவுத் தலைவர்',
+        en: 'Section Head',
+      };
     case 'SUBJECT_OFFICER':
       return {
-        si: 'අංශ ප්‍රධානී / විෂය නිලධාරී',
-        ta: 'பிரிவுத் தலைவர் / விடய உத்தியோகத்தர்',
-        en: 'Branch Head / Subject Officer',
+        si: 'විෂය නිලධාරී',
+        ta: 'விடய உத்தியோகத்தர்',
+        en: 'Subject Officer',
       };
     case 'OFFICER':
     default:

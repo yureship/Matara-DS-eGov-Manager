@@ -20,6 +20,7 @@ import {
   FolderKanban,
   FolderOpen,
   Globe,
+  GraduationCap,
   Headphones,
   HeartHandshake,
   IdCard,
@@ -233,6 +234,8 @@ import { PublicCitizenPortal } from './components/PublicCitizenPortal';
 import { CustomerFeedbackWorkspace } from './components/CustomerFeedbackWorkspace';
 import { DynamicFormsWorkspace } from './components/DynamicFormsWorkspace';
 import { ItHelpdeskWorkspace } from './components/ItHelpdeskWorkspace';
+import { BirthdayWishCard } from './components/BirthdayWishCard';
+import { StaffTrainingWorkspace } from './components/StaffTrainingWorkspace';
 import {
   buildBranchAssignmentFields,
   type CanonicalBranchKey,
@@ -274,6 +277,7 @@ type ActiveView =
   | 'official_files'
   | 'dynamic_forms'
   | 'it_helpdesk'
+  | 'staff_training'
   | 'hall_reservation';
 
 const LANG_STORAGE_KEY = 'matara_ss_lang';
@@ -1220,6 +1224,38 @@ function WorkspaceApp() {
     (identity.staffProfile?.staffDivision || '').includes('සමාජ');
   const canAccessSheets = perms.canSyncSheets || isExecutiveOversight;
   const showAdminTab = identity.isSystemAdmin || identity.isSuperAdmin;
+  const isExecOrAdminRole =
+    showAdminTab ||
+    isExecutiveOversight ||
+    [
+      'divisional_secretary',
+      'assistant_ds',
+      'administrative_officer',
+      'district_secretary',
+      'district_admin',
+      'system_admin',
+    ].includes(identity.effectiveRole || '');
+  const isSectionHeadOrAbove =
+    isExecOrAdminRole ||
+    identity.effectiveRole === 'section_head' ||
+    identity.effectiveRole === 'branch_staff_officer';
+  const canAccessDtuDashboard =
+    isExecOrAdminRole || Boolean(identity.staffProfile?.canManageOfficeOps);
+  const canAccessCitizenServices =
+    isSectionHeadOrAbove ||
+    assignedBranches.includes('B01') ||
+    assignedBranches.includes('B02');
+  const canAccessCustomerFeedback =
+    isSectionHeadOrAbove ||
+    assignedBranches.includes('B01') ||
+    assignedBranches.includes('B02');
+  const canAccessDigitalPayments =
+    isExecOrAdminRole ||
+    assignedBranches.includes('B03') ||
+    Boolean(identity.staffProfile?.canHandleMaintenancePayments) ||
+    Boolean(identity.staffProfile?.canApproveMaintenancePayments);
+  const canManageAllTrainings =
+    isExecOrAdminRole || Boolean(identity.staffProfile?.canManageTraining);
 
   const handleUpdateStaff = async (
     uid: string,
@@ -1927,55 +1963,78 @@ function WorkspaceApp() {
           );
         })}
 
-        {/* 2027 Digital Transformation Suite (DTU) */}
-        <div className="pt-3.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-purple-200 dark:text-emerald-300/90">
-          {t(lang, '2027 ඩිජිටල් පරිවර්තනය (DTU)', '2027 Digital Suite (DTU)', '2027 டிஜிட்டல் மாற்றம் (DTU)')}
-        </div>
-        {(
-          [
-            {
-              id: 'dtu_dashboard',
-              Icon: Cpu,
-              label: t(lang, 'DTU මෙහෙයුම් පුවරුව (2027)', 'DTU Command Dashboard', 'DTU பலகை'),
-            },
-            {
-              id: 'citizen_services',
-              Icon: Globe,
-              label: t(lang, 'මහජන e-සේවා / හමුවීම්', 'Citizen e-Services & Queue', 'பொது e-சேவைகள்'),
-            },
-            {
-              id: 'customer_feedback',
-              Icon: Star,
-              label: APP_STRINGS.nav.customerFeedback[lang],
-            },
-            {
-              id: 'digital_payments',
-              Icon: CreditCard,
-              label: t(lang, 'GovPay & LankaQR ගෙවීම්', 'GovPay & LankaQR Hub', 'GovPay & LankaQR'),
-            },
-          ] as const
-        ).map((item) => {
-          const IconComp = item.Icon;
-          const isAct = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveView(item.id);
-                setMobileMenuOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
-                isAct
-                  ? 'bg-white text-purple-900 font-bold dark:bg-emerald-600 dark:text-white'
-                  : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
-              }`}
-            >
-              <IconComp className="w-4 h-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
+        {/* 2027 Digital Transformation Suite (DTU) — Role-Gated */}
+        {(canAccessDtuDashboard ||
+          canAccessCitizenServices ||
+          canAccessCustomerFeedback ||
+          canAccessDigitalPayments) && (
+          <>
+            <div className="pt-3.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-purple-200 dark:text-emerald-300/90">
+              {t(lang, '2027 ඩිජිටල් පරිවර්තනය (DTU)', '2027 Digital Suite (DTU)', '2027 டிஜிட்டல் மாற்றம் (DTU)')}
+            </div>
+            {(
+              [
+                ...(canAccessDtuDashboard
+                  ? [
+                      {
+                        id: 'dtu_dashboard' as const,
+                        Icon: Cpu,
+                        label: t(lang, 'DTU මෙහෙයුම් පුවරුව (2027)', 'DTU Command Dashboard', 'DTU பலகை'),
+                      },
+                    ]
+                  : []),
+                ...(canAccessCitizenServices
+                  ? [
+                      {
+                        id: 'citizen_services' as const,
+                        Icon: Globe,
+                        label: t(lang, 'මහජන e-සේවා / හමුවීම්', 'Citizen e-Services & Queue', 'பொது e-சேவைகள்'),
+                      },
+                    ]
+                  : []),
+                ...(canAccessCustomerFeedback
+                  ? [
+                      {
+                        id: 'customer_feedback' as const,
+                        Icon: Star,
+                        label: APP_STRINGS.nav.customerFeedback[lang],
+                      },
+                    ]
+                  : []),
+                ...(canAccessDigitalPayments
+                  ? [
+                      {
+                        id: 'digital_payments' as const,
+                        Icon: CreditCard,
+                        label: t(lang, 'GovPay & LankaQR ගෙවීම්', 'GovPay & LankaQR Hub', 'GovPay & LankaQR'),
+                      },
+                    ]
+                  : []),
+              ]
+            ).map((item) => {
+              const IconComp = item.Icon;
+              const isAct = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveView(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold transition-colors cursor-pointer ${
+                    isAct
+                      ? 'bg-white text-purple-900 font-bold dark:bg-emerald-600 dark:text-white'
+                      : 'text-purple-50 hover:bg-white/15 dark:text-slate-100 dark:hover:bg-white/10'
+                  }`}
+                >
+                  <IconComp className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
 
         {/* Office Operations (+ Leave Management & Personal Files) */}
         <div className="pt-3.5 pb-1 px-2 text-[10px] font-bold uppercase tracking-wider text-purple-200 dark:text-cyan-300/80">
@@ -1993,6 +2052,7 @@ function WorkspaceApp() {
             { id: 'official_files', Icon: FolderKanban, label: t(lang, 'ලිපිගොනු කළමනාකරණය (OFMS)', 'Official File Management (OFMS)', 'அதிகாரப்பூர்வ கோப்பு முகாமைத்துவம்') },
             { id: 'dynamic_forms', Icon: ClipboardList, label: t(lang, 'විශේෂිත පෝරම (Forms)', 'Dynamic Forms', 'தனிப்பயன் படிவங்கள்') },
             { id: 'it_helpdesk', Icon: Headphones, label: t(lang, 'IT සහාය සේවාව (Helpdesk)', 'IT Helpdesk', 'IT உதவி மையம்') },
+            { id: 'staff_training', Icon: GraduationCap, label: t(lang, 'පුහුණු හා පැය ගණන (Training)', 'Staff Training & Hours', 'பயிற்சி & மணிநேரம்') },
             { id: 'leave_management', Icon: CalendarCheck, label: APP_STRINGS.nav.leaveManagement[lang] },
             { id: 'personal_files', Icon: FolderOpen, label: APP_STRINGS.nav.personalFiles[lang] },
           ] as const
@@ -2553,7 +2613,17 @@ function WorkspaceApp() {
           ) : (
             <>
               {activeView === 'dashboard' && (
-                <DashboardAnalytics
+                <div className="space-y-4">
+                  <BirthdayWishCard
+                    officeId={identity.officeId}
+                    officeName={activeOfficeDisplayName}
+                    userUid={user.uid}
+                    userNic={identity.staffProfile?.nic}
+                    userEmail={user.email || undefined}
+                    officerName={currentOfficerName}
+                    lang={lang}
+                  />
+                  <DashboardAnalytics
                   currentUserUid={user.uid}
                   currentOfficerName={currentOfficerName}
                   currentOfficerDesignation={currentRoleLabel}
@@ -2619,6 +2689,7 @@ function WorkspaceApp() {
                     await loadWorkspaceData(identity);
                   }}
                 />
+                </div>
               )}
 
               {activeView === 'social_services' && canAccessSocialServices && (
@@ -2909,7 +2980,7 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'citizen_services' && (
+              {activeView === 'citizen_services' && canAccessCitizenServices && (
                 <PublicCitizenPortal
                   mode="staff"
                   lang={lang}
@@ -2932,7 +3003,7 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'customer_feedback' && (
+              {activeView === 'customer_feedback' && canAccessCustomerFeedback && (
                 <CustomerFeedbackWorkspace
                   mode="staff"
                   lang={lang}
@@ -3005,7 +3076,22 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'digital_payments' && (
+              {activeView === 'staff_training' && (
+                <StaffTrainingWorkspace
+                  officeId={identity.officeId}
+                  districtId={identity.districtId}
+                  officeName={activeOfficeDisplayName}
+                  lang={lang}
+                  currentUserUid={user.uid}
+                  currentUserName={currentOfficerName}
+                  currentUserNic={identity.staffProfile?.nic || ''}
+                  currentUserBranchId={assignedBranches[0] || 'B01'}
+                  staffMembers={staffMembers}
+                  canManageAll={canManageAllTrainings}
+                />
+              )}
+
+              {activeView === 'digital_payments' && canAccessDigitalPayments && (
                 <DigitalPaymentsHub
                   lang={lang}
                   officeId={identity.officeId}
@@ -3027,7 +3113,7 @@ function WorkspaceApp() {
                 />
               )}
 
-              {activeView === 'dtu_dashboard' && (
+              {activeView === 'dtu_dashboard' && canAccessDtuDashboard && (
                 <DtuDashboardWorkspace
                   lang={lang}
                   officeId={identity.officeId}

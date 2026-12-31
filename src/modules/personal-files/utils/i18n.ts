@@ -524,8 +524,12 @@ const SI: UiStrings = {
         title: 'කාර්යාල නිලධාරී',
         desc: 'තමන්ගේ පුද්ගලික ලිපිගොනුව බැලීම සහ මුද්‍රණය (සැමවිටම සක්‍රීයයි)',
       },
+      SECTION_HEAD: {
+        title: 'අංශ ප්‍රධානී (Section Head)',
+        desc: 'තමන්ට වෙන් කළ අංශයේ නිලධාරීන්ගේ ලිපිගොනු අධීක්ෂණය හා කළමනාකරණය',
+      },
       SUBJECT_OFFICER: {
-        title: 'විෂය නිලධාරී',
+        title: 'විෂය නිලධාරී (Subject Officer)',
         desc: 'තමන්ට වෙන් කළ තනතුරුවල නිලධාරීන්ගේ දත්ත පමණක් කළමනාකරණය',
       },
       ADMIN_VIEWER: {
@@ -849,8 +853,12 @@ const TA: UiStrings = {
         title: 'அலுவலக உத்தியோகத்தர்',
         desc: 'சொந்த தனிப்பட்ட கோப்பைப் பார்த்தல் & அச்சிடுதல்',
       },
+      SECTION_HEAD: {
+        title: 'பிரிவுத் தலைவர் (Section Head)',
+        desc: 'ஒதுக்கப்பட்ட பிரிவின் உத்தியோகத்தர் கோப்புகளை மேற்பார்வையிடுதல்',
+      },
       SUBJECT_OFFICER: {
-        title: 'விடய உத்தியோகத்தர்',
+        title: 'விடய உத்தியோகத்தர் (Subject Officer)',
         desc: 'ஒதுக்கப்பட்ட பதவிகளின் கோப்புகளை மட்டும் நிர்வகித்தல்',
       },
       ADMIN_VIEWER: {
@@ -1172,6 +1180,10 @@ const EN: UiStrings = {
       OFFICER: {
         title: 'Office Officer',
         desc: 'View & print own Personal File (Always enabled)',
+      },
+      SECTION_HEAD: {
+        title: 'Section Head',
+        desc: 'Supervise and manage staff files within assigned branches/divisions',
       },
       SUBJECT_OFFICER: {
         title: 'Subject Officer',

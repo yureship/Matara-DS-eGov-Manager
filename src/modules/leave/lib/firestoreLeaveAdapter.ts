@@ -2498,5 +2498,61 @@ export async function handleFirestoreLeaveApi<T>(
     } as T;
   }
 
+  if (path === '/api/admin/purge-pre-2027' && m === 'POST') {
+    const { me } = await resolveCurrentLeaveUser(ctx);
+    if (me.role !== 'SUPER_ADMIN' && me.role !== 'SYSTEM_ADMIN') {
+      throw new Error('Only Super Admin or System Admin can purge pre-2027 leave & field duty records.');
+    }
+    const cutoff = '2027-01-01';
+    const result = await purgePre2027LeaveAndFieldDuty(ctx, cutoff);
+    await appendLeaveAudit(
+      ctx,
+      me,
+      'PURGE_PRE_2027_RECORDS',
+      safeOfficeId,
+      `Deleted ${result.deletedLeaves} leave request(s) and ${result.deletedFieldDuties} field duty record(s) dated before ${cutoff}.`
+    );
+    return result as T;
+  }
+
   throw new Error(`Unsupported Firestore Leave route: ${m} ${path}`);
+}
+
+export async function purgePre2027LeaveAndFieldDuty(
+  ctx: LeaveFirestoreContext,
+  cutoffIso = '2027-01-01'
+): Promise<{ ok: boolean; deletedLeaves: number; deletedFieldDuties: number; cutoff: string }> {
+  const safeOfficeId = cleanIdPart(ctx.officeId, 'MATARA_KS');
+  let deletedLeaves = 0;
+  let deletedFieldDuties = 0;
+
+  const leaveSnap = await getDocs(
+    query(collection(db, 'leave_requests'), where('officeId', '==', safeOfficeId), limit(1000))
+  );
+  for (const d of leaveSnap.docs) {
+    const data = d.data() as { startDate?: string; details?: { startDate?: string; createdAt?: string } };
+    const dateVal = String(
+      data.startDate || data.details?.startDate || (data.details?.createdAt || '').slice(0, 10) || ''
+    ).slice(0, 10);
+    if (!dateVal || dateVal < cutoffIso) {
+      await deleteDoc(doc(db, 'leave_requests', d.id));
+      deletedLeaves += 1;
+    }
+  }
+
+  const fdSnap = await getDocs(
+    query(collection(db, 'leave_field_duties'), where('officeId', '==', safeOfficeId), limit(1000))
+  );
+  for (const d of fdSnap.docs) {
+    const data = d.data() as { dutyDate?: string; details?: { dutyDate?: string; createdAt?: string } };
+    const dateVal = String(
+      data.dutyDate || data.details?.dutyDate || (data.details?.createdAt || '').slice(0, 10) || ''
+    ).slice(0, 10);
+    if (!dateVal || dateVal < cutoffIso) {
+      await deleteDoc(doc(db, 'leave_field_duties', d.id));
+      deletedFieldDuties += 1;
+    }
+  }
+
+  return { ok: true, deletedLeaves, deletedFieldDuties, cutoff: cutoffIso };
 }

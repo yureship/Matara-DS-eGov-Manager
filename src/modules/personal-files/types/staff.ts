@@ -54,6 +54,7 @@ export type RoleType =
   | 'SUPER_ADMIN'
   | 'SYSTEM_ADMIN'
   | 'ADMIN_VIEWER'
+  | 'SECTION_HEAD'
   | 'SUBJECT_OFFICER'
   | 'OFFICER';
 

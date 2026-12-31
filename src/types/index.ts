@@ -72,6 +72,7 @@ export interface OfficerPermissions {
   canApproveMaintenancePayments?: boolean;
   canManageHalls?: boolean;
   canManageHallPayments?: boolean;
+  canManageTraining?: boolean;
 }
 
 export interface StaffMember extends OfficerPermissions {

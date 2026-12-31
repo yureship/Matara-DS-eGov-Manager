@@ -2651,6 +2651,10 @@ export async function listOfficeLeaveRequestsForAlerts(
       };
       const st = String(raw.status || '').toUpperCase();
       if (st !== 'PENDING' && st !== 'RECOMMENDED') continue;
+      const startIso = String(raw.startDate || '').slice(0, 10);
+      if (new Date().toISOString().slice(0, 10) >= '2027-01-01' && startIso && startIso < '2027-01-01') {
+        continue;
+      }
       const details = raw.details || {};
       const covId = raw.coveringOfficerId || undefined;
       const coveringDone =

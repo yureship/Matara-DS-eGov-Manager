@@ -23,7 +23,9 @@ import {
   Unlock,
   AlertCircle,
   QrCode,
+  FileUp,
 } from 'lucide-react';
+import { extractPdfTextLines, parseOfficialFileFromText } from '../../utils/pdfAutofill';
 import { DigitalQrApprovalStamp } from '../../components/DigitalQrApprovalStamp';
 import {
   OfficialFileRecord,
@@ -1833,6 +1835,51 @@ export function OfficialFilesModuleWorkspace({
                 {newFileError}
               </div>
             )}
+
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/35 border border-teal-200/80 dark:border-teal-800/60">
+              <div className="text-xs text-teal-950 dark:text-teal-100">
+                <p className="font-semibold">
+                  {t('PDF ලිපිගොනුව උඩුගත කර ස්වයංක්‍රීයව පුරවන්න', 'Upload PDF & Autofill File Form', 'PDF பதிவேற்றி தானாக நிரப்பவும்')}
+                </p>
+                <p className="text-[11px] text-teal-800/80 dark:text-teal-300/80">
+                  {t('ගොනු අංකය, නම, විෂය, දිනය සහ අංශය PDF එකෙන් ස්වයංක්‍රීයව ලබාගෙන සංස්කරණය කරන්න.', 'Extracts File No., Title, Subject, Open Date, and Division hint for review.', 'கோப்பு எண், பெயர், விடயம், திகதி ஆகியவற்றை நிரப்பும்.')}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer shrink-0">
+                <FileUp className="w-3.5 h-3.5" />
+                <span>{t('PDF තෝරන්න', 'Select PDF', 'PDF தேர்ந்தெடு')}</span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setNewFileError('');
+                    try {
+                      const { lines, fullText, pageCount } = await extractPdfTextLines(file);
+                      const parsed = parseOfficialFileFromText(lines, fullText, file.name, pageCount);
+                      if (parsed.fileNumber) setNewFileNumber(parsed.fileNumber);
+                      if (parsed.fileName) setNewFileName(parsed.fileName);
+                      if (parsed.subject) setNewSubject(parsed.subject);
+                      if (parsed.openDate) setNewOpenDate(parsed.openDate);
+                      if (parsed.divisionHint) {
+                        const hintLow = parsed.divisionHint.toLowerCase();
+                        const allDivs = [...CORE_BRANCH_LABELS, ...SERVICE_SECTION_LABELS, ...SPECIAL_OFFICE_UNITS];
+                        const match = allDivs.find((d) => {
+                          const dl = d.toLowerCase();
+                          return dl.includes(hintLow) || hintLow.split(/\s+/).some((w) => w.length > 3 && dl.includes(w));
+                        });
+                        if (match) setNewDivision(match);
+                      }
+                    } catch (err) {
+                      setNewFileError(err instanceof Error ? err.message : 'PDF extraction failed.');
+                    }
+                  }}
+                />
+              </label>
+            </div>
 
             <form onSubmit={handleCreateFile} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

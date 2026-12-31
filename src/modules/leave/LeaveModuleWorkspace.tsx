@@ -444,6 +444,9 @@ export function LeaveModuleWorkspace({
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
+  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const [purgeMessage, setPurgeMessage] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [adviceRequest, setAdviceRequest] = useState<LeaveRequest | null>(null);
@@ -4630,19 +4633,136 @@ export function LeaveModuleWorkspace({
           )}
 
           {activeView === 'admin' && isReviewer && (
-            <AdminConsole
-              currentUser={currentUser}
-              users={allUsers}
-              requests={requests}
-              fieldDuties={fieldDuties}
-              holidays={holidays}
-              rules={rules}
-              catalogs={catalogs}
-              auditLogs={auditLogs}
-              lang={lang}
-              onRefresh={() => loadWorkspaceData()}
-              onAssignStaffBranch={onAssignStaffBranch}
-            />
+            <div className="space-y-4">
+              {isAdmin && (
+                <div className="rounded-2xl border border-rose-300/80 dark:border-rose-700/60 bg-rose-50/80 dark:bg-rose-950/35 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-extrabold text-rose-900 dark:text-rose-100 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                      {pickLang(
+                        lang,
+                        '2027/01/01 නව ආරම්භය — පැරණි නිවාඩු සහ ක්ෂේත්‍ර රාජකාරි දත්ත මකා දැමීම',
+                        '2027/01/01 Fresh Start — Clear Pre-2027 Leave & Field Duty Data',
+                        '2027/01/01 புதிய ஆரம்பம் — பழைய விடுமுறை & களப்பணி தரவு நீக்கம்'
+                      )}
+                    </p>
+                    <p className="text-[11px] text-rose-800/85 dark:text-rose-200/80">
+                      {pickLang(
+                        lang,
+                        `2027-01-01 දිනට පෙර ඇති නිවාඩු (${requests.filter((r) => (r.startDate || '').slice(0, 10) < '2027-01-01').length}) සහ ක්ෂේත්‍ර රාජකාරි (${fieldDuties.filter((f) => (f.dutyDate || '').slice(0, 10) < '2027-01-01').length}) Firestore තුළින් ස්ථිරවම ඉවත් කර 2027/01/01 සිට නව දත්ත සටහන් කිරීම ආරම්භ කරන්න.`,
+                        `Found ${requests.filter((r) => (r.startDate || '').slice(0, 10) < '2027-01-01').length} leave request(s) and ${fieldDuties.filter((f) => (f.dutyDate || '').slice(0, 10) < '2027-01-01').length} field duty record(s) dated before 2027-01-01.`,
+                        `2027-01-01-க்கு முந்தைய விடுமுறை (${requests.filter((r) => (r.startDate || '').slice(0, 10) < '2027-01-01').length}) மற்றும் களப்பணி (${fieldDuties.filter((f) => (f.dutyDate || '').slice(0, 10) < '2027-01-01').length}) பதிவுகள்.`
+                      )}
+                    </p>
+                    {purgeMessage && (
+                      <p className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 pt-1">
+                        {purgeMessage}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={purgeBusy}
+                    onClick={() => setPurgeConfirmOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {pickLang(
+                        lang,
+                        '2027ට පෙර දත්ත මකන්න',
+                        'Clear Pre-2027 Data',
+                        '2027-க்கு முந்தைய தரவை நீக்கு'
+                      )}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {purgeConfirmOpen && (
+                <div className="fixed inset-0 z-[140] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+                  <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 p-5 shadow-2xl space-y-4">
+                    <h3 className="text-sm font-extrabold text-rose-900 dark:text-rose-100">
+                      {pickLang(
+                        lang,
+                        '2027/01/01 ට පෙර සියලු නිවාඩු සහ ක්ෂේත්‍ර රාජකාරි දත්ත මකා දමන්නද?',
+                        'Permanently delete all pre-2027 Leave & Field Duty records?',
+                        '2027-க்கு முந்தைய விடுமுறை & களப்பணி தரவுகளை நிரந்தரமாக நீக்கவா?'
+                      )}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {pickLang(
+                        lang,
+                        'මෙම ක්‍රියාව ආපසු හැරවිය නොහැක. කාර්යාලයේ 2027-01-01 දිනට පෙර ඇති සියලු නිවාඩු අයදුම්පත් සහ ක්ෂේත්‍ර රාජකාරි වාර්තා Firestore දත්ත ගබඩාවෙන් මකා දැමේ. අවශ්‍ය නම් පළමුව Excel backup එකක් බාගත කරගන්න.',
+                        'This action cannot be undone. All Leave Requests and Field Duty entries dated before 2027-01-01 in this office will be permanently deleted from Firestore. Download an Excel backup first if needed.',
+                        'இந்தச் செயலைத் திரும்பப் பெற முடியாது. தேவைப்பட்டால் முதலில் Excel காப்புப் பிரதியை பதிவிறக்கவும்.'
+                      )}
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={purgeBusy}
+                        onClick={() => setPurgeConfirmOpen(false)}
+                        className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        {pickLang(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={purgeBusy}
+                        onClick={async () => {
+                          setPurgeBusy(true);
+                          setPurgeMessage('');
+                          try {
+                            const res = await apiRequest<{
+                              ok: boolean;
+                              deletedLeaves: number;
+                              deletedFieldDuties: number;
+                            }>('/api/admin/purge-pre-2027', { method: 'POST' });
+                            setPurgeMessage(
+                              pickLang(
+                                lang,
+                                `සාර්ථකව මකා දමන ලදී: නිවාඩු ${res.deletedLeaves}, ක්ෂේත්‍ර රාජකාරි ${res.deletedFieldDuties}.`,
+                                `Deleted ${res.deletedLeaves} leave request(s) and ${res.deletedFieldDuties} field duty record(s).`,
+                                `நீக்கப்பட்டது: விடுமுறை ${res.deletedLeaves}, களப்பணி ${res.deletedFieldDuties}.`
+                              )
+                            );
+                            setPurgeConfirmOpen(false);
+                            loadWorkspaceData();
+                          } catch (err) {
+                            setPurgeMessage(
+                              err instanceof Error ? err.message : 'Cleanup failed.'
+                            );
+                            setPurgeConfirmOpen(false);
+                          } finally {
+                            setPurgeBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {purgeBusy
+                          ? pickLang(lang, 'මකමින්...', 'Deleting...', 'நீக்குகிறது...')
+                          : pickLang(lang, 'ස්ථිරවම මකන්න', 'Yes, Delete Permanently', 'ஆம், நிரந்தரமாக நீக்கு')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <AdminConsole
+                currentUser={currentUser}
+                users={allUsers}
+                requests={requests}
+                fieldDuties={fieldDuties}
+                holidays={holidays}
+                rules={rules}
+                catalogs={catalogs}
+                auditLogs={auditLogs}
+                lang={lang}
+                onRefresh={() => loadWorkspaceData()}
+                onAssignStaffBranch={onAssignStaffBranch}
+              />
+            </div>
           )}
 
           {activeView === 'apps-script' && isAdmin && (

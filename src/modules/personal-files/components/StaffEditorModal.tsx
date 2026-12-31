@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Save, Trash2, X } from 'lucide-react';
+import { FileUp, Loader2, Plus, Save, Trash2, X } from 'lucide-react';
+import { extractPdfTextLines, parsePersonalFileFromText } from '../../../utils/pdfAutofill';
 import {
   EducationQualificationItem,
   FamilyMemberItem,
@@ -60,7 +61,74 @@ export const StaffEditorModal: React.FC<StaffEditorModalProps> = ({
   );
   const [activeTab, setActiveTab] = useState<EditorTab>('basic');
   const [saving, setSaving] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState('');
   const [error, setError] = useState('');
+
+  const handlePdfAutofill = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setPdfNotice('');
+    setPdfBusy(true);
+    try {
+      const { lines, fullText, pageCount } = await extractPdfTextLines(file);
+      const parsed = parsePersonalFileFromText(lines, fullText, pageCount);
+      let applied = 0;
+      setForm((prev) => {
+        const next = { ...prev };
+        const applyField = (k: StaffColumnKey, v?: string) => {
+          if (v && v.trim()) {
+            next[k] = v.trim();
+            applied += 1;
+          }
+        };
+        applyField('NIC_NO', parsed.NIC_NO);
+        applyField('STAFF_ID', parsed.STAFF_ID);
+        applyField('PERSONAL_FILE_NO', parsed.PERSONAL_FILE_NO);
+        applyField('FULL_NAME', parsed.FULL_NAME);
+        applyField('FULL_NAME_ENGLISH', parsed.FULL_NAME_ENGLISH);
+        applyField('DESIGNATION', parsed.DESIGNATION);
+        applyField('DATE_OF_BIRTH', parsed.DATE_OF_BIRTH);
+        applyField('APPOINTMENT_DATE', parsed.APPOINTMENT_DATE);
+        applyField('APPOINTMENT_NO', parsed.APPOINTMENT_NO);
+        applyField('OFFICE_JOIN_DATE', parsed.OFFICE_JOIN_DATE);
+        applyField('PHONE_NO', parsed.PHONE_NO);
+        applyField('ADDRESS', parsed.ADDRESS);
+        if (parsed.WOP_NO) {
+          next['වැන්දඹු හා අනත්දරු විශ්‍රාම වැටුප් අංකය'] = parsed.WOP_NO;
+          applied += 1;
+        }
+        if (parsed.DIVISION) {
+          const matched = matchCanonicalBranchFromText(parsed.DIVISION);
+          next.DIVISION = matched ? matched.shortSi : parsed.DIVISION;
+          if (matched) next.DIVISION_ENGLISH = matched.shortEn;
+          applied += 1;
+        }
+        if (parsed.EMAIL) {
+          (next as Record<string, string>).EMAIL = parsed.EMAIL;
+          applied += 1;
+        }
+        return next;
+      });
+      setPdfNotice(
+        applied > 0
+          ? lang === 'si'
+            ? `PDF පිටු ${pageCount} කින් ක්ෂේත්‍ර ${applied} ක් ස්වයංක්‍රීයව පුරවන ලදී. සුරැකීමට පෙර පරීක්ෂා කරන්න.`
+            : lang === 'ta'
+              ? `${pageCount} பக்கங்களில் இருந்து ${applied} புலங்கள் நிரப்பப்பட்டன. சேமிக்கும் முன் சரிபார்க்கவும்.`
+              : `Autofilled ${applied} field(s) from ${pageCount} PDF page(s). Please review before saving.`
+          : lang === 'si'
+            ? 'PDF එකෙන් කියවිය හැකි පෙළ හමු නොවීය (Scanned image PDF එකක් විය හැක).'
+            : 'No selectable text detected in this PDF (it may be a scanned image).'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'PDF parsing failed.');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   const [posts, setPosts] = useState<PreviousPostItem[]>(() =>
     parsePreviousPosts(form.PREVIOUS_PUBLIC_SERVICE_POSTS_JSON)
@@ -233,6 +301,44 @@ export const StaffEditorModal: React.FC<StaffEditorModalProps> = ({
               )}
             </div>
           )}
+
+          {pdfNotice && (
+            <div className="p-3 bg-teal-50/90 dark:bg-teal-950/50 border border-teal-200/80 dark:border-teal-700/40 rounded-xl text-xs text-teal-900 dark:text-teal-200 font-medium">
+              {pdfNotice}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/60">
+            <div className="text-xs text-teal-950 dark:text-teal-100">
+              <p className="font-semibold">
+                {lang === 'si'
+                  ? 'PDF ලිපිගොනු උඩුගත කර ස්වයංක්‍රීයව පුරවන්න'
+                  : lang === 'ta'
+                    ? 'PDF பதிவேற்றி தானாக நிரப்பவும்'
+                    : 'Upload PDF & Autofill Fields'}
+              </p>
+              <p className="text-[11px] text-teal-800/80 dark:text-teal-300/80">
+                {lang === 'si'
+                  ? 'NIC, නම, ලිපිගොනු අංකය, උපන් දිනය, පත්වීම් දිනය ආදිය ස්වයංක්‍රීයව ලබාගනී.'
+                  : 'Extracts NIC, Name, File No., DOB, Appointment Date, Phone & Address for review.'}
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer shrink-0 transition-colors">
+              {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5" />}
+              <span>
+                {pdfBusy
+                  ? lang === 'si'
+                    ? 'කියවමින්...'
+                    : 'Reading...'
+                  : lang === 'si'
+                    ? 'PDF තෝරන්න'
+                    : lang === 'ta'
+                      ? 'PDF தேர்ந்தெடு'
+                      : 'Choose PDF'}
+              </span>
+              <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={handlePdfAutofill} disabled={pdfBusy} />
+            </label>
+          </div>
 
           {activeTab === 'basic' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

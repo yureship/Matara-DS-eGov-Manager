@@ -20,6 +20,7 @@ import {
 } from '../types/staff';
 import { getUi } from '../utils/i18n';
 import { formatRoleLabel, hasRole } from '../utils/staffHelpers';
+import { CANONICAL_BRANCHES_10 } from '../../../utils/canonicalBranches';
 
 interface RoleManagementViewProps {
   session: AuthSession;
@@ -130,6 +131,9 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
       if (!removing && role === 'SUBJECT_OFFICER' && editDesignations.length === 0) {
         setEditDesignations(['*']);
       }
+      if (!removing && role === 'SECTION_HEAD' && editDesignations.length === 0 && editingUser?.division) {
+        setEditDesignations([editingUser.division]);
+      }
       return next;
     });
   };
@@ -146,11 +150,13 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
     setError('');
     setMessage('');
     try {
+      const needsScope =
+        editRoles.includes('SUBJECT_OFFICER') || editRoles.includes('SECTION_HEAD');
       const res = await pfmsApi.assignRoles(
         session,
         editingUser.nicNo,
         editRoles,
-        editRoles.includes('SUBJECT_OFFICER') ? editDesignations : []
+        needsScope ? editDesignations : []
       );
       if (!res.ok) {
         setError(res.message || 'භූමිකා යාවත්කාලීන කිරීමට නොහැකි විය.');
@@ -240,8 +246,8 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
   }, [users, session.user.nicNo, transferSearch]);
 
   const selectableRoles: RoleType[] = isSuperAdmin
-    ? ['OFFICER', 'SUBJECT_OFFICER', 'ADMIN_VIEWER', 'SYSTEM_ADMIN']
-    : ['OFFICER', 'SUBJECT_OFFICER', 'ADMIN_VIEWER'];
+    ? ['OFFICER', 'SECTION_HEAD', 'SUBJECT_OFFICER', 'ADMIN_VIEWER', 'SYSTEM_ADMIN']
+    : ['OFFICER', 'SECTION_HEAD', 'SUBJECT_OFFICER', 'ADMIN_VIEWER'];
 
   return (
     <div className="space-y-6">
@@ -293,6 +299,7 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
             >
               <option value="ALL">{t.allRolesFilter}</option>
               <option value="SYSTEM_ADMIN">{formatRoleLabel('SYSTEM_ADMIN')[lang]}</option>
+              <option value="SECTION_HEAD">{formatRoleLabel('SECTION_HEAD')[lang]}</option>
               <option value="SUBJECT_OFFICER">{formatRoleLabel('SUBJECT_OFFICER')[lang]}</option>
               <option value="ADMIN_VIEWER">{formatRoleLabel('ADMIN_VIEWER')[lang]}</option>
               <option value="OFFICER">{formatRoleLabel('OFFICER')[lang]}</option>
@@ -356,7 +363,7 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                        {userRoles.includes('SUBJECT_OFFICER')
+                        {userRoles.includes('SUBJECT_OFFICER') || userRoles.includes('SECTION_HEAD')
                           ? assignedDesigs.length
                             ? assignedDesigs.join(', ')
                             : t.noDesigAssigned
@@ -454,6 +461,38 @@ export const RoleManagementView: React.FC<RoleManagementViewProps> = ({
                   );
                 })}
               </div>
+
+              {editRoles.includes('SECTION_HEAD') && (
+                <div className="p-4 glass-subtle rounded-xl space-y-3 border border-amber-300/60 dark:border-amber-700/40">
+                  <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                    {lang === 'si'
+                      ? 'අංශ ප්‍රධානී (Section Head) — අධීක්ෂණය කරන අංශ තෝරන්න:'
+                      : lang === 'ta'
+                        ? 'பிரிவுத் தலைவர் — மேற்பார்வையிடும் பிரிவுகளைத் தேர்ந்தெடுக்கவும்:'
+                        : 'Section Head — Select Branch(es) to Supervise:'}
+                  </p>
+                  <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+                    {CANONICAL_BRANCHES_10.map((br) => {
+                      const label = br.shortSi;
+                      const selected = editDesignations.includes(label) || editDesignations.includes(br.shortEn);
+                      return (
+                        <button
+                          key={br.key}
+                          type="button"
+                          onClick={() => toggleDesignation(label)}
+                          className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                            selected
+                              ? 'bg-amber-600 text-white border-amber-600'
+                              : 'bg-white/80 dark:bg-white/5 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-white/15 hover:bg-white dark:hover:bg-white/10'
+                          }`}
+                        >
+                          {br.code}. {lang === 'si' ? br.shortSi : lang === 'ta' ? br.shortTa : br.shortEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {editRoles.includes('SUBJECT_OFFICER') && (
                 <div className="p-4 glass-subtle rounded-xl space-y-3">

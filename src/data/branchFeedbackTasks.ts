@@ -93,7 +93,7 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
     { id: 'b08_5', si: 'ආපදා හා සුබසාධන සහන කටයුතු සම්බන්ධීකරණය', en: 'Disaster Relief & Welfare Field Coordination', ta: 'அனர்த்த நிவாரணம் மற்றும் நலன்புரி ஒருங்கிணைப்பு' },
     { id: 'b08_6', si: 'ග්‍රාම නිලධාරී පරිපාලන හා කාර්යාල සම්බන්ධීකරණ සේවා', en: 'Grama Niladhari Administrative Coordination', ta: 'கிராம உத்தியோகத்தர் நிர்வாக சேவைகள்' },
   ],
-  // 09. සමාජ සේවා අංශය (Built dynamically below combining 18 built-in + 9 extra = 27+ subjects)
+  // 09. සමාජ සේවා අංශය (Built dynamically below combining 18 built-in + 9 extra = 27 subjects)
   SOCIAL: [
     { id: 'soc_19', si: '19. ළමා හිමිකම් හා පරිවාස සේවා', en: '19. Child Rights & Probation Services', ta: '19. சிறுவர் உரிமை & நன்னடத்தை சேவை' },
     { id: 'soc_20', si: '20. වනිතා සංවර්ධන හා කාන්තා සුබසාධන', en: '20. Women Development & Welfare', ta: '20. மகளிர் அபிவிருத்தி மற்றும் நலன்புரி' },
@@ -101,8 +101,9 @@ export const STATIC_BRANCH_FEEDBACK_TASKS: Record<CanonicalBranchKey, BranchFeed
     { id: 'soc_22', si: '22. ග්‍රාමීය ආර්ථික සංවර්ධන හා ක්ෂුද්‍ර ව්‍යවසාය', en: '22. Rural Economic Development', ta: '22. கிராமிய பொருளாதார அபிவிருத்தி' },
     { id: 'soc_23', si: '23. ප්‍රාදේශීය ඒකාබද්ධතා හා සංඛ්‍යාලේඛන', en: '23. Regional Integration & Statistics', ta: '23. பிரதேச ஒருங்கிணைப்பு & புள்ளிவிவரம்' },
     { id: 'soc_24', si: '24. මහජනාධාර / වැඩිහිටි / ආබාධිත හා වකුගඩු ගෙවීම්', en: '24. Public Assistance, Elderly, Disability & Kidney Allowances', ta: '24. பொது உதவி, முதியோர், மாற்றுத்திறனாளி கொடுப்பனவு' },
-    { id: 'soc_26', si: '25. ජාතික භාෂා හා ප්‍රජා සංහිඳියා සේවා', en: '25. National Integration & Official Languages', ta: '25. தேசிய ஒருமைப்பாடு மற்றும் அரச கரும மொழிகள்' },
-    { id: 'soc_27', si: '26. අනෙකුත් සමාජ සුබසාධන හා සහන සේවා', en: '26. Other Social Welfare & Relief Services', ta: '26. பிற சமூக நலன்புரி சேவைகள்' },
+    { id: 'soc_25', si: '25. සමාජ ආරක්ෂණ හා ප්‍රතිලාභී පුනරුත්ථාපන සේවා', en: '25. Social Security & Beneficiary Rehabilitation', ta: '25. சமூகப் பாதுகாப்பு & புனர்வாழ்வு சேவைகள்' },
+    { id: 'soc_26', si: '26. ජාතික භාෂා හා ප්‍රජා සංහිඳියා සේවා', en: '26. National Integration & Official Languages', ta: '26. தேசிய ஒருமைப்பாடு மற்றும் அரச கரும மொழிகள்' },
+    { id: 'soc_27', si: '27. අනෙකුත් සමාජ සුබසාධන හා සහන සේවා', en: '27. Other Social Welfare & Relief Services', ta: '27. பிற சமூக நலன்புரி சேவைகள்' },
   ],
   // 10. විශ්‍රාම වැටුප් අංශය (Pensions)
   B09: [
