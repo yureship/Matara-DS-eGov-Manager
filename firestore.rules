@@ -182,7 +182,7 @@ service cloud.firestore {
           'canManageWelfare', 'canSyncSheets', 'canExportData',
           'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
           'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
-          'canManageHalls', 'canManageHallPayments',
+          'canManageHalls', 'canManageHallPayments', 'canManageTraining',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -253,6 +253,7 @@ service cloud.firestore {
         (!('canApproveMaintenancePayments' in data) || data.canApproveMaintenancePayments is bool) &&
         (!('canManageHalls' in data) || data.canManageHalls is bool) &&
         (!('canManageHallPayments' in data) || data.canManageHallPayments is bool) &&
+        (!('canManageTraining' in data) || data.canManageTraining is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -1727,7 +1728,8 @@ service cloud.firestore {
             (!('canHandleMaintenancePayments' in incoming()) || incoming().canHandleMaintenancePayments == false) &&
             (!('canApproveMaintenancePayments' in incoming()) || incoming().canApproveMaintenancePayments == false) &&
             (!('canManageHalls' in incoming()) || incoming().canManageHalls == false) &&
-            (!('canManageHallPayments' in incoming()) || incoming().canManageHallPayments == false)
+            (!('canManageHallPayments' in incoming()) || incoming().canManageHallPayments == false) &&
+            (!('canManageTraining' in incoming()) || incoming().canManageTraining == false)
           ) ||
           isSystemAdmin() ||
           isSuperAdmin()
@@ -1749,7 +1751,7 @@ service cloud.firestore {
               'canManageWelfare', 'canSyncSheets', 'canExportData',
               'canEditResourceProfile', 'canCompileAdminReport', 'canEditHrPlan', 'canManageOfficeOps', 'canEnterPostMail',
               'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
-              'canManageHalls', 'canManageHallPayments',
+              'canManageHalls', 'canManageHallPayments', 'canManageTraining',
               'updatedAt'
             ])
           ) ||
@@ -1757,7 +1759,7 @@ service cloud.firestore {
             isExecutiveStaff() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'maintenanceCategories', 'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
-              'canManageHalls', 'canManageHallPayments', 'updatedAt'
+              'canManageHalls', 'canManageHallPayments', 'canManageTraining', 'updatedAt'
             ])
           ) ||
           (
@@ -3536,6 +3538,50 @@ service cloud.firestore {
         incoming().history is list && incoming().history.size() <= 25 &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(ticketId) && canAdminDeleteInOffice();
+    }
+
+    // --- Collection 52: Staff Trainings & Hours ---
+    match /staff_trainings/{trainingId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && (existing().officeId == staffOfficeId() || existing().officerUid == request.auth.uid));
+      allow create: if isValidId(trainingId) && isSignedIn() &&
+        isValidId(incoming().officeId) &&
+        incoming().officerUid == request.auth.uid &&
+        reqStr(incoming(), 'title', 1, 200) &&
+        optStr(incoming(), 'provider', 180) &&
+        reqStr(incoming(), 'category', 1, 40) &&
+        reqStr(incoming(), 'startDate', 4, 20) &&
+        reqStr(incoming(), 'endDate', 4, 20) &&
+        incoming().hours is number && incoming().hours >= 0 && incoming().hours <= 2000 &&
+        incoming().status in ['completed', 'ongoing', 'planned'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(trainingId) && isSignedIn() &&
+        incoming().officeId == existing().officeId &&
+        incoming().officerUid == existing().officerUid &&
+        reqStr(incoming(), 'title', 1, 200) &&
+        incoming().hours is number && incoming().hours >= 0 && incoming().hours <= 2000 &&
+        incoming().status in ['completed', 'ongoing', 'planned'] &&
+        incoming().updatedAt == request.time &&
+        (existing().officerUid == request.auth.uid || canAdminDeleteInOffice() ||
+          (isActiveStaff() && existing().officeId == staffOfficeId() && staffDoc().get('canManageTraining', false) == true));
+      allow delete: if isValidId(trainingId) &&
+        (canAdminDeleteInOffice() || (isSignedIn() && existing().officerUid == request.auth.uid) ||
+          (isActiveStaff() && existing().officeId == staffOfficeId() && staffDoc().get('canManageTraining', false) == true));
+    }
+
+    // --- Collection 53: Birthday Wish Acknowledgements (from 2027-01-01) ---
+    match /birthday_wish_acks/{ackId} {
+      allow get: if isValidId(ackId) && isSignedIn() &&
+        (resource == null || existing().userUid == request.auth.uid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(ackId) && isSignedIn() &&
+        isValidId(incoming().officeId) &&
+        incoming().userUid == request.auth.uid &&
+        incoming().year is number && incoming().year >= 2027 && incoming().year <= 2100 &&
+        optStr(incoming(), 'dob', 20) &&
+        incoming().seenAt == request.time;
+      allow delete: if isValidId(ackId) && (isSuperAdmin() || isSystemAdmin());
     }
   }
 }

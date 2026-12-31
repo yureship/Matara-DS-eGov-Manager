@@ -1447,6 +1447,45 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ticketNo", "officeId", "subject", "description", "requesterName", "source", "status", "history", "createdAt", "updatedAt"]
+    },
+    "StaffTrainingRecord": {
+      "title": "StaffTrainingRecord",
+      "description": "Officer training program and hours record for analytics and reporting.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerNic": { "type": "string", "maxLength": 32 },
+        "branchId": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "provider": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "hours": { "type": "number", "minimum": 0, "maximum": 2000 },
+        "certificateRef": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["completed", "ongoing", "planned"] },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officerUid", "title", "category", "startDate", "endDate", "hours", "status", "createdAt", "updatedAt"]
+    },
+    "BirthdayWishAck": {
+      "title": "BirthdayWishAck",
+      "description": "Yearly acknowledgement of the officer birthday wishes banner starting 2027-01-01.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "year": { "type": "number", "minimum": 2027, "maximum": 2100 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "seenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "userUid", "year", "seenAt"]
     }
   },
   "firestore": {
@@ -1653,6 +1692,14 @@
     "/it_helpdesk_tickets/{ticketId}": {
       "schema": { "$ref": "#/entities/ItHelpdeskTicket" },
       "description": "IT Helpdesk support tickets, technician assignments, and resolution history."
+    },
+    "/staff_trainings/{trainingId}": {
+      "schema": { "$ref": "#/entities/StaffTrainingRecord" },
+      "description": "Staff training programs and hours submitted by officers for Training Officer analytics."
+    },
+    "/birthday_wish_acks/{ackId}": {
+      "schema": { "$ref": "#/entities/BirthdayWishAck" },
+      "description": "Per-officer yearly birthday wish acknowledgement records (active from 2027-01-01)."
     }
   }
 }
