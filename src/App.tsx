@@ -235,6 +235,7 @@ import { CustomerFeedbackWorkspace } from './components/CustomerFeedbackWorkspac
 import { DynamicFormsWorkspace } from './components/DynamicFormsWorkspace';
 import { ItHelpdeskWorkspace } from './components/ItHelpdeskWorkspace';
 import { BirthdayWishCard } from './components/BirthdayWishCard';
+import { AnnualMeetingScheduleCard } from './components/AnnualMeetingScheduleCard';
 import { StaffTrainingWorkspace } from './components/StaffTrainingWorkspace';
 import {
   buildBranchAssignmentFields,
@@ -2623,6 +2624,13 @@ function WorkspaceApp() {
                     officerName={currentOfficerName}
                     lang={lang}
                   />
+                  <AnnualMeetingScheduleCard
+                    officeId={identity.officeId}
+                    districtId={identity.districtId}
+                    userUid={user.uid}
+                    canEdit={showAdminTab || isExecutiveOversight}
+                    lang={lang}
+                  />
                   <DashboardAnalytics
                   currentUserUid={user.uid}
                   currentOfficerName={currentOfficerName}
@@ -3088,6 +3096,9 @@ function WorkspaceApp() {
                   currentUserBranchId={assignedBranches[0] || 'B01'}
                   staffMembers={staffMembers}
                   canManageAll={canManageAllTrainings}
+                  onUpdateStaff={
+                    showAdminTab || isExecutiveOversight ? handleUpdateStaff : undefined
+                  }
                 />
               )}
 

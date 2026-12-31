@@ -3872,6 +3872,8 @@ export function LeaveModuleWorkspace({
                 holidays={holidays}
                 currentUser={currentUser}
                 lang={lang}
+                officeId={officeId}
+                districtId={districtId}
               />
 
               {/* Live Annual Leave Chart */}
@@ -4533,6 +4535,8 @@ export function LeaveModuleWorkspace({
                 holidays={holidays}
                 currentUser={currentUser}
                 lang={lang}
+                officeId={officeId}
+                districtId={districtId}
               />
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">

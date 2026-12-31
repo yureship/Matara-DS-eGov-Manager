@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, UserCheck, Building2, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, CalendarClock, ChevronLeft, ChevronRight, UserCheck, Building2, Sparkles } from 'lucide-react';
 import type { Lang } from '../lib/i18n.ts';
 import {
   MONTH_NAMES_FULL,
@@ -12,12 +12,16 @@ import {
   trText,
 } from '../lib/i18n.ts';
 import type { HolidayEntry, LeaveRequest, StaffUser } from '../types/leave.ts';
+import { expandScheduleByIsoDate } from '../../../data/meetingSchedule2027';
+import { loadMeetingSchedule } from '../../../services/meetingScheduleService';
 
 interface DashboardLeaveCalendarProps {
   requests: LeaveRequest[];
   holidays: HolidayEntry[];
   currentUser: StaffUser;
   lang: Lang;
+  officeId?: string;
+  districtId?: string;
 }
 
 function pad2(n: number): string {
@@ -33,6 +37,8 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
   holidays,
   currentUser,
   lang,
+  officeId = 'MATARA_KS',
+  districtId = 'MATARA',
 }) => {
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
@@ -55,6 +61,24 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth());
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [scope, setScope] = useState<'ME' | 'OFFICE'>('ME');
+  const [meetingsByDate, setMeetingsByDate] = useState<
+    Map<string, Array<{ groupNo: string; committee: string; time: string }>>
+  >(() => new Map());
+
+  useEffect(() => {
+    let active = true;
+    loadMeetingSchedule(officeId, districtId, selectedYear)
+      .then((sched) => {
+        if (!active) return;
+        setMeetingsByDate(expandScheduleByIsoDate(sched));
+      })
+      .catch(() => {
+        if (active) setMeetingsByDate(new Map());
+      });
+    return () => {
+      active = false;
+    };
+  }, [officeId, districtId, selectedYear]);
 
   const canSeeOffice = currentUser.role !== 'USER';
 
@@ -159,11 +183,12 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
   const selectedDayInfo = useMemo(() => {
     const holiday = holidayMap.get(selectedDate);
     const events = monthLeavesByDate.get(selectedDate) || { personal: [], covering: [], office: [] };
+    const meetings = meetingsByDate.get(selectedDate) || [];
     const [yy, mm, dd] = selectedDate.split('-').map(Number);
     const dow = yy && mm && dd ? new Date(yy, mm - 1, dd).getDay() : 0;
     const isWeekend = dow === 0 || dow === 6;
-    return { holiday, events, isWeekend, dow };
-  }, [selectedDate, holidayMap, monthLeavesByDate]);
+    return { holiday, events, meetings, isWeekend, dow };
+  }, [selectedDate, holidayMap, monthLeavesByDate, meetingsByDate]);
 
   return (
     <section className="glass-surface rounded-2xl p-3 sm:p-6 space-y-4 sm:space-y-5">
@@ -309,6 +334,7 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
               const hasPersonal = (dayEvents?.personal.length || 0) > 0;
               const hasCovering = (dayEvents?.covering.length || 0) > 0;
               const hasOffice = (dayEvents?.office.length || 0) > 0;
+              const dayMeetings = meetingsByDate.get(iso) || [];
 
               return (
                 <button
@@ -337,11 +363,19 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
                     >
                       {dayNum}
                     </span>
-                    {holiday && (
-                      <span className="text-[9px] font-mono font-bold text-amber-800 dark:text-amber-300 uppercase">
-                        {holiday.category === 'POYA' ? 'POYA' : 'HOL'}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {dayMeetings.length > 0 && (
+                        <span
+                          className="w-2 h-2 rounded-full bg-violet-600 dark:bg-violet-400 shrink-0"
+                          title={dayMeetings.map((m) => `${m.committee} (${m.time})`).join(', ')}
+                        />
+                      )}
+                      {holiday && (
+                        <span className="text-[9px] font-mono font-bold text-amber-800 dark:text-amber-300 uppercase">
+                          {holiday.category === 'POYA' ? 'POYA' : 'HOL'}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-0.5 w-full mt-1">
@@ -379,6 +413,16 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
                         +{dayEvents!.office.length} {t(lang, 'officeLeaveLabel')}
                       </div>
                     )}
+
+                    {dayMeetings.length > 0 && (
+                      <div
+                        className="px-1 py-0.5 rounded text-[9px] font-semibold bg-violet-600/15 dark:bg-violet-500/25 text-violet-900 dark:text-violet-200 truncate"
+                        title={dayMeetings.map((m) => m.committee).join(', ')}
+                      >
+                        ● {dayMeetings.length}{' '}
+                        {lang === 'si' ? 'රැස්වීම්' : lang === 'ta' ? 'கூட்டம்' : 'mtg'}
+                      </div>
+                    )}
                   </div>
                 </button>
               );
@@ -402,6 +446,16 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 dark:bg-amber-400" />
               <span>{t(lang, 'publicHolidayLabel')}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-violet-600 dark:bg-violet-400" />
+              <span>
+                {lang === 'si'
+                  ? 'කාර්යාල රැස්වීම්'
+                  : lang === 'ta'
+                    ? 'அலுவலகக் கூட்டங்கள்'
+                    : 'Scheduled Meetings'}
+              </span>
             </span>
           </div>
         </div>
@@ -438,9 +492,40 @@ export const DashboardLeaveCalendar: React.FC<DashboardLeaveCalendarProps> = ({
             </div>
           )}
 
+          {selectedDayInfo.meetings.length > 0 && (
+            <div className="p-3 rounded-lg bg-violet-50/90 dark:bg-violet-950/45 border border-violet-200/80 dark:border-violet-400/35 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-900 dark:text-violet-200">
+                <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {lang === 'si'
+                    ? 'නියමිත රැස්වීම්'
+                    : lang === 'ta'
+                      ? 'திட்டமிடப்பட்ட கூட்டங்கள்'
+                      : 'Scheduled Meetings'}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {selectedDayInfo.meetings.map((m, idx) => (
+                  <div
+                    key={`${m.groupNo}-${m.committee}-${idx}`}
+                    className="rounded-md bg-white/80 dark:bg-slate-900/60 px-2.5 py-1.5 text-xs"
+                  >
+                    <p className="font-bold text-slate-900 dark:text-white leading-snug">
+                      {m.committee}
+                    </p>
+                    <p className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                      {m.time}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {selectedDayInfo.events.personal.length === 0 &&
           selectedDayInfo.events.covering.length === 0 &&
           selectedDayInfo.events.office.length === 0 &&
+          selectedDayInfo.meetings.length === 0 &&
           !selectedDayInfo.holiday ? (
             <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
               {t(lang, 'noEventsOnDate')}

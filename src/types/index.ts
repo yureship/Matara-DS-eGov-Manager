@@ -396,7 +396,7 @@ export interface GovernancePlanRecord {
   updatedAt?: unknown;
 }
 
-export type AdminReportStatus = 'draft' | 'submitted' | 'compiled' | 'final';
+export type AdminReportStatus = 'draft' | 'submitted' | 'returned' | 'compiled' | 'final';
 
 export interface AdminReportAssignedOfficer {
   uid: string;
@@ -404,20 +404,48 @@ export interface AdminReportAssignedOfficer {
   subPart?: string;
 }
 
+export interface AdminReportImageItem {
+  id: string;
+  url: string;
+  caption?: string;
+  topic?: string;
+}
+
+export interface AdminReportBlock {
+  id: string;
+  kind: 'text' | 'table' | 'image_group';
+  heading?: string;
+  text?: string;
+  columns?: SectionFieldDefinition[];
+  rows?: Array<Record<string, string>>;
+  topic?: string;
+  images?: AdminReportImageItem[];
+}
+
 export interface AdminReportChapter {
   id: string; // e.g. `${reportYear}_${chapterNo}`
   reportYear: string;
-  chapterNo: string; // '01'..'16'
+  chapterNo: string; // '01'..'47'
   chapterTitle: string;
   divisionName: string;
   narrativeText: string;
   columns: SectionFieldDefinition[];
   rows: Array<Record<string, string>>;
+  blocks?: AdminReportBlock[];
+  images?: AdminReportImageItem[];
   status: AdminReportStatus;
   assignedUid?: string;
   assignedName?: string;
   assignedUids?: string[];
   assignedOfficers?: AdminReportAssignedOfficer[];
+  submittedByUid?: string;
+  submittedByName?: string;
+  returnReason?: string;
+  qrVerifyCode?: string;
+  dsApprovedByUid?: string;
+  dsApprovedByName?: string;
+  dsApprovedByDesignation?: string;
+  dsApprovedAt?: string;
   updatedByUid: string;
   updatedByName: string;
   updatedByDesignation?: string;
@@ -433,9 +461,12 @@ export interface AdminReportChapterDef {
   titleEn: string;
   titleTa: string;
   divisionName: string;
+  groupLabelSi?: string;
   defaultColumns: SectionFieldDefinition[];
   starterNarrativeSi: string;
   starterRows: Array<Record<string, string>>;
+  starterImages?: AdminReportImageItem[];
+  starterBlocks?: AdminReportBlock[];
 }
 
 export interface OfficeDirectoryEntry {
@@ -767,9 +798,16 @@ export interface HallSpec {
   nameTa?: string;
   visibility: HallVisibility;
   capacity: number;
-  halfDayRateLkr: number;
-  fullDayRateLkr: number;
-  overtimeHourlyLkr: number;
+  halfDayRateLkr: number; // AC 4h
+  fullDayRateLkr: number; // AC 8h
+  overtimeHourlyLkr: number; // AC extra hour
+  halfDayNoAcRateLkr?: number; // Non-AC 4h
+  fullDayNoAcRateLkr?: number; // Non-AC 8h
+  overtimeNoAcHourlyLkr?: number; // Non-AC extra hour
+  projectorFeeLkr?: number;
+  oilLampFeeLkr?: number;
+  whiteboardFeeLkr?: number;
+  govtDiscountPercent?: number; // Default 50% for govt institutions
   securityDepositLkr: number;
   locationDesc?: string;
   facilities?: string;

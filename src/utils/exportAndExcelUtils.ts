@@ -375,40 +375,115 @@ export function exportAdminReportBookWordDoc(params: {
   officeTitle: string;
   chapters: AdminReportChapter[];
   compiledBy?: string;
+  dsApproval?: {
+    approvedByName?: string;
+    approvedByDesignation?: string;
+    approvedAt?: string;
+    qrVerifyCode?: string;
+  };
 }) {
-  const { filename, reportYear, officeTitle, chapters, compiledBy } = params;
+  const { filename, reportYear, officeTitle, chapters, compiledBy, dsApproval } = params;
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const resolveImgSrc = (url: string) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) return url;
+    return `${origin}${url.startsWith('/') ? '' : '/'}${url}`;
+  };
+
+  let estPage = 3;
   const tocRows = chapters
-    .map(
-      (ch) =>
-        `<li><strong>${escapeHtml(ch.chapterTitle)}</strong> &mdash; ${escapeHtml(
-          ch.divisionName
-        )} (${ch.rows.length} rows)</li>`
-    )
+    .map((ch) => {
+      const startPage = estPage;
+      const rowEst = Math.max(1, Math.ceil((ch.rows?.length || 0) / 22));
+      const blkEst = (ch.blocks?.length || 0) > 0 ? 1 : 0;
+      const imgEst = (ch.images?.length || 0) > 0 ? 1 : 0;
+      estPage += Math.max(1, rowEst + blkEst + imgEst);
+      return `<tr>
+        <td style="width:42px;text-align:center;font-weight:bold;">${escapeHtml(ch.chapterNo)}</td>
+        <td><strong>${escapeHtml(ch.chapterTitle)}</strong><br/><span style="color:#64748b;font-size:8.5pt;">${escapeHtml(ch.divisionName)}</span></td>
+        <td style="width:90px;text-align:center;">${ch.rows?.length || 0} rows / ${(ch.images?.length || 0)} img</td>
+        <td style="width:60px;text-align:center;font-weight:bold;">p. ${startPage}</td>
+      </tr>`;
+    })
     .join('');
+
+  const renderTable = (cols: SectionFieldDefinition[], rows: Array<Record<string, string>>) => {
+    if (!cols.length || !rows.length) return '';
+    return `<table>
+      <thead><tr>${cols.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${rows
+          .map(
+            (row) =>
+              `<tr>${cols
+                .map((c) => `<td>${escapeHtml(row[c.key] ?? row[c.label] ?? '')}</td>`)
+                .join('')}</tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>`;
+  };
 
   const chaptersHtml = chapters
     .map((ch) => {
       const cols = ch.columns || [];
       const tableHtml =
         cols.length > 0 && ch.rows.length > 0
-          ? `<table>
-              <thead><tr>${cols.map((c) => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
-              <tbody>
-                ${ch.rows
-                  .map(
-                    (row) =>
-                      `<tr>${cols
-                        .map((c) => `<td>${escapeHtml(row[c.key] ?? row[c.label] ?? '')}</td>`)
-                        .join('')}</tr>`
-                  )
-                  .join('')}
-              </tbody>
-            </table>`
-          : `<p style="color:#64748b;font-style:italic;">වගු දත්ත ඇතුළත් කර නොමැත.</p>`;
+          ? renderTable(cols, ch.rows)
+          : '';
+
+      const blocksHtml = (ch.blocks || [])
+        .map((blk) => {
+          const head = blk.heading ? `<h3 style="font-size:11pt;color:#065f46;margin:12px 0 4px 0;">${escapeHtml(blk.heading)}</h3>` : '';
+          if (blk.kind === 'text') {
+            return `${head}<div class="narrative">${escapeHtml(blk.text || '').replace(/\n/g, '<br/>')}</div>`;
+          }
+          if (blk.kind === 'table') {
+            return `${head}${renderTable(blk.columns || [], blk.rows || [])}`;
+          }
+          if (blk.kind === 'image_group') {
+            const imgs = (blk.images || [])
+              .map(
+                (im) => `<div style="margin:8px 0;text-align:center;">
+                  <img src="${escapeHtml(resolveImgSrc(im.url))}" style="max-width:95%;max-height:420px;border:1px solid #cbd5e1;" />
+                  ${im.caption ? `<p style="font-size:9pt;color:#475569;margin:3px 0;">${escapeHtml(im.caption)}</p>` : ''}
+                </div>`
+              )
+              .join('');
+            return `${head}${blk.topic ? `<p style="font-weight:bold;color:#047857;margin:6px 0 2px 0;">${escapeHtml(blk.topic)}</p>` : ''}${imgs}`;
+          }
+          return '';
+        })
+        .join('');
+
+      const imagesByTopic = new Map<string, typeof ch.images>();
+      (ch.images || []).forEach((im) => {
+        const key = (im.topic || 'රූප / සිතියම්').trim();
+        const arr = imagesByTopic.get(key) || [];
+        arr.push(im);
+        imagesByTopic.set(key, arr);
+      });
+      const imagesHtml = Array.from(imagesByTopic.entries())
+        .map(([topic, items]) => {
+          const body = (items || [])
+            .map(
+              (im) => `<div style="margin:8px 0;text-align:center;">
+                <img src="${escapeHtml(resolveImgSrc(im.url))}" style="max-width:95%;max-height:480px;border:1px solid #cbd5e1;" />
+                ${im.caption ? `<p style="font-size:9pt;color:#475569;margin:4px 0;">${escapeHtml(im.caption)}</p>` : ''}
+              </div>`
+            )
+            .join('');
+          return `<div style="margin-top:12px;"><h4 style="font-size:10.5pt;color:#065f46;margin:0 0 6px 0;">${escapeHtml(topic)}</h4>${body}</div>`;
+        })
+        .join('');
+
+      const emptyNote = !ch.narrativeText && !tableHtml && !blocksHtml && !imagesHtml
+        ? `<p style="color:#64748b;font-style:italic;">මෙම කොටස සඳහා දත්ත ඇතුළත් කර නොමැත.</p>`
+        : '';
 
       return `
         <div class="chapter-block">
-          <h2>${escapeHtml(ch.chapterTitle)}</h2>
+          <h2>${escapeHtml(ch.chapterNo)}. ${escapeHtml(ch.chapterTitle)}</h2>
           <p class="meta">${escapeHtml(ch.divisionName)} &nbsp;|&nbsp; Status: ${escapeHtml(
         ch.status.toUpperCase()
       )} &nbsp;|&nbsp; Updated by: ${escapeHtml(ch.updatedByName || '-')}</p>
@@ -418,10 +493,22 @@ export function exportAdminReportBookWordDoc(params: {
               : ''
           }
           ${tableHtml}
+          ${blocksHtml}
+          ${imagesHtml}
+          ${emptyNote}
         </div>
       `;
     })
     .join('<hr style="margin:24px 0;border:none;border-top:1px solid #cbd5e1;" />');
+
+  const approvalHtml = dsApproval?.qrVerifyCode
+    ? `<div style="margin-top:28px;border:2px solid #064e3b;padding:16px;background:#ecfdf5;page-break-inside:avoid;">
+        <p style="margin:0;font-weight:bold;color:#064e3b;">QR ඩිජිටල් අනුමත මුද්‍රාව (Divisional Secretariat Final Approval)</p>
+        <p style="margin:4px 0 0 0;font-size:9.5pt;">Verification Code: <strong>${escapeHtml(dsApproval.qrVerifyCode)}</strong></p>
+        <p style="margin:2px 0 0 0;font-size:9.5pt;">Approved By: <strong>${escapeHtml(dsApproval.approvedByName || '-')}</strong> (${escapeHtml(dsApproval.approvedByDesignation || '-')})</p>
+        <p style="margin:2px 0 0 0;font-size:9pt;color:#475569;">Date: ${escapeHtml((dsApproval.approvedAt || new Date().toISOString()).slice(0, 10))}</p>
+      </div>`
+    : '';
 
   const html = `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -432,12 +519,13 @@ export function exportAdminReportBookWordDoc(params: {
 <title>${escapeHtml(officeTitle)} - Annual Admin Report ${escapeHtml(reportYear)}</title>
 <style>
   body { font-family: 'Iskoola Pota', 'Noto Sans Sinhala', Arial, sans-serif; color: #06281e; margin: 28px; line-height: 1.5; }
-  .cover { text-align: center; border: 2px solid #064e3b; padding: 36px 24px; margin-bottom: 28px; background: #ecfdf5; }
-  h1 { font-size: 18pt; margin: 0 0 8px 0; color: #064e3b; }
+  .cover { text-align: center; border: 4px double #064e3b; padding: 64px 28px; margin-bottom: 32px; background: linear-gradient(180deg, #ecfdf5, #ffffff); page-break-after: always; }
+  .toc-page { page-break-after: always; }
+  h1 { font-size: 22pt; margin: 12px 0; color: #064e3b; }
   h2 { font-size: 13.5pt; margin: 18px 0 6px 0; color: #064e3b; border-bottom: 1.5px solid #059669; padding-bottom: 4px; }
-  .meta { font-size: 9pt; color: #475569; margin: 0 0 10px 0; }
+  .meta { font-size: 8.5pt; color: #475569; margin: 0 0 10px 0; }
   .narrative { font-size: 10.5pt; background: #f8fafc; padding: 10px 14px; border-left: 4px solid #059669; margin-bottom: 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 9pt; margin-top: 8px; }
   th { background-color: #064e3b; color: #ffffff; text-align: left; padding: 6px 8px; border: 1px solid #064e3b; }
   td { padding: 5px 8px; border: 1px solid #cbd5e1; vertical-align: top; }
   tr:nth-child(even) td { background-color: #f8fafc; }
@@ -445,16 +533,22 @@ export function exportAdminReportBookWordDoc(params: {
 </head>
 <body>
   <div class="cover">
-    <p style="font-size:11pt;font-weight:bold;margin:0;">MATARA DS e-GOV MANAGER</p>
+    <p style="font-size:11pt;letter-spacing:2px;font-weight:bold;color:#065f46;margin:0;">ශ්‍රී ලංකා ප්‍රජාතාන්ත්‍රික සමාජවාදී ජනරජය</p>
+    <p style="font-size:12pt;font-weight:bold;color:#047857;margin:8px 0 28px 0;">MATARA DS e-GOV MANAGER</p>
     <h1>${escapeHtml(officeTitle)}</h1>
-    <p style="font-size:15pt;font-weight:bold;color:#047857;margin:8px 0;">වාර්ෂික පාලන වාර්තාව — ${escapeHtml(reportYear)}</p>
-    <p style="font-size:10pt;color:#334155;">Annual Administration Report (Compiled Edition)</p>
-    <p style="font-size:9.5pt;color:#475569;">Compiled by: ${escapeHtml(compiledBy || 'Authorized Compiling Officer')} &nbsp;|&nbsp; Generated: ${new Date().toISOString().slice(0, 10)}</p>
+    <p style="font-size:20pt;font-weight:bold;color:#047857;margin:20px 0 8px 0;">වාර්ෂික පාලන වාර්තාව — ${escapeHtml(reportYear)}</p>
+    <p style="font-size:11.5pt;color:#334155;margin:0 0 36px 0;">Annual Administration Report &middot; ${chapters.length} Sections Edition</p>
+    <p style="font-size:9.5pt;color:#475569;">Compiled by: ${escapeHtml(compiledBy || 'Authorized Compiling Officer')}<br/>Generated: ${new Date().toISOString().slice(0, 10)}</p>
   </div>
-  <h2>පටුන (Table of Contents)</h2>
-  <ol>${tocRows}</ol>
-  <hr style="margin:24px 0;border:none;border-top:2px solid #064e3b;" />
+  <div class="toc-page">
+    <h2>පටුන (Table of Contents — ${chapters.length} Sections)</h2>
+    <table>
+      <thead><tr><th>No</th><th>කොටස / මාතෘකාව</th><th>අන්තර්ගතය</th><th>පිටුව (Est.)</th></tr></thead>
+      <tbody>${tocRows}</tbody>
+    </table>
+  </div>
   ${chaptersHtml}
+  ${approvalHtml}
 </body>
 </html>`;
 
