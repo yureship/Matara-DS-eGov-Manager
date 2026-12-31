@@ -32,6 +32,7 @@ import {
   listPublicHallAvailabilitySlots,
   listPublicHallsByLocation,
   lookupHallStatusIndex,
+  STANDARD_HALL_RATES,
   submitCitizenHallPayment,
   submitPublicHallReservation,
 } from '../services/hallReservationService';
@@ -135,6 +136,12 @@ export const PublicHallReservationView: React.FC<PublicHallReservationViewProps>
     return d.toISOString().slice(0, 10);
   });
   const [timeSlot, setTimeSlot] = useState<HallTimeSlot>('full_day');
+  const [acMode, setAcMode] = useState<'ac' | 'non_ac'>('ac');
+  const [extraHours, setExtraHours] = useState<number>(0);
+  const [useProjector, setUseProjector] = useState<boolean>(false);
+  const [useOilLamp, setUseOilLamp] = useState<boolean>(false);
+  const [useWhiteboard, setUseWhiteboard] = useState<boolean>(false);
+  const [isGovernmentOrg, setIsGovernmentOrg] = useState<boolean>(false);
   const [eventTitle, setEventTitle] = useState('');
   const [applicantName, setApplicantName] = useState('');
   const [applicantNic, setApplicantNic] = useState('');
@@ -269,9 +276,27 @@ export const PublicHallReservationView: React.FC<PublicHallReservationViewProps>
   }, [endDate, hallSlots, selectedHall, startDate, timeSlot]);
 
   const pricingPreview = useMemo(() => {
-    if (!selectedHall) return { days: 1, hallFeeLkr: 0, depositLkr: 0, totalBilledLkr: 0 };
-    return calculateHallPricing(selectedHall, startDate, endDate, timeSlot, false);
-  }, [endDate, selectedHall, startDate, timeSlot]);
+    if (!selectedHall) {
+      return {
+        days: 1,
+        baseHallFeeLkr: 0,
+        discountLkr: 0,
+        hallFeeLkr: 0,
+        extraHoursFeeLkr: 0,
+        equipmentFeeLkr: 0,
+        depositLkr: 0,
+        totalBilledLkr: 0,
+      };
+    }
+    return calculateHallPricing(selectedHall, startDate, endDate, timeSlot, false, {
+      acMode,
+      extraHours,
+      useProjector,
+      useOilLamp,
+      useWhiteboard,
+      isGovernmentOrg,
+    });
+  }, [acMode, endDate, extraHours, isGovernmentOrg, selectedHall, startDate, timeSlot, useOilLamp, useProjector, useWhiteboard]);
 
   const handleSubmitPublicBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,6 +331,14 @@ export const PublicHallReservationView: React.FC<PublicHallReservationViewProps>
         organizationOrBranch: organization,
         expectedAttendees: Number(expectedAttendees) || 10,
         purposeNotes,
+        pricingOptions: {
+          acMode,
+          extraHours,
+          useProjector,
+          useOilLamp,
+          useWhiteboard,
+          isGovernmentOrg,
+        },
       });
       setBookingSlipResult({
         refCode: res.refCode,
@@ -883,19 +916,31 @@ export const PublicHallReservationView: React.FC<PublicHallReservationViewProps>
                 </div>
 
                 <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 p-2.5 text-xs">
-                    <div>
-                      <p className="text-[10px] text-slate-500">{t(lang, 'අර්ධ දින', 'Half Day', 'அரை நாள்')}</p>
-                      <p className="font-bold">Rs. {fmtLkr(h.halfDayRateLkr)}</p>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-2.5 text-xs space-y-1.5">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <p className="text-[10px] text-slate-500">{t(lang, 'A/C පැය 4 / 8', 'A/C 4h / 8h', 'A/C 4h / 8h')}</p>
+                        <p className="font-bold">Rs. {fmtLkr(h.halfDayRateLkr)} / {fmtLkr(h.fullDayRateLkr)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500">{t(lang, 'Non-A/C පැය 4 / 8', 'Non-A/C 4h / 8h', 'Non-A/C 4h / 8h')}</p>
+                        <p className="font-bold">
+                          Rs. {fmtLkr(h.halfDayNoAcRateLkr ?? STANDARD_HALL_RATES.halfDayNoAcRateLkr)} / {fmtLkr(h.fullDayNoAcRateLkr ?? STANDARD_HALL_RATES.fullDayNoAcRateLkr)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500">{t(lang, 'තැන්පතු', 'Deposit', 'வைப்பு')}</p>
+                        <p className="font-bold">Rs. {fmtLkr(h.securityDepositLkr)}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-[10px] text-slate-500">{t(lang, 'පූර්ණ දින', 'Full Day', 'முழு நாள்')}</p>
-                      <p className="font-bold">Rs. {fmtLkr(h.fullDayRateLkr)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-slate-500">{t(lang, 'තැන්පතු', 'Deposit', 'வைப்பு')}</p>
-                      <p className="font-bold">Rs. {fmtLkr(h.securityDepositLkr)}</p>
-                    </div>
+                    <p className="text-[10px] text-slate-600 dark:text-slate-300 border-t border-slate-200/70 dark:border-slate-700/60 pt-1">
+                      {t(lang, 'Projector:', 'Projector:', 'Projector:')} Rs. {fmtLkr(h.projectorFeeLkr ?? STANDARD_HALL_RATES.projectorFeeLkr)} ·{' '}
+                      {t(lang, 'පොල් තෙල් පහන:', 'Oil Lamp:', 'விளக்கு:')} Rs. {fmtLkr(h.oilLampFeeLkr ?? STANDARD_HALL_RATES.oilLampFeeLkr)} ·{' '}
+                      Whiteboard: Rs. {fmtLkr(h.whiteboardFeeLkr ?? STANDARD_HALL_RATES.whiteboardFeeLkr)} ·{' '}
+                      <span className="font-bold text-teal-700 dark:text-teal-300">
+                        {t(lang, `රාජ්‍ය ආයතන ${h.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% වට්ටම`, `Govt ${h.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% off`, `அரசு ${h.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% தள்ளுபடி`)}
+                      </span>
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -1176,16 +1221,142 @@ export const PublicHallReservationView: React.FC<PublicHallReservationViewProps>
                   </label>
                 </div>
 
+                {/* A/C Mode, Extra Hours, Equipment & Govt Discount */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-3 space-y-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <span className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        {t(lang, 'වායුසමීකරණ තේරීම', 'A/C Selection', 'குளிரூட்டல் தேர்வு')}
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setAcMode('ac')}
+                          className={`rounded-lg py-1.5 px-2 font-bold border cursor-pointer ${
+                            acMode === 'ac'
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                          }`}
+                        >
+                          {t(lang, 'A/C සහිත', 'With A/C', 'A/C உடன்')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAcMode('non_ac')}
+                          className={`rounded-lg py-1.5 px-2 font-bold border cursor-pointer ${
+                            acMode === 'non_ac'
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                          }`}
+                        >
+                          {t(lang, 'Non-A/C', 'Non-A/C', 'Non-A/C')}
+                        </button>
+                      </div>
+                    </div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300">
+                      {t(
+                        lang,
+                        `අමතර පැය ගණන (Rs. ${acMode === 'ac' ? selectedHall.overtimeHourlyLkr : (selectedHall.overtimeNoAcHourlyLkr ?? STANDARD_HALL_RATES.overtimeNoAcHourlyLkr)}/පැය)`,
+                        `Extra Hours (Rs. ${acMode === 'ac' ? selectedHall.overtimeHourlyLkr : (selectedHall.overtimeNoAcHourlyLkr ?? STANDARD_HALL_RATES.overtimeNoAcHourlyLkr)}/hr)`,
+                        'மேலதிக மணி நேரம்'
+                      )}
+                      <input
+                        type="number"
+                        min={0}
+                        max={12}
+                        value={extraHours}
+                        onChange={(e) => setExtraHours(Math.max(0, Math.min(12, Number(e.target.value) || 0)))}
+                        className="mt-1 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useProjector}
+                        onChange={(e) => setUseProjector(e.target.checked)}
+                        className="rounded border-slate-300 text-teal-600"
+                      />
+                      <span>
+                        Projector (+Rs. {fmtLkr(selectedHall.projectorFeeLkr ?? STANDARD_HALL_RATES.projectorFeeLkr)})
+                      </span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useOilLamp}
+                        onChange={(e) => setUseOilLamp(e.target.checked)}
+                        className="rounded border-slate-300 text-teal-600"
+                      />
+                      <span>
+                        {t(lang, 'පොල් තෙල් පහන', 'Oil Lamp', 'குத்துவிளக்கு')} (+Rs. {fmtLkr(selectedHall.oilLampFeeLkr ?? STANDARD_HALL_RATES.oilLampFeeLkr)})
+                      </span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useWhiteboard}
+                        onChange={(e) => setUseWhiteboard(e.target.checked)}
+                        className="rounded border-slate-300 text-teal-600"
+                      />
+                      <span>
+                        Whiteboard (+Rs. {fmtLkr(selectedHall.whiteboardFeeLkr ?? STANDARD_HALL_RATES.whiteboardFeeLkr)})
+                      </span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 font-bold text-teal-800 dark:text-teal-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isGovernmentOrg}
+                        onChange={(e) => setIsGovernmentOrg(e.target.checked)}
+                        className="rounded border-teal-400 text-teal-600"
+                      />
+                      <span>
+                        {t(
+                          lang,
+                          `රාජ්‍ය ආයතනයක් (${selectedHall.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% වට්ටම)`,
+                          `Government Institution (${selectedHall.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% off hall fee)`,
+                          `அரசு நிறுவனம் (${selectedHall.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% தள்ளுபடி)`
+                        )}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
                 {/* Live Pricing Box */}
-                <div className="rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    {t(lang, `දින ${pricingPreview.days}`, `${pricingPreview.days} Day(s)`, `${pricingPreview.days} நாள்`)} ·{' '}
-                    {t(lang, 'ශාලා ගාස්තුව:', 'Hall Fee:', 'கட்டணம்:')} <strong>LKR {fmtLkr(pricingPreview.hallFeeLkr)}</strong> +{' '}
-                    {t(lang, 'තැන්පතුව:', 'Deposit:', 'வைப்பு:')} <strong>LKR {fmtLkr(pricingPreview.depositLkr)}</strong>
-                  </span>
-                  <span className="text-sm font-extrabold text-teal-800 dark:text-teal-200">
-                    {t(lang, 'මුළු ගාස්තුව:', 'Total:', 'மொத்தம்:')} LKR {fmtLkr(pricingPreview.totalBilledLkr)}
-                  </span>
+                <div className="rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 p-3 text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {t(lang, `දින ${pricingPreview.days}`, `${pricingPreview.days} Day(s)`, `${pricingPreview.days} நாள்`)} ·{' '}
+                      {acMode === 'ac' ? 'A/C' : 'Non-A/C'} ·{' '}
+                      {t(lang, 'ශාලා ගාස්තුව:', 'Hall Fee:', 'கட்டணம்:')}{' '}
+                      <strong>LKR {fmtLkr(pricingPreview.hallFeeLkr)}</strong>
+                      {pricingPreview.discountLkr > 0 && (
+                        <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                          {' '}(-{fmtLkr(pricingPreview.discountLkr)})
+                        </span>
+                      )}
+                      {pricingPreview.extraHoursFeeLkr > 0 && (
+                        <> + {t(lang, 'අමතර පැය:', 'Extra:', 'மேலதிக:')} <strong>{fmtLkr(pricingPreview.extraHoursFeeLkr)}</strong></>
+                      )}
+                      {pricingPreview.equipmentFeeLkr > 0 && (
+                        <> + {t(lang, 'උපකරණ:', 'Equipment:', 'உபகரணம்:')} <strong>{fmtLkr(pricingPreview.equipmentFeeLkr)}</strong></>
+                      )}
+                      {' '}+ {t(lang, 'තැන්පතුව:', 'Deposit:', 'வைப்பு:')} <strong>LKR {fmtLkr(pricingPreview.depositLkr)}</strong>
+                    </span>
+                    <span className="text-sm font-extrabold text-teal-800 dark:text-teal-200">
+                      {t(lang, 'මුළු ගාස්තුව:', 'Total:', 'மொத்தம்:')} LKR {fmtLkr(pricingPreview.totalBilledLkr)}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-400">
+                    {t(
+                      lang,
+                      '* ආරක්ෂක තැන්පතුව උත්සවය අවසන් වී ශාලාව පරීක්ෂා කිරීමෙන් පසු ආපසු ගෙවනු ලැබේ.',
+                      '* Security deposit is refundable after post-event inspection.',
+                      '* பாதுகாப்பு வைப்பு நிகழ்ச்சிக்குப் பிறகு திருப்பித் தரப்படும்.'
+                    )}
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

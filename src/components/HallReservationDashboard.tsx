@@ -49,6 +49,7 @@ import {
   listStaffHallReservations,
   listStaffHalls,
   saveHallSpec,
+  STANDARD_HALL_RATES,
   updateHallReservationWorkflow,
   verifyHallPaymentBySubjectOfficer,
 } from '../services/hallReservationService';
@@ -231,10 +232,17 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
   const [hallNameTa, setHallNameTa] = useState('');
   const [hallVisibility, setHallVisibility] = useState<HallVisibility>('public_and_official');
   const [hallCapacity, setHallCapacity] = useState('100');
-  const [hallHalfDayRate, setHallHalfDayRate] = useState('10000');
-  const [hallFullDayRate, setHallFullDayRate] = useState('18000');
-  const [hallOvertimeRate, setHallOvertimeRate] = useState('2500');
-  const [hallDeposit, setHallDeposit] = useState('5000');
+  const [hallHalfDayRate, setHallHalfDayRate] = useState(String(STANDARD_HALL_RATES.halfDayRateLkr));
+  const [hallFullDayRate, setHallFullDayRate] = useState(String(STANDARD_HALL_RATES.fullDayRateLkr));
+  const [hallOvertimeRate, setHallOvertimeRate] = useState(String(STANDARD_HALL_RATES.overtimeHourlyLkr));
+  const [hallHalfDayNoAcRate, setHallHalfDayNoAcRate] = useState(String(STANDARD_HALL_RATES.halfDayNoAcRateLkr));
+  const [hallFullDayNoAcRate, setHallFullDayNoAcRate] = useState(String(STANDARD_HALL_RATES.fullDayNoAcRateLkr));
+  const [hallOvertimeNoAcRate, setHallOvertimeNoAcRate] = useState(String(STANDARD_HALL_RATES.overtimeNoAcHourlyLkr));
+  const [hallProjectorFee, setHallProjectorFee] = useState(String(STANDARD_HALL_RATES.projectorFeeLkr));
+  const [hallOilLampFee, setHallOilLampFee] = useState(String(STANDARD_HALL_RATES.oilLampFeeLkr));
+  const [hallWhiteboardFee, setHallWhiteboardFee] = useState(String(STANDARD_HALL_RATES.whiteboardFeeLkr));
+  const [hallGovtDiscount, setHallGovtDiscount] = useState(String(STANDARD_HALL_RATES.govtDiscountPercent));
+  const [hallDeposit, setHallDeposit] = useState(String(STANDARD_HALL_RATES.securityDepositLkr));
   const [hallLocationDesc, setHallLocationDesc] = useState('');
   const [hallFacilities, setHallFacilities] = useState('');
   const [hallBankInfo, setHallBankInfo] = useState('');
@@ -375,6 +383,20 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
     }
   };
 
+  const applyStandardRateCard = () => {
+    setHallHalfDayRate(String(STANDARD_HALL_RATES.halfDayRateLkr));
+    setHallFullDayRate(String(STANDARD_HALL_RATES.fullDayRateLkr));
+    setHallOvertimeRate(String(STANDARD_HALL_RATES.overtimeHourlyLkr));
+    setHallHalfDayNoAcRate(String(STANDARD_HALL_RATES.halfDayNoAcRateLkr));
+    setHallFullDayNoAcRate(String(STANDARD_HALL_RATES.fullDayNoAcRateLkr));
+    setHallOvertimeNoAcRate(String(STANDARD_HALL_RATES.overtimeNoAcHourlyLkr));
+    setHallProjectorFee(String(STANDARD_HALL_RATES.projectorFeeLkr));
+    setHallOilLampFee(String(STANDARD_HALL_RATES.oilLampFeeLkr));
+    setHallWhiteboardFee(String(STANDARD_HALL_RATES.whiteboardFeeLkr));
+    setHallDeposit(String(STANDARD_HALL_RATES.securityDepositLkr));
+    setHallGovtDiscount(String(STANDARD_HALL_RATES.govtDiscountPercent));
+  };
+
   const openNewHallForm = () => {
     setEditingHallId(undefined);
     setHallCode('');
@@ -383,10 +405,7 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
     setHallNameTa('');
     setHallVisibility('public_and_official');
     setHallCapacity('150');
-    setHallHalfDayRate('10000');
-    setHallFullDayRate('18000');
-    setHallOvertimeRate('2500');
-    setHallDeposit('5000');
+    applyStandardRateCard();
     setHallLocationDesc('');
     setHallFacilities('');
     setHallBankInfo('');
@@ -407,6 +426,13 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
     setHallHalfDayRate(String(h.halfDayRateLkr));
     setHallFullDayRate(String(h.fullDayRateLkr));
     setHallOvertimeRate(String(h.overtimeHourlyLkr));
+    setHallHalfDayNoAcRate(String(h.halfDayNoAcRateLkr ?? STANDARD_HALL_RATES.halfDayNoAcRateLkr));
+    setHallFullDayNoAcRate(String(h.fullDayNoAcRateLkr ?? STANDARD_HALL_RATES.fullDayNoAcRateLkr));
+    setHallOvertimeNoAcRate(String(h.overtimeNoAcHourlyLkr ?? STANDARD_HALL_RATES.overtimeNoAcHourlyLkr));
+    setHallProjectorFee(String(h.projectorFeeLkr ?? STANDARD_HALL_RATES.projectorFeeLkr));
+    setHallOilLampFee(String(h.oilLampFeeLkr ?? STANDARD_HALL_RATES.oilLampFeeLkr));
+    setHallWhiteboardFee(String(h.whiteboardFeeLkr ?? STANDARD_HALL_RATES.whiteboardFeeLkr));
+    setHallGovtDiscount(String(h.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent));
     setHallDeposit(String(h.securityDepositLkr));
     setHallLocationDesc(h.locationDesc || '');
     setHallFacilities(h.facilities || '');
@@ -440,6 +466,13 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
           fullDayRateLkr: Number(hallFullDayRate) || 0,
           overtimeHourlyLkr: Number(hallOvertimeRate) || 0,
           securityDepositLkr: Number(hallDeposit) || 0,
+          halfDayNoAcRateLkr: Number(hallHalfDayNoAcRate) || 0,
+          fullDayNoAcRateLkr: Number(hallFullDayNoAcRate) || 0,
+          overtimeNoAcHourlyLkr: Number(hallOvertimeNoAcRate) || 0,
+          projectorFeeLkr: Number(hallProjectorFee) || 0,
+          oilLampFeeLkr: Number(hallOilLampFee) || 0,
+          whiteboardFeeLkr: Number(hallWhiteboardFee) || 0,
+          govtDiscountPercent: Number(hallGovtDiscount) || 0,
           locationDesc: hallLocationDesc,
           facilities: hallFacilities,
           bankInstructions: hallBankInfo,
@@ -1080,15 +1113,24 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
 
           {showHallForm && (
             <form onSubmit={handleSaveHall} className="rounded-2xl border border-teal-200 dark:border-teal-800 bg-white/90 dark:bg-slate-900/80 p-5 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   {editingHallId
                     ? t(lang, 'ශාලා විස්තර සංස්කරණය', 'Edit Hall Details', 'மண்டப விவரங்களைத் திருத்து')
                     : t(lang, 'නව ශාලාවක් ලියාපදිංචි කරන්න', 'Register New Hall / Auditorium', 'புதிய மண்டபத்தைப் பதிவுசெய்')}
                 </h3>
-                <button type="button" onClick={() => setShowHallForm(false)} className="text-slate-500 hover:text-slate-800 cursor-pointer">
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={applyStandardRateCard}
+                    className="rounded-lg border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/50 px-3 py-1 text-[11px] font-bold text-teal-800 dark:text-teal-200 hover:bg-teal-100 cursor-pointer"
+                  >
+                    {t(lang, 'සම්මත ගාස්තු යොදන්න', 'Apply Standard Rate Card', 'நிலையான கட்டணத்தை இடு')}
+                  </button>
+                  <button type="button" onClick={() => setShowHallForm(false)} className="text-slate-500 hover:text-slate-800 cursor-pointer">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1182,49 +1224,134 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
                 </label>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {t(lang, 'අර්ධ දින ගාස්තුව (රු.)', 'Half-Day Rate (LKR)', 'அரை நாள் கட்டணம் (LKR)')}
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={hallHalfDayRate}
-                    onChange={(e) => setHallHalfDayRate(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                  />
-                </label>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {t(lang, 'පූර්ණ දින ගාස්තුව (රු.)', 'Full-Day Rate (LKR)', 'முழு நாள் கட்டணம் (LKR)')}
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={hallFullDayRate}
-                    onChange={(e) => setHallFullDayRate(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                  />
-                </label>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {t(lang, 'අමතර පැය ගාස්තුව (රු.)', 'Overtime / Hr (LKR)', 'மேலதிக மணி கட்டணம் (LKR)')}
-                  <input
-                    type="number"
-                    min={0}
-                    value={hallOvertimeRate}
-                    onChange={(e) => setHallOvertimeRate(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                  />
-                </label>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  {t(lang, 'ආරක්ෂක තැන්පතුව (රු.)', 'Security Deposit (LKR)', 'பாதுகாப்பு வைப்பு (LKR)')}
-                  <input
-                    type="number"
-                    min={0}
-                    value={hallDeposit}
-                    onChange={(e) => setHallDeposit(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                  />
-                </label>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/60 dark:bg-slate-950/40 p-3 space-y-3">
+                <p className="text-[11px] font-extrabold text-teal-700 dark:text-teal-300 uppercase tracking-wide">
+                  {t(lang, 'වායුසමීකරණ (A/C) සහිත ගාස්තු', 'A/C Hall Rates (LKR)', 'குளிரூட்டப்பட்ட (A/C) கட்டணங்கள்')}
+                </p>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'A/C පැය 4 (අර්ධ දින)', 'A/C Half-Day 4h (LKR)', 'A/C 4 மணி (LKR)')}
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={hallHalfDayRate}
+                      onChange={(e) => setHallHalfDayRate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'A/C පැය 8 (පූර්ණ දින)', 'A/C Full-Day 8h (LKR)', 'A/C 8 மணி (LKR)')}
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={hallFullDayRate}
+                      onChange={(e) => setHallFullDayRate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'A/C අමතර පැයකට', 'A/C Extra / Hr (LKR)', 'A/C மேலதிக மணி')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallOvertimeRate}
+                      onChange={(e) => setHallOvertimeRate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'ආපසු ගෙවන තැන්පතුව', 'Refundable Deposit (LKR)', 'பாதுகாப்பு வைப்பு (LKR)')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallDeposit}
+                      onChange={(e) => setHallDeposit(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+
+                <p className="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wide pt-1">
+                  {t(lang, 'වායුසමීකරණ රහිත (Non-A/C) සහ උපකරණ ගාස්තු', 'Non-A/C Rates, Equipment & Govt Discount', 'Non-A/C, உபகரண & அரசு தள்ளுபடி')}
+                </p>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'Non-A/C පැය 4', 'Non-A/C Half-Day 4h', 'Non-A/C 4 மணி')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallHalfDayNoAcRate}
+                      onChange={(e) => setHallHalfDayNoAcRate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'Non-A/C පැය 8', 'Non-A/C Full-Day 8h', 'Non-A/C 8 மணி')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallFullDayNoAcRate}
+                      onChange={(e) => setHallFullDayNoAcRate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'Non-A/C අමතර පැය', 'Non-A/C Extra / Hr', 'Non-A/C மேலதிக மணி')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallOvertimeNoAcRate}
+                      onChange={(e) => setHallOvertimeNoAcRate(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'රාජ්‍ය ආයතන වට්ටම (%)', 'Govt Discount (%)', 'அரசு தள்ளுபடி (%)')}
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={hallGovtDiscount}
+                      onChange={(e) => setHallGovtDiscount(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'Projector ගාස්තුව (රු.)', 'Projector Fee (LKR)', 'Projector கட்டணம்')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallProjectorFee}
+                      onChange={(e) => setHallProjectorFee(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'පොල් තෙල් පහන (රු.)', 'Oil Lamp Fee (LKR)', 'குத்துவிளக்கு கட்டணம்')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallOilLampFee}
+                      onChange={(e) => setHallOilLampFee(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {t(lang, 'Whiteboard ගාස්තුව (රු.)', 'Whiteboard Fee (LKR)', 'Whiteboard கட்டணம்')}
+                    <input
+                      type="number"
+                      min={0}
+                      value={hallWhiteboardFee}
+                      onChange={(e) => setHallWhiteboardFee(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1380,19 +1507,28 @@ export const HallReservationDashboard: React.FC<HallReservationDashboardProps> =
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 text-xs">
-                    <div>
-                      <p className="text-[10px] text-slate-500">{t(lang, 'අර්ධ දිනය', 'Half Day', 'அரை நாள்')}</p>
-                      <p className="font-bold text-slate-900 dark:text-white">LKR {formatLkr(h.halfDayRateLkr)}</p>
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 text-xs space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <p className="text-[10px] text-slate-500">{t(lang, 'A/C පැය 4 / 8', 'A/C 4h / 8h', 'A/C 4h / 8h')}</p>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {formatLkr(h.halfDayRateLkr)} / {formatLkr(h.fullDayRateLkr)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500">{t(lang, 'Non-A/C පැය 4 / 8', 'Non-A/C 4h / 8h', 'Non-A/C 4h / 8h')}</p>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          {formatLkr(h.halfDayNoAcRateLkr ?? STANDARD_HALL_RATES.halfDayNoAcRateLkr)} / {formatLkr(h.fullDayNoAcRateLkr ?? STANDARD_HALL_RATES.fullDayNoAcRateLkr)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500">{t(lang, 'තැන්පතුව', 'Deposit', 'வைப்பு')}</p>
+                        <p className="font-bold text-slate-900 dark:text-white">LKR {formatLkr(h.securityDepositLkr)}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-[10px] text-slate-500">{t(lang, 'පූර්ණ දිනය', 'Full Day', 'முழு நாள்')}</p>
-                      <p className="font-bold text-slate-900 dark:text-white">LKR {formatLkr(h.fullDayRateLkr)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-slate-500">{t(lang, 'තැන්පතුව', 'Deposit', 'வைப்பு')}</p>
-                      <p className="font-bold text-slate-900 dark:text-white">LKR {formatLkr(h.securityDepositLkr)}</p>
-                    </div>
+                    <p className="text-[10px] text-slate-600 dark:text-slate-300 border-t border-slate-200/70 dark:border-slate-700/60 pt-1.5">
+                      {t(lang, 'අමතර පැය:', 'Extra/hr:', 'மேலதிக மணி:')} A/C Rs.{formatLkr(h.overtimeHourlyLkr)} · Non-A/C Rs.{formatLkr(h.overtimeNoAcHourlyLkr ?? STANDARD_HALL_RATES.overtimeNoAcHourlyLkr)} · Projector Rs.{formatLkr(h.projectorFeeLkr ?? STANDARD_HALL_RATES.projectorFeeLkr)} · {t(lang, 'පහන', 'Oil Lamp', 'விளக்கு')} Rs.{formatLkr(h.oilLampFeeLkr ?? STANDARD_HALL_RATES.oilLampFeeLkr)} · Whiteboard Rs.{formatLkr(h.whiteboardFeeLkr ?? STANDARD_HALL_RATES.whiteboardFeeLkr)} · {t(lang, 'රාජ්‍ය ආයතන', 'Govt', 'அரசு')} {h.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% {t(lang, 'වට්ටම', 'off', 'தள்ளுபடி')}
+                    </p>
                   </div>
 
                   {h.facilities && (

@@ -2,24 +2,32 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BarChart3,
+  CalendarDays,
   Clock,
   GraduationCap,
   Plus,
   Printer,
   Search,
   Trash2,
+  Upload,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import type { AppLanguage, StaffMember } from '../types';
 import { CANONICAL_BRANCHES_10 } from '../utils/canonicalBranches';
+import { extractPdfTextLines } from '../utils/pdfAutofill';
 import { t } from '../utils/i18n';
 import {
   TRAINING_CATEGORIES,
   deleteStaffTraining,
+  deleteTrainingPlan,
   listOfficeTrainings,
+  listTrainingPlans,
   saveStaffTraining,
+  saveTrainingPlan,
   type StaffTrainingRecord,
+  type TrainingPlanItem,
   type TrainingStatus,
 } from '../services/staffTrainingService';
 
@@ -34,6 +42,7 @@ interface StaffTrainingWorkspaceProps {
   currentUserBranchId?: string;
   staffMembers: StaffMember[];
   canManageAll: boolean;
+  onUpdateStaff?: (uid: string, updates: { canManageTraining?: boolean }) => Promise<void>;
 }
 
 function getCategoryLabel(key: string, lang: AppLanguage): string {
@@ -58,12 +67,35 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
   currentUserBranchId = 'B01',
   staffMembers,
   canManageAll,
+  onUpdateStaff,
 }) => {
   const [records, setRecords] = useState<StaffTrainingRecord[]>([]);
+  const [plans, setPlans] = useState<TrainingPlanItem[]>([]);
+  const [planYear, setPlanYear] = useState<string>('2027');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'my' | 'all' | 'analytics'>(canManageAll ? 'analytics' : 'my');
+  const [notice, setNotice] = useState('');
+  const [tab, setTab] = useState<'my' | 'all' | 'analytics' | 'plan'>(canManageAll ? 'analytics' : 'my');
   const [showForm, setShowForm] = useState(false);
+
+  // Training Subject Officer appointment
+  const [showOfficerAssign, setShowOfficerAssign] = useState(false);
+  const [assignOfficerQuery, setAssignOfficerQuery] = useState('');
+  const [assignBusyUid, setAssignBusyUid] = useState('');
+
+  // Individual Officer Profile Modal
+  const [profileOfficerUid, setProfileOfficerUid] = useState<string | null>(null);
+
+  // Annual Training Plan Form
+  const [showPlanForm, setShowPlanForm] = useState(false);
+  const [planTitle, setPlanTitle] = useState('');
+  const [planTargetGroup, setPlanTargetGroup] = useState('');
+  const [planQuarter, setPlanQuarter] = useState<'Q1' | 'Q2' | 'Q3' | 'Q4'>('Q1');
+  const [planProvider, setPlanProvider] = useState('');
+  const [planParticipants, setPlanParticipants] = useState('25');
+  const [planBudget, setPlanBudget] = useState('0');
+  const [planStatus, setPlanStatus] = useState<TrainingStatus>('planned');
+  const [planNotes, setPlanNotes] = useState('');
 
   // Filters
   const [searchQ, setSearchQ] = useState('');
@@ -90,14 +122,18 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
     setLoading(true);
     setError('');
     try {
-      const list = await listOfficeTrainings(officeId, canManageAll ? undefined : currentUserUid);
+      const [list, planList] = await Promise.all([
+        listOfficeTrainings(officeId, canManageAll ? undefined : currentUserUid),
+        listTrainingPlans(officeId, planYear).catch(() => []),
+      ]);
       setRecords(list);
+      setPlans(planList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load training records.');
     } finally {
       setLoading(false);
     }
-  }, [officeId, canManageAll, currentUserUid]);
+  }, [officeId, canManageAll, currentUserUid, planYear]);
 
   useEffect(() => {
     loadData();
@@ -272,6 +308,16 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onUpdateStaff && (
+            <button
+              type="button"
+              onClick={() => setShowOfficerAssign((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4" />
+              <span>{t(lang, 'පුහුණු නිලධාරී පත් කිරීම', 'Appoint Training Officer', 'பயிற்சி அதிகாரி')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -294,6 +340,76 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* Appoint Training Subject Officer Drawer */}
+      {showOfficerAssign && onUpdateStaff && (
+        <div className="glass-card rounded-2xl p-4 space-y-3 no-print border border-emerald-400/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-extrabold text-emerald-950 dark:text-emerald-100">
+                {t(lang, 'පුහුණු විෂය නිලධාරී පත් කිරීම (canManageTraining)', 'Appoint Training Subject Officer', 'பயிற்சி விடய அதிகாரி நியமனம்')}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {t(lang, 'පත් කළ නිලධාරියාට සියලු පුහුණු වාර්තා සහ වාර්ෂික පුහුණු සැලැස්ම කළමනාකරණය කළ හැක.', 'Appointed officers can manage all staff trainings and the Annual Training Plan.', 'அனைத்து பயிற்சிப் பதிவுகளையும் நிர்வகிக்க முடியும்.')}
+              </p>
+            </div>
+            <button type="button" onClick={() => setShowOfficerAssign(false)} className="p-1 text-slate-500 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <input
+            type="text"
+            value={assignOfficerQuery}
+            onChange={(e) => setAssignOfficerQuery(e.target.value)}
+            placeholder={t(lang, 'නම හෝ NIC සොයන්න...', 'Search officer by name or NIC...', 'தேடுக...')}
+            className="glass-input w-full sm:w-80 px-3 py-1.5 rounded-xl text-xs"
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
+            {staffMembers
+              .filter((s) => s.status === 'active')
+              .filter((s) => {
+                const q = assignOfficerQuery.trim().toLowerCase();
+                if (!q) return true;
+                return `${s.displayName} ${s.nic || ''} ${s.designation || ''}`.toLowerCase().includes(q);
+              })
+              .map((s) => {
+                const activeFlag = Boolean(s.canManageTraining);
+                return (
+                  <div key={s.uid} className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold truncate">{s.displayName}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{s.designation} {s.nic ? `· ${s.nic}` : ''}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={assignBusyUid === s.uid}
+                      onClick={async () => {
+                        setAssignBusyUid(s.uid);
+                        try {
+                          await onUpdateStaff(s.uid, { canManageTraining: !activeFlag });
+                          setNotice(
+                            !activeFlag
+                              ? t(lang, `${s.displayName} පුහුණු විෂය නිලධාරියා ලෙස පත් කරන ලදී.`, `${s.displayName} appointed as Training Officer.`, `${s.displayName} நியமிக்கப்பட்டார்.`)
+                              : t(lang, `${s.displayName} ගේ පුහුණු අවසරය ඉවත් කරන ලදී.`, `Removed Training Officer permission from ${s.displayName}.`, `அனுமதி நீக்கப்பட்டது.`)
+                          );
+                        } finally {
+                          setAssignBusyUid('');
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer ${
+                        activeFlag
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100'
+                      }`}
+                    >
+                      {activeFlag ? t(lang, 'පත් කර ඇත ✓', 'Appointed ✓', 'நியமிக்கப்பட்டது') : t(lang, 'පත් කරන්න', 'Appoint', 'நியமி')}
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
       {/* Print Header */}
       <div className="hidden print:block mb-4 border-b pb-3">
         <h2 className="text-base font-bold">{officeName} — Staff Training & Hours Report</h2>
@@ -305,6 +421,13 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-xs text-rose-800 dark:text-rose-200 font-medium no-print">
           {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-xs text-emerald-900 dark:text-emerald-200 font-medium flex items-center justify-between no-print">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice('')} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
@@ -353,7 +476,167 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
             {records.filter((r) => r.officerUid === currentUserUid).length})
           </span>
         </button>
+        <button
+          type="button"
+          onClick={() => setTab('plan')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            tab === 'plan'
+              ? 'bg-purple-700 text-white'
+              : 'glass-card text-slate-700 dark:text-slate-200'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5" />
+          <span>{t(lang, 'වාර්ෂික පුහුණු සැලැස්ම', 'Annual Training Plan', 'வருடாந்த பயிற்சித் திட்டம்')} ({plans.length})</span>
+        </button>
       </div>
+
+      {/* Annual Training Plan Tab */}
+      {tab === 'plan' && (
+        <div className="space-y-4">
+          <div className="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-extrabold">{t(lang, 'වර්ෂය:', 'Plan Year:', 'ஆண்டு:')}</span>
+              <select
+                value={planYear}
+                onChange={(e) => setPlanYear(e.target.value)}
+                className="glass-input px-3 py-1.5 rounded-xl text-xs font-bold font-mono-tabular"
+              >
+                {['2025', '2026', '2027', '2028'].map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+            {canManageAll && (
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'PDF Upload / Auto-Fill', 'Upload Plan PDF', 'PDF பதிவேற்று')}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setSaving(true);
+                      try {
+                        const extracted = await extractPdfTextLines(file, 15);
+                        const added: string[] = [];
+                        for (const line of extracted.lines.slice(0, 40)) {
+                          const parts = line.split(/\t|\||\s{2,}/).map((p) => p.trim()).filter(Boolean);
+                          if (parts.length >= 2 && parts[0].length >= 4) {
+                            const qMatch = line.match(/Q[1-4]/i)?.[0]?.toUpperCase() as 'Q1' | 'Q2' | 'Q3' | 'Q4' | undefined;
+                            const id = await saveTrainingPlan({
+                              officeId,
+                              districtId,
+                              planYear,
+                              programTitle: parts[0].slice(0, 200),
+                              targetGroup: (parts[1] || 'All Staff').slice(0, 150),
+                              quarter: qMatch || 'Q1',
+                              provider: (parts[2] || '').slice(0, 150),
+                              estimatedParticipants: Number((line.match(/\b(\d{1,3})\b/) || [])[1]) || 25,
+                              budgetLkr: 0,
+                              status: 'planned',
+                              notes: `Imported from ${file.name}`,
+                              createdByUid: currentUserUid,
+                            });
+                            added.push(id);
+                          }
+                        }
+                        if (added.length === 0 && extracted.lines[0]) {
+                          setPlanTitle(extracted.lines[0].slice(0, 200));
+                          setPlanNotes(extracted.fullText.slice(0, 500));
+                          setShowPlanForm(true);
+                        } else {
+                          setNotice(t(lang, `${file.name} වෙතින් පුහුණු සැලසුම් ${added.length}ක් එක් කරන ලදී.`, `Imported ${added.length} training plan items from ${file.name}.`, `${added.length} திட்டங்கள் சேர்க்கப்பட்டன.`));
+                          await loadData();
+                        }
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'PDF import failed.');
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlanTitle('');
+                    setPlanTargetGroup('');
+                    setPlanQuarter('Q1');
+                    setPlanProvider('');
+                    setPlanParticipants('25');
+                    setPlanBudget('0');
+                    setPlanStatus('planned');
+                    setPlanNotes('');
+                    setShowPlanForm(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t(lang, 'සැලසුම් අයිතමයක්', 'Add Plan Item', 'திட்டம் சேர்')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="glass-card rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-50/90 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3 font-bold">Q</th>
+                    <th className="py-2.5 px-3 font-bold">{t(lang, 'පුහුණු වැඩසටහන', 'Program', 'பயிற்சி')}</th>
+                    <th className="py-2.5 px-3 font-bold">{t(lang, 'ඉලක්ක කණ්ඩායම', 'Target Group', 'இலக்கு')}</th>
+                    <th className="py-2.5 px-3 font-bold">{t(lang, 'ආයතනය', 'Provider', 'நிறுவனம்')}</th>
+                    <th className="py-2.5 px-3 font-bold text-right">{t(lang, 'සහභාගී', 'Pax', 'எண்ணிக்கை')}</th>
+                    <th className="py-2.5 px-3 font-bold text-right">{t(lang, 'අයවැය රු.', 'Budget', 'வரவு')}</th>
+                    <th className="py-2.5 px-3 font-bold">{t(lang, 'තත්ත්වය', 'Status', 'நிலை')}</th>
+                    {canManageAll && <th className="py-2.5 px-3 text-right no-print" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
+                  {plans.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-500">
+                        {t(lang, `${planYear} වාර්ෂික පුහුණු සැලැස්මට තවම අයිතම එක් කර නොමැත.`, `No annual training plan items for ${planYear} yet.`, 'திட்டங்கள் இல்லை.')}
+                      </td>
+                    </tr>
+                  ) : (
+                    plans.map((p) => (
+                      <tr key={p.id}>
+                        <td className="py-2.5 px-3 font-mono-tabular font-bold">{p.quarter}</td>
+                        <td className="py-2.5 px-3 font-semibold">{p.programTitle}</td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{p.targetGroup || '—'}</td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">{p.provider || '—'}</td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular">{p.estimatedParticipants}</td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular">{Number(p.budgetLkr || 0).toLocaleString()}</td>
+                        <td className="py-2.5 px-3 uppercase text-[10px] font-bold">{p.status}</td>
+                        {canManageAll && (
+                          <td className="py-2.5 px-3 text-right no-print">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await deleteTrainingPlan(p.id);
+                                await loadData();
+                              }}
+                              className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="glass-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 no-print">
@@ -555,7 +838,13 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
                 filteredRecords.map((r) => (
                   <tr key={r.id} className="hover:bg-white/60 dark:hover:bg-white/5">
                     <td className="py-3 px-4">
-                      <p className="font-bold text-slate-900 dark:text-white">{r.officerName}</p>
+                      <button
+                        type="button"
+                        onClick={() => setProfileOfficerUid(r.officerUid)}
+                        className="font-bold text-indigo-700 dark:text-indigo-300 hover:underline text-left cursor-pointer"
+                      >
+                        {r.officerName}
+                      </button>
                       <p className="text-[11px] text-slate-500">
                         {getBranchLabel(r.branchId, lang)} {r.officerNic ? `· ${r.officerNic}` : ''}
                       </p>
@@ -771,6 +1060,125 @@ export const StaffTrainingWorkspace: React.FC<StaffTrainingWorkspaceProps> = ({
           </div>
         </div>
       )}
+
+      {/* Annual Training Plan Add Modal */}
+      {showPlanForm && (
+        <div className="fixed inset-0 z-[130] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!planTitle.trim()) return;
+              setSaving(true);
+              try {
+                await saveTrainingPlan({
+                  officeId,
+                  districtId,
+                  planYear,
+                  programTitle: planTitle.trim(),
+                  targetGroup: planTargetGroup.trim(),
+                  quarter: planQuarter,
+                  provider: planProvider.trim(),
+                  estimatedParticipants: Number(planParticipants) || 0,
+                  budgetLkr: Number(planBudget) || 0,
+                  status: planStatus,
+                  notes: planNotes.trim(),
+                  createdByUid: currentUserUid,
+                });
+                setShowPlanForm(false);
+                await loadData();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Failed to save plan.');
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="w-full max-w-lg rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 space-y-3 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b pb-2">
+              <h3 className="text-sm font-extrabold">{t(lang, `${planYear} වාර්ෂික පුහුණු සැලසුම් අයිතමය`, `Add ${planYear} Annual Plan Item`, 'திட்டத்தைச் சேர்')}</h3>
+              <button type="button" onClick={() => setShowPlanForm(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <input type="text" required value={planTitle} onChange={(e) => setPlanTitle(e.target.value)} placeholder={t(lang, 'වැඩසටහනේ නම *', 'Program Title *', 'தலைப்பு *')} className="glass-input w-full px-3 py-2 rounded-xl" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={planQuarter} onChange={(e) => setPlanQuarter(e.target.value as 'Q1' | 'Q2' | 'Q3' | 'Q4')} className="glass-input px-3 py-2 rounded-xl">
+                <option value="Q1">Q1 (Jan–Mar)</option>
+                <option value="Q2">Q2 (Apr–Jun)</option>
+                <option value="Q3">Q3 (Jul–Sep)</option>
+                <option value="Q4">Q4 (Oct–Dec)</option>
+              </select>
+              <select value={planStatus} onChange={(e) => setPlanStatus(e.target.value as TrainingStatus)} className="glass-input px-3 py-2 rounded-xl">
+                <option value="planned">Planned</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="text" value={planTargetGroup} onChange={(e) => setPlanTargetGroup(e.target.value)} placeholder={t(lang, 'ඉලක්ක කණ්ඩායම', 'Target Group', 'இலக்கு')} className="glass-input px-3 py-2 rounded-xl" />
+              <input type="text" value={planProvider} onChange={(e) => setPlanProvider(e.target.value)} placeholder={t(lang, 'ආයතනය (SLIDA/ICTA)', 'Provider', 'நிறுவனம்')} className="glass-input px-3 py-2 rounded-xl" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input type="number" min="0" value={planParticipants} onChange={(e) => setPlanParticipants(e.target.value)} placeholder="Participants" className="glass-input px-3 py-2 rounded-xl font-mono-tabular" />
+              <input type="number" min="0" value={planBudget} onChange={(e) => setPlanBudget(e.target.value)} placeholder="Budget LKR" className="glass-input px-3 py-2 rounded-xl font-mono-tabular" />
+            </div>
+            <textarea rows={2} value={planNotes} onChange={(e) => setPlanNotes(e.target.value)} placeholder="Notes..." className="glass-input w-full px-3 py-2 rounded-xl" />
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setShowPlanForm(false)} className="px-4 py-2 rounded-xl border cursor-pointer">{t(lang, 'අවලංගු', 'Cancel', 'ரத்து')}</button>
+              <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-purple-700 text-white font-bold cursor-pointer">{t(lang, 'සුරකින්න', 'Save Plan', 'சேமி')}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Individual Officer Training Profile Modal */}
+      {profileOfficerUid && (() => {
+        const officerItems = records.filter((r) => r.officerUid === profileOfficerUid);
+        const st = staffMembers.find((m) => m.uid === profileOfficerUid);
+        const officerHours = officerItems.reduce((s, r) => s + (Number(r.hours) || 0), 0);
+        const doneCnt = officerItems.filter((r) => r.status === 'completed').length;
+        return (
+          <div className="fixed inset-0 z-[135] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-2xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-start justify-between border-b pb-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">{officeName}</p>
+                  <h3 className="text-base font-extrabold">{st?.displayName || officerItems[0]?.officerName || 'Officer Training Profile'}</h3>
+                  <p className="text-xs text-slate-500">
+                    {st?.designation || ''} {st?.nic ? `· NIC: ${st.nic}` : ''} · {officerItems.length} Programs · {officerHours.toFixed(1)} Total Hours ({doneCnt} Completed)
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 no-print">
+                  <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+                    <Printer className="w-3.5 h-3.5" /> Print
+                  </button>
+                  <button type="button" onClick={() => setProfileOfficerUid(null)} className="p-1 text-slate-500 cursor-pointer"><X className="w-5 h-5" /></button>
+                </div>
+              </div>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-slate-800 border-b">
+                    <th className="py-2 px-2">Program</th>
+                    <th className="py-2 px-2">Provider</th>
+                    <th className="py-2 px-2">Dates</th>
+                    <th className="py-2 px-2 text-right">Hrs</th>
+                    <th className="py-2 px-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {officerItems.map((it) => (
+                    <tr key={it.id}>
+                      <td className="py-2 px-2 font-semibold">{it.title}</td>
+                      <td className="py-2 px-2 text-slate-500">{it.provider || '—'}</td>
+                      <td className="py-2 px-2 font-mono-tabular whitespace-nowrap">{it.startDate}</td>
+                      <td className="py-2 px-2 text-right font-mono-tabular font-bold">{it.hours}h</td>
+                      <td className="py-2 px-2 uppercase text-[10px] font-bold">{it.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

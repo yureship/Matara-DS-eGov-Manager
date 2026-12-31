@@ -64,25 +64,120 @@ export function countInclusiveDays(startDate: string, endDate: string): number {
   return Math.max(1, Math.round((e - s) / 86400000) + 1);
 }
 
+export const STANDARD_HALL_RATES = {
+  halfDayRateLkr: 12000,
+  fullDayRateLkr: 20000,
+  overtimeHourlyLkr: 1500,
+  halfDayNoAcRateLkr: 10000,
+  fullDayNoAcRateLkr: 16000,
+  overtimeNoAcHourlyLkr: 1000,
+  projectorFeeLkr: 5000,
+  oilLampFeeLkr: 500,
+  whiteboardFeeLkr: 250,
+  securityDepositLkr: 5000,
+  govtDiscountPercent: 50,
+} as const;
+
+export interface HallPricingOptions {
+  acMode?: 'ac' | 'non_ac';
+  extraHours?: number;
+  useProjector?: boolean;
+  useOilLamp?: boolean;
+  useWhiteboard?: boolean;
+  isGovernmentOrg?: boolean;
+}
+
+export interface HallPricingBreakdown {
+  days: number;
+  baseHallFeeLkr: number;
+  discountLkr: number;
+  hallFeeLkr: number;
+  extraHoursFeeLkr: number;
+  equipmentFeeLkr: number;
+  depositLkr: number;
+  totalBilledLkr: number;
+}
+
 export function calculateHallPricing(
-  hall: Pick<HallSpec, 'halfDayRateLkr' | 'fullDayRateLkr' | 'securityDepositLkr'>,
+  hall: Pick<
+    HallSpec,
+    | 'halfDayRateLkr'
+    | 'fullDayRateLkr'
+    | 'securityDepositLkr'
+    | 'overtimeHourlyLkr'
+    | 'halfDayNoAcRateLkr'
+    | 'fullDayNoAcRateLkr'
+    | 'overtimeNoAcHourlyLkr'
+    | 'projectorFeeLkr'
+    | 'oilLampFeeLkr'
+    | 'whiteboardFeeLkr'
+    | 'govtDiscountPercent'
+  >,
   startDate: string,
   endDate: string,
   timeSlot: HallTimeSlot,
-  feeWaived = false
-): { days: number; hallFeeLkr: number; depositLkr: number; totalBilledLkr: number } {
+  feeWaived = false,
+  options?: HallPricingOptions
+): HallPricingBreakdown {
   const days = countInclusiveDays(startDate, endDate);
   if (feeWaived) {
-    return { days, hallFeeLkr: 0, depositLkr: 0, totalBilledLkr: 0 };
+    return {
+      days,
+      baseHallFeeLkr: 0,
+      discountLkr: 0,
+      hallFeeLkr: 0,
+      extraHoursFeeLkr: 0,
+      equipmentFeeLkr: 0,
+      depositLkr: 0,
+      totalBilledLkr: 0,
+    };
   }
-  const perDay = timeSlot === 'full_day' ? Number(hall.fullDayRateLkr || 0) : Number(hall.halfDayRateLkr || 0);
-  const hallFeeLkr = Math.max(0, perDay * days);
-  const depositLkr = Math.max(0, Number(hall.securityDepositLkr || 0));
+  const acMode = options?.acMode ?? 'ac';
+  const isFullDay = timeSlot === 'full_day';
+  const perDay =
+    acMode === 'non_ac'
+      ? isFullDay
+        ? Number(hall.fullDayNoAcRateLkr ?? STANDARD_HALL_RATES.fullDayNoAcRateLkr)
+        : Number(hall.halfDayNoAcRateLkr ?? STANDARD_HALL_RATES.halfDayNoAcRateLkr)
+      : isFullDay
+        ? Number(hall.fullDayRateLkr || 0)
+        : Number(hall.halfDayRateLkr || 0);
+
+  const baseHallFeeLkr = Math.max(0, perDay * days);
+  const discountPct = options?.isGovernmentOrg
+    ? Math.max(0, Math.min(100, Number(hall.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent)))
+    : 0;
+  const discountLkr = Math.round((baseHallFeeLkr * discountPct) / 100);
+  const hallFeeLkr = Math.max(0, baseHallFeeLkr - discountLkr);
+
+  const extraHours = Math.max(0, Math.round(Number(options?.extraHours) || 0));
+  const extraRate =
+    acMode === 'non_ac'
+      ? Number(hall.overtimeNoAcHourlyLkr ?? STANDARD_HALL_RATES.overtimeNoAcHourlyLkr)
+      : Number(hall.overtimeHourlyLkr ?? STANDARD_HALL_RATES.overtimeHourlyLkr);
+  const extraHoursFeeLkr = Math.max(0, extraHours * extraRate);
+
+  const projectorFee = options?.useProjector
+    ? Number(hall.projectorFeeLkr ?? STANDARD_HALL_RATES.projectorFeeLkr)
+    : 0;
+  const oilLampFee = options?.useOilLamp
+    ? Number(hall.oilLampFeeLkr ?? STANDARD_HALL_RATES.oilLampFeeLkr)
+    : 0;
+  const whiteboardFee = options?.useWhiteboard
+    ? Number(hall.whiteboardFeeLkr ?? STANDARD_HALL_RATES.whiteboardFeeLkr)
+    : 0;
+  const equipmentFeeLkr = Math.max(0, projectorFee + oilLampFee + whiteboardFee);
+
+  const depositLkr = Math.max(0, Number(hall.securityDepositLkr ?? STANDARD_HALL_RATES.securityDepositLkr));
   return {
     days,
+    baseHallFeeLkr,
+    discountLkr,
     hallFeeLkr,
+    extraHoursFeeLkr,
+    equipmentFeeLkr,
     depositLkr,
-    totalBilledLkr: hallFeeLkr + depositLkr,
+    totalBilledLkr: hallFeeLkr + extraHoursFeeLkr + equipmentFeeLkr + depositLkr,
   };
 }
 
@@ -287,6 +382,13 @@ export interface SaveHallInput {
   fullDayRateLkr: number;
   overtimeHourlyLkr: number;
   securityDepositLkr: number;
+  halfDayNoAcRateLkr?: number;
+  fullDayNoAcRateLkr?: number;
+  overtimeNoAcHourlyLkr?: number;
+  projectorFeeLkr?: number;
+  oilLampFeeLkr?: number;
+  whiteboardFeeLkr?: number;
+  govtDiscountPercent?: number;
   locationDesc?: string;
   facilities?: string;
   bankInstructions?: string;
@@ -321,6 +423,13 @@ export async function saveHallSpec(
     updatedAt: serverTimestamp(),
   };
 
+  if (input.halfDayNoAcRateLkr !== undefined) payload.halfDayNoAcRateLkr = Math.max(0, Number(input.halfDayNoAcRateLkr) || 0);
+  if (input.fullDayNoAcRateLkr !== undefined) payload.fullDayNoAcRateLkr = Math.max(0, Number(input.fullDayNoAcRateLkr) || 0);
+  if (input.overtimeNoAcHourlyLkr !== undefined) payload.overtimeNoAcHourlyLkr = Math.max(0, Number(input.overtimeNoAcHourlyLkr) || 0);
+  if (input.projectorFeeLkr !== undefined) payload.projectorFeeLkr = Math.max(0, Number(input.projectorFeeLkr) || 0);
+  if (input.oilLampFeeLkr !== undefined) payload.oilLampFeeLkr = Math.max(0, Number(input.oilLampFeeLkr) || 0);
+  if (input.whiteboardFeeLkr !== undefined) payload.whiteboardFeeLkr = Math.max(0, Number(input.whiteboardFeeLkr) || 0);
+  if (input.govtDiscountPercent !== undefined) payload.govtDiscountPercent = Math.max(0, Math.min(100, Number(input.govtDiscountPercent) || 0));
   if (clip(input.hallCode, 40)) payload.hallCode = clip(input.hallCode, 40);
   if (clip(input.nameTa, 160)) payload.nameTa = clip(input.nameTa, 160);
   if (clip(input.locationDesc, 200)) payload.locationDesc = clip(input.locationDesc, 200);
@@ -372,6 +481,7 @@ export interface SubmitPublicHallBookingInput {
   organizationOrBranch?: string;
   expectedAttendees: number;
   purposeNotes?: string;
+  pricingOptions?: HallPricingOptions;
 }
 
 export async function submitPublicHallReservation(
@@ -392,8 +502,30 @@ export async function submitPublicHallReservation(
   const refCode = generateHallRefCode();
   const slotId = generateHallSlotId();
   const submittedDate = new Date().toISOString().slice(0, 10);
-  const pricing = calculateHallPricing(input.hall, input.startDate, input.endDate, input.timeSlot, false);
+  const pricing = calculateHallPricing(
+    input.hall,
+    input.startDate,
+    input.endDate,
+    input.timeSlot,
+    false,
+    input.pricingOptions
+  );
   const hallNameDisplay = input.hall.nameEn || input.hall.nameSi;
+  const billedHallComponent = pricing.hallFeeLkr + pricing.extraHoursFeeLkr + pricing.equipmentFeeLkr;
+
+  const summaryParts: string[] = [];
+  if (input.pricingOptions) {
+    summaryParts.push(input.pricingOptions.acMode === 'non_ac' ? 'Non-A/C' : 'A/C');
+    if (input.pricingOptions.isGovernmentOrg) summaryParts.push(`Govt ${input.hall.govtDiscountPercent ?? STANDARD_HALL_RATES.govtDiscountPercent}% off (-Rs.${pricing.discountLkr})`);
+    if ((input.pricingOptions.extraHours || 0) > 0) summaryParts.push(`Extra ${input.pricingOptions.extraHours}h (Rs.${pricing.extraHoursFeeLkr})`);
+    const eq: string[] = [];
+    if (input.pricingOptions.useProjector) eq.push('Projector');
+    if (input.pricingOptions.useOilLamp) eq.push('Oil Lamp');
+    if (input.pricingOptions.useWhiteboard) eq.push('Whiteboard');
+    if (eq.length > 0) summaryParts.push(`Eq: ${eq.join(', ')} (Rs.${pricing.equipmentFeeLkr})`);
+  }
+  const pricingSummary = summaryParts.length > 0 ? `[${summaryParts.join(' | ')}]` : '';
+  const combinedPurpose = [pricingSummary, clip(input.purposeNotes, 700)].filter(Boolean).join(' ');
 
   const reservationDoc: Record<string, unknown> = {
     refCode,
@@ -413,7 +545,7 @@ export async function submitPublicHallReservation(
     applicantPhone: clip(input.applicantPhone, 25),
     expectedAttendees: Math.max(1, Math.min(20000, Math.round(Number(input.expectedAttendees) || 1))),
     feeWaived: false,
-    hallFeeLkr: pricing.hallFeeLkr,
+    hallFeeLkr: billedHallComponent,
     depositLkr: pricing.depositLkr,
     totalBilledLkr: pricing.totalBilledLkr,
     paidAmountLkr: 0,
@@ -426,7 +558,7 @@ export async function submitPublicHallReservation(
   if (clip(input.applicantEmail, 150)) reservationDoc.applicantEmail = clip(input.applicantEmail, 150);
   if (clip(input.applicantAddress, 300)) reservationDoc.applicantAddress = clip(input.applicantAddress, 300);
   if (clip(input.organizationOrBranch, 160)) reservationDoc.organizationOrBranch = clip(input.organizationOrBranch, 160);
-  if (clip(input.purposeNotes, 800)) reservationDoc.purposeNotes = clip(input.purposeNotes, 800);
+  if (clip(combinedPurpose, 800)) reservationDoc.purposeNotes = clip(combinedPurpose, 800);
   if (clip(input.hall.assignedOfficerUid, 128)) reservationDoc.assignedOfficerUid = clip(input.hall.assignedOfficerUid, 128);
   if (clip(input.hall.assignedOfficerName, 150)) reservationDoc.assignedOfficerName = clip(input.hall.assignedOfficerName, 150);
 
@@ -455,7 +587,7 @@ export async function submitPublicHallReservation(
     endDate: clip(input.endDate, 20),
     timeSlot: input.timeSlot,
     feeWaived: false,
-    hallFeeLkr: pricing.hallFeeLkr,
+    hallFeeLkr: billedHallComponent,
     depositLkr: pricing.depositLkr,
     totalBilledLkr: pricing.totalBilledLkr,
     paidAmountLkr: 0,
