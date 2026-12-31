@@ -1,0 +1,1859 @@
+{
+  "entities": {
+    "SuperAdmin": {
+      "title": "SuperAdmin",
+      "description": "Hidden super administrator record isolated from system admins and officers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "addedBy", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Matara DS staff member with role (Subject Officer, Records Officer, Section Head, DS, ADS, System Admin), NIC, 10-branch (B01-B09 Pensions + Social Services), 16-section & custom officer subject assignments, photo, and granular permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "authType": { "type": "string", "enum": ["google", "email", "nic_password"] },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "staffDivision": { "type": "string", "maxLength": 120 },
+        "officeId": { "type": "string", "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "officeType": { "type": "string", "enum": ["divisional", "district", "national"] },
+        "parentDistrictOfficeId": { "type": "string", "maxLength": 64 },
+        "photoURL": { "type": "string", "maxLength": 15000 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "officer",
+            "subject_officer",
+            "records_officer",
+            "section_head",
+            "branch_staff_officer",
+            "administrative_officer",
+            "divisional_secretary",
+            "assistant_ds",
+            "district_secretary",
+            "district_admin",
+            "system_admin"
+          ]
+        },
+        "assignedBranches": { "type": "array" },
+        "assignedSections": { "type": "array" },
+        "assignedSubSections": { "type": "array" },
+        "customOfficerSubjects": { "type": "array" },
+        "adminReportChapters": { "type": "array" },
+        "hrPlanBranches": { "type": "array" },
+        "maintenanceCategories": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "canCreateBeneficiary": { "type": "boolean" },
+        "canEditBeneficiary": { "type": "boolean" },
+        "canDeleteBeneficiary": { "type": "boolean" },
+        "canManageWelfare": { "type": "boolean" },
+        "canSyncSheets": { "type": "boolean" },
+        "canExportData": { "type": "boolean" },
+        "canEditResourceProfile": { "type": "boolean" },
+        "canCompileAdminReport": { "type": "boolean" },
+        "canEditHrPlan": { "type": "boolean" },
+        "canManageOfficeOps": { "type": "boolean" },
+        "canEnterPostMail": { "type": "boolean" },
+        "canHandleMaintenancePayments": { "type": "boolean" },
+        "canApproveMaintenancePayments": { "type": "boolean" },
+        "canManageHalls": { "type": "boolean" },
+        "canManageHallPayments": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "designation",
+        "role",
+        "status",
+        "canCreateBeneficiary",
+        "canEditBeneficiary",
+        "canDeleteBeneficiary",
+        "canManageWelfare",
+        "canSyncSheets",
+        "canExportData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Beneficiary": {
+      "title": "Beneficiary",
+      "description": "Disabled or elderly citizen registered with Matara DS Social Services Division.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "fileNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "guardianName": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "disabilityStatus": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "beneficiaryGroup": { "type": "string", "enum": ["disabled", "elderly", "both"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "qrCode": { "type": "string", "maxLength": 64 },
+        "rehabPlan": { "type": "string", "maxLength": 500 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "serialNo",
+        "fileNo",
+        "name",
+        "guardianName",
+        "address",
+        "gnDivision",
+        "disabilityStatus",
+        "beneficiaryGroup",
+        "phone",
+        "nic",
+        "dob",
+        "gender",
+        "qrCode",
+        "rehabPlan",
+        "createdByUid",
+        "createdByName",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WelfareActivity": {
+      "title": "WelfareActivity",
+      "description": "Social service welfare aid record (allowances, assistive equipment, housing aid, rehabilitation).",
+      "type": "object",
+      "properties": {
+        "beneficiaryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiaryName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "beneficiaryNic": { "type": "string", "maxLength": 20 },
+        "serviceCategory": { "type": "string", "enum": ["allowance", "equipment", "housing_aid", "rehabilitation"] },
+        "serviceTitle": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "amountOrQty": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "numericAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["requested", "approved", "disbursed", "completed", "rejected"] },
+        "dateIssued": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "handledByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handledByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "beneficiaryId",
+        "beneficiaryName",
+        "beneficiaryNic",
+        "serviceCategory",
+        "serviceTitle",
+        "amountOrQty",
+        "numericAmount",
+        "status",
+        "dateIssued",
+        "remarks",
+        "handledByUid",
+        "handledByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoluntaryOrg": {
+      "title": "VoluntaryOrg",
+      "description": "Voluntary Social Service Organization / NGO registered under Act No. 31 of 1980.",
+      "type": "object",
+      "properties": {
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "regNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "regDate": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "registrationScope": { "type": "string", "enum": ["ds", "district", "national", "foreign"] },
+        "presidentInfo": { "type": "string", "maxLength": 180 },
+        "secretaryInfo": { "type": "string", "maxLength": 180 },
+        "treasurerInfo": { "type": "string", "maxLength": 180 },
+        "auditReportStatus": { "type": "string", "maxLength": 100 },
+        "actionPlanStatus": { "type": "string", "maxLength": 100 },
+        "progressReportStatus": { "type": "string", "maxLength": 100 },
+        "lastAgmDate": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "pending_renewal", "inactive"] },
+        "handledByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handledByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orgName",
+        "regNo",
+        "regDate",
+        "address",
+        "gnDivision",
+        "registrationScope",
+        "presidentInfo",
+        "secretaryInfo",
+        "treasurerInfo",
+        "auditReportStatus",
+        "actionPlanStatus",
+        "progressReportStatus",
+        "lastAgmDate",
+        "status",
+        "handledByUid",
+        "handledByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DivisionProgramRecord": {
+      "title": "DivisionProgramRecord",
+      "description": "Matara Kadawathsathara DS allied social & early childhood program records.",
+      "type": "object",
+      "properties": {
+        "programModule": {
+          "type": "string",
+          "enum": [
+            "nutrition",
+            "preschool",
+            "preschool_breakfast",
+            "guru_abhimani",
+            "women_dev",
+            "child_protection",
+            "medical_destitute",
+            "vocational_livelihood",
+            "field_inspection"
+          ]
+        },
+        "referenceNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "beneficiaryOrEntityName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "nicOrId": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "programDetail": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amountOrMetric": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "verified", "active", "completed", "referred"] },
+        "recordDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "handledByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "handledByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "programModule",
+        "referenceNo",
+        "beneficiaryOrEntityName",
+        "nicOrId",
+        "phone",
+        "gnDivision",
+        "programDetail",
+        "amountOrMetric",
+        "status",
+        "recordDate",
+        "remarks",
+        "handledByUid",
+        "handledByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SectionSchema": {
+      "title": "SectionSchema",
+      "description": "Dynamic Excel column and custom extra field template per section or sub-section.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "subSectionId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subSectionTitle": { "type": "string", "maxLength": 140 },
+        "sourceFileName": { "type": "string", "maxLength": 160 },
+        "isCustomSubSection": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "columns": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "subSectionId", "columns", "updatedByUid", "updatedByName", "updatedAt"]
+    },
+    "SubjectRecord": {
+      "title": "SubjectRecord",
+      "description": "Unified record across all 16 subject sections and sub-sections with Excel-imported & custom extra fields.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "subSectionId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "referenceNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "titleOrName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nicOrRegNo": { "type": "string", "maxLength": 40 },
+        "gnDivision": { "type": "string", "maxLength": 100 },
+        "recordDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "recordYear": { "type": "string", "maxLength": 8 },
+        "recordMonth": { "type": "string", "maxLength": 8 },
+        "numericValue": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "approved", "completed", "rejected"] },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "dynamicFields": { "type": "object" },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "submittedByDesignation": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sectionId",
+        "subSectionId",
+        "referenceNo",
+        "titleOrName",
+        "nicOrRegNo",
+        "gnDivision",
+        "recordDate",
+        "recordYear",
+        "recordMonth",
+        "numericValue",
+        "status",
+        "remarks",
+        "dynamicFields",
+        "submittedByUid",
+        "submittedByName",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OfficerProgress": {
+      "title": "OfficerProgress",
+      "description": "Individual performance & progress log entered by Subject Officers and Clerical/Records Officers.",
+      "type": "object",
+      "properties": {
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerDesignation": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "officerRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sectionId": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "subSectionId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "periodYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "periodMonth": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "periodType": { "type": "string", "enum": ["annual", "quarterly", "monthly"] },
+        "periodQuarter": { "type": "string", "enum": ["ANNUAL", "Q1", "Q2", "Q3", "Q4"] },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetCount": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed", "delayed"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "recordDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "officerUid",
+        "officerName",
+        "officerDesignation",
+        "officerRole",
+        "sectionId",
+        "subSectionId",
+        "periodYear",
+        "periodMonth",
+        "taskTitle",
+        "targetCount",
+        "completedCount",
+        "progressPercent",
+        "status",
+        "remarks",
+        "recordDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable action audit trail with hidden super admin tier isolation.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actorRole": {
+          "type": "string",
+          "enum": [
+            "officer",
+            "subject_officer",
+            "records_officer",
+            "section_head",
+            "branch_staff_officer",
+            "administrative_officer",
+            "divisional_secretary",
+            "assistant_ds",
+            "system_admin",
+            "super_admin"
+          ]
+        },
+        "actorTier": { "type": "string", "enum": ["staff", "super_admin"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorUid",
+        "actorEmail",
+        "actorName",
+        "actorRole",
+        "actorTier",
+        "action",
+        "targetType",
+        "targetId",
+        "details",
+        "createdAt"
+      ]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Shared Google Sheets and per-section Apps Script endpoint configuration without storing secrets.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string", "maxLength": 16 },
+        "ownerEmail": { "type": "string", "maxLength": 200 },
+        "spreadsheetId": { "type": "string", "maxLength": 200 },
+        "sheetTitle": { "type": "string", "maxLength": 120 },
+        "appsScriptUrl": { "type": "string", "maxLength": 350 },
+        "discoveredTabs": { "type": "array" },
+        "lastSyncedAt": { "type": "string", "maxLength": 64 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "spreadsheetId",
+        "sheetTitle",
+        "appsScriptUrl",
+        "lastSyncedAt",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "OfficeBrandingConfig": {
+      "title": "OfficeBrandingConfig",
+      "description": "Multi-office white-label branding and defaults stored at system_settings/office_config for deploying to any DS or District Secretariat.",
+      "type": "object",
+      "properties": {
+        "appTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "officeNameSi": { "type": "string", "maxLength": 200 },
+        "officeNameEn": { "type": "string", "maxLength": 200 },
+        "officeNameTa": { "type": "string", "maxLength": 200 },
+        "districtName": { "type": "string", "maxLength": 100 },
+        "provinceName": { "type": "string", "maxLength": 100 },
+        "officeCode": { "type": "string", "maxLength": 40 },
+        "defaultTempPassword": { "type": "string", "minLength": 6, "maxLength": 64 },
+        "logoUrl": { "type": "string", "maxLength": 50000 },
+        "defaultGnCount": { "type": "number", "minimum": 1, "maximum": 500 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "appTitle",
+        "officeNameSi",
+        "officeNameEn",
+        "officeNameTa",
+        "districtName",
+        "provinceName",
+        "officeCode",
+        "defaultTempPassword",
+        "defaultGnCount",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "GovernancePlan": {
+      "title": "GovernancePlan",
+      "description": "DS institutional governance plans, resource profile entries, HR plans, action/strategic/procurement plans, and office operations.",
+      "type": "object",
+      "properties": {
+        "moduleId": {
+          "type": "string",
+          "enum": [
+            "resource_profile",
+            "hr_plan_cadre",
+            "hr_plan_3d_gap",
+            "hr_plan_priority",
+            "action_plan",
+            "strategic_plan",
+            "activity_plan",
+            "procurement_plan",
+            "post_mail",
+            "inventory",
+            "maintenance"
+          ]
+        },
+        "subCategory": { "type": "string", "maxLength": 48 },
+        "planYear": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "periodScope": { "type": "string", "enum": ["ANNUAL", "Q1", "Q2", "Q3", "Q4"] },
+        "linkedSourceId": { "type": "string", "maxLength": 128 },
+        "linkedSourceTitle": { "type": "string", "maxLength": 200 },
+        "divisionName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleOrItem": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fields": { "type": "object" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "approved", "final"] },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "submittedByDesignation": { "type": "string", "maxLength": 120 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "moduleId",
+        "planYear",
+        "divisionName",
+        "titleOrItem",
+        "fields",
+        "status",
+        "submittedByUid",
+        "submittedByName",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminReportChapter": {
+      "title": "AdminReportChapter",
+      "description": "Annual Administration Report chapter (01-16) updated by assigned division officers and compiled by chief compiler officer.",
+      "type": "object",
+      "properties": {
+        "reportYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "chapterNo": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "chapterTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "divisionName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "narrativeText": { "type": "string", "maxLength": 12000 },
+        "columns": { "type": "array" },
+        "rows": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "compiled", "final"] },
+        "assignedUid": { "type": "string", "maxLength": 128 },
+        "assignedName": { "type": "string", "maxLength": 150 },
+        "assignedUids": { "type": "array" },
+        "assignedOfficers": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedByDesignation": { "type": "string", "maxLength": 120 },
+        "finalApprovedBy": { "type": "string", "maxLength": 150 },
+        "officeId": { "type": "string", "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportYear",
+        "chapterNo",
+        "chapterTitle",
+        "divisionName",
+        "narrativeText",
+        "columns",
+        "rows",
+        "status",
+        "updatedByUid",
+        "updatedByName",
+        "updatedAt"
+      ]
+    },
+    "OfficeDirectoryEntry": {
+      "title": "OfficeDirectoryEntry",
+      "description": "Island-wide District Secretariat or Divisional Secretariat registry entry with custom GN list.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeCode": { "type": "string", "maxLength": 40 },
+        "officeType": { "type": "string", "enum": ["divisional", "district", "national"] },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "provinceName": { "type": "string", "maxLength": 100 },
+        "nameSi": { "type": "string", "maxLength": 200 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameTa": { "type": "string", "maxLength": 200 },
+        "parentDistrictOfficeId": { "type": "string", "maxLength": 64 },
+        "gnDivisions": { "type": "array" },
+        "defaultTempPassword": { "type": "string", "maxLength": 64 },
+        "logoUrl": { "type": "string", "maxLength": 50000 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "officeCode", "officeType", "districtId", "nameEn", "parentDistrictOfficeId", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DistrictSubmission": {
+      "title": "DistrictSubmission",
+      "description": "DS to District Secretariat formal report/plan submission with review status and QR verification code.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "parentDistrictOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "submissionType": { "type": "string", "enum": ["admin_report", "governance_plan", "resource_profile", "progress_summary"] },
+        "referenceTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "reportYear": { "type": "string", "maxLength": 16 },
+        "periodScope": { "type": "string", "maxLength": 16 },
+        "divisionName": { "type": "string", "maxLength": 120 },
+        "payloadSummary": { "type": "string", "maxLength": 12000 },
+        "rowCount": { "type": "number" },
+        "payloadItems": { "type": "array" },
+        "status": { "type": "string", "enum": ["submitted_to_district", "under_district_review", "district_accepted", "returned_for_revision"] },
+        "submittedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "submittedByDesignation": { "type": "string", "maxLength": 120 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 150 },
+        "reviewRemarks": { "type": "string", "maxLength": 1000 },
+        "qrVerifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officeName", "districtId", "parentDistrictOfficeId", "submissionType", "referenceTitle", "reportYear", "status", "submittedByUid", "submittedByName", "qrVerifyCode", "createdAt", "updatedAt"]
+    },
+    "LeaveEscalation": {
+      "title": "LeaveEscalation",
+      "description": "DS executive/special leave escalated to District Secretary / GA for formal approval.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "parentDistrictOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerNic": { "type": "string", "maxLength": 30 },
+        "officerDesignation": { "type": "string", "maxLength": 120 },
+        "leaveType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "workingDays": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "dsRecommendationNote": { "type": "string", "maxLength": 1000 },
+        "recommendedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recommendedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "status": { "type": "string", "enum": ["forwarded_to_district", "district_approved", "district_returned", "district_rejected"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 150 },
+        "districtRemarks": { "type": "string", "maxLength": 1000 },
+        "qrVerifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officeName", "districtId", "parentDistrictOfficeId", "officerName", "leaveType", "startDate", "endDate", "workingDays", "recommendedByUid", "recommendedByName", "status", "qrVerifyCode", "createdAt", "updatedAt"]
+    },
+    "InterOfficeTransfer": {
+      "title": "InterOfficeTransfer",
+      "description": "Transfer workflow for staff, official files, or leave balances between offices.",
+      "type": "object",
+      "properties": {
+        "transferCategory": { "type": "string", "enum": ["staff", "official_file", "leave_balance"] },
+        "sourceOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "sourceOfficeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetOfficeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subjectName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "referenceCode": { "type": "string", "maxLength": 64 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending_acceptance", "accepted", "rejected"] },
+        "initiatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "initiatedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actionedByUid": { "type": "string", "maxLength": 128 },
+        "actionedByName": { "type": "string", "maxLength": 150 },
+        "qrVerifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferCategory", "sourceOfficeId", "sourceOfficeName", "targetOfficeId", "targetOfficeName", "districtId", "subjectName", "status", "initiatedByUid", "initiatedByName", "qrVerifyCode", "createdAt", "updatedAt"]
+    },
+    "QrVerification": {
+      "title": "QrVerification",
+      "description": "Digital QR approval stamp registry for leave slips, General 177, reports, plans, and file handovers.",
+      "type": "object",
+      "properties": {
+        "verifyCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "docType": { "type": "string", "enum": ["leave_advice", "podu_190", "general_177", "admin_report", "governance_plan", "ofms_handover", "district_submission", "leave_escalation", "inter_office_transfer"] },
+        "docRef": { "type": "string", "maxLength": 120 },
+        "docTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subjectName": { "type": "string", "maxLength": 180 },
+        "approvedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "approvedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "approvedByDesignation": { "type": "string", "maxLength": 120 },
+        "approvedAtIso": { "type": "string", "maxLength": 40 },
+        "summaryNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["verifyCode", "officeId", "officeName", "districtId", "docType", "docTitle", "approvedByUid", "approvedByName", "approvedAtIso", "status", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time cross-office notifications for DS and District Secretariats.",
+      "type": "object",
+      "properties": {
+        "targetOfficeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetDistrictId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetRole": { "type": "string", "maxLength": 64 },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["district_submission", "leave_escalation", "transfer", "qr_stamp", "system"] },
+        "titleSi": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "titleEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "messageSi": { "type": "string", "maxLength": 500 },
+        "messageEn": { "type": "string", "maxLength": 500 },
+        "linkView": { "type": "string", "maxLength": 64 },
+        "refId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "readByUids": { "type": "array" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetOfficeId", "targetDistrictId", "category", "titleSi", "titleEn", "isRead", "createdByUid", "createdByName", "createdAt"]
+    },
+    "AiUsageQuota": {
+      "title": "AiUsageQuota",
+      "description": "Per-office daily AI generation rate limit tracker.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dateKey": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "dailyCount": { "type": "number" },
+        "dailyLimit": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "dateKey", "dailyCount", "dailyLimit", "updatedByUid", "updatedAt"]
+    },
+    "PfmsRecord": {
+      "title": "PfmsRecord",
+      "description": "Office-isolated Personal File master dossier record stored natively in Firestore.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nicNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "record": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "nicNo", "record", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PfmsStaffDoc": {
+      "title": "PfmsStaffDoc",
+      "description": "Personal file document link attached to an officer's dossier.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nicNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Appointment", "EB Certificate", "Birth / NIC", "Promotion", "Service Minute", "Other"] },
+        "driveUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "addedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "nicNo", "title", "category", "driveUrl", "addedBy", "addedByUid", "addedAt", "createdAt"]
+    },
+    "PfmsAuditLog": {
+      "title": "PfmsAuditLog",
+      "description": "Immutable PFMS activity audit log scoped by office.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorNic": { "type": "string", "maxLength": 32 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetNic": { "type": "string", "maxLength": 32 },
+        "details": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "actorUid", "actorNic", "actorName", "action", "details", "timestamp", "createdAt"]
+    },
+    "LeaveOfficeConfig": {
+      "title": "LeaveOfficeConfig",
+      "description": "Per-office Circular Rules, Gazette Holidays, and Organizational Catalogs.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "rules": { "type": "object" },
+        "holidays": { "type": "array" },
+        "catalogs": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "rules", "holidays", "catalogs", "updatedByUid", "updatedAt"]
+    },
+    "LeaveStaffProfile": {
+      "title": "LeaveStaffProfile",
+      "description": "Office-scoped Leave balances, workflow roles, and HR attendance policy overrides.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeCode": { "type": "string", "maxLength": 40 },
+        "nic": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "division": { "type": "string", "maxLength": 120 },
+        "leaveRole": { "type": "string", "enum": ["USER", "LEAVE_OFFICER", "SYSTEM_ADMIN", "SUPER_ADMIN"] },
+        "profileData": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "fullName", "leaveRole", "profileData", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveRequestRecord": {
+      "title": "LeaveRequestRecord",
+      "description": "Office-scoped Leave application and multi-stage approval workflow record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "leaveType": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "workingDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "RECOMMENDED", "APPROVED", "REJECTED", "CANCELLED", "REVERSED"] },
+        "coveringOfficerId": { "type": "string", "maxLength": 128 },
+        "recommendOfficerId": { "type": "string", "maxLength": 128 },
+        "approveOfficerId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "refNumber", "leaveType", "startDate", "endDate", "workingDays", "status", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveFieldDutyRecord": {
+      "title": "LeaveFieldDutyRecord",
+      "description": "Office-scoped Field Duty movement & verification record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dutyDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "approveOfficerId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "refNumber", "dutyDate", "status", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveGeneral177Record": {
+      "title": "LeaveGeneral177Record",
+      "description": "Office-scoped General 177 Travelling & General 35A Overtime claim voucher.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "formType": { "type": "string", "maxLength": 24 },
+        "claimMonth": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "status": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "totalClaimedAmount": { "type": "number" },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "refNumber", "claimMonth", "status", "totalClaimedAmount", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveAttendanceRecord": {
+      "title": "LeaveAttendanceRecord",
+      "description": "Office-scoped Fingerprint Attendance, Late Cover, and Overtime record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "overtimeHours": { "type": "number" },
+        "overtimeStatus": { "type": "string", "maxLength": 32 },
+        "overtimeApproveOfficerId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "date", "overtimeHours", "overtimeStatus", "details", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "LeaveMissedAckRecord": {
+      "title": "LeaveMissedAckRecord",
+      "description": "Missed fingerprint acknowledgement marker per officer & date.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "acknowledgedAt": { "type": "string", "maxLength": 40 },
+        "acknowledgedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "userId", "date", "acknowledgedAt", "createdAt"]
+    },
+    "LeaveAuditLogRecord": {
+      "title": "LeaveAuditLogRecord",
+      "description": "Immutable Leave module audit log scoped by office.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "actorUid", "actorId", "actorName", "actorRole", "action", "details", "timestamp", "createdAt"]
+    },
+    "CitizenRequestRecord": {
+      "title": "CitizenRequestRecord",
+      "description": "Public citizen online service request submitted without login (PII-protected; staff-only reads).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "serviceCategory": { "type": "string", "enum": ["certificate", "permit_license", "land_matter", "business_reg", "social_welfare", "general_inquiry"] },
+        "serviceType": { "type": "string", "maxLength": 160 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "citizenName": { "type": "string", "maxLength": 150 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "address": { "type": "string", "maxLength": 300 },
+        "gramaNiladhariDiv": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["submitted", "in_review", "approved", "completed", "rejected"] },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "internalRemarks": { "type": "string", "maxLength": 600 },
+        "assignedOfficerUid": { "type": "string", "maxLength": 128 },
+        "assignedOfficerName": { "type": "string", "maxLength": 150 },
+        "submittedDate": { "type": "string", "maxLength": 20 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "officeId", "districtId", "serviceCategory", "serviceType", "branchName", "citizenName", "nic", "phone", "description", "status", "submittedDate", "createdAt", "updatedAt"]
+    },
+    "ServiceAppointmentRecord": {
+      "title": "ServiceAppointmentRecord",
+      "description": "Public citizen online appointment booking (PII-protected; staff-only reads).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "serviceType": { "type": "string", "maxLength": 160 },
+        "citizenName": { "type": "string", "maxLength": 150 },
+        "nic": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "preferredDate": { "type": "string", "maxLength": 20 },
+        "timeSlot": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["booked", "confirmed", "completed", "cancelled"] },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "officeId", "districtId", "branchName", "serviceType", "citizenName", "nic", "phone", "preferredDate", "timeSlot", "status", "createdAt", "updatedAt"]
+    },
+    "CitizenStatusIndexRecord": {
+      "title": "CitizenStatusIndexRecord",
+      "description": "PII-free public tracking mirror for citizen requests and appointments.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entryType": { "type": "string", "enum": ["request", "appointment"] },
+        "serviceType": { "type": "string", "maxLength": 160 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["submitted", "in_review", "approved", "completed", "rejected", "booked", "confirmed", "cancelled"] },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "submittedDate": { "type": "string", "maxLength": 20 },
+        "appointmentSlot": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "officeId", "districtId", "entryType", "serviceType", "branchName", "status", "submittedDate", "updatedAt"]
+    },
+    "DigitalPaymentRecord": {
+      "title": "DigitalPaymentRecord",
+      "description": "GovPay, LankaQR, bank transfer, and cash receipt reconciliation ledger.",
+      "type": "object",
+      "properties": {
+        "paymentRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "feeCategory": { "type": "string", "enum": ["certificate_fee", "business_reg", "land_fee", "permit_fee", "copies_other"] },
+        "method": { "type": "string", "enum": ["govpay", "lanka_qr", "bank_transfer", "cash"] },
+        "amountLkr": { "type": "number" },
+        "payerName": { "type": "string", "maxLength": 150 },
+        "payerNic": { "type": "string", "maxLength": 20 },
+        "citizenRefNo": { "type": "string", "maxLength": 64 },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "receiptRef": { "type": "string", "maxLength": 100 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["recorded", "verified", "disputed"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 150 },
+        "verifiedByUid": { "type": "string", "maxLength": 128 },
+        "verifiedByName": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentRef", "officeId", "districtId", "feeCategory", "method", "amountLkr", "payerName", "branchName", "receiptRef", "paymentDate", "status", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
+    },
+    "HallSpec": {
+      "title": "HallSpec",
+      "description": "Auditorium or conference hall registered under a District Secretariat or Divisional Secretariat.",
+      "type": "object",
+      "properties": {
+        "hallCode": { "type": "string", "maxLength": 40 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameSi": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nameTa": { "type": "string", "maxLength": 160 },
+        "visibility": { "type": "string", "enum": ["public_and_official", "internal_only"] },
+        "capacity": { "type": "number" },
+        "halfDayRateLkr": { "type": "number" },
+        "fullDayRateLkr": { "type": "number" },
+        "overtimeHourlyLkr": { "type": "number" },
+        "securityDepositLkr": { "type": "number" },
+        "locationDesc": { "type": "string", "maxLength": 200 },
+        "facilities": { "type": "string", "maxLength": 400 },
+        "bankInstructions": { "type": "string", "maxLength": 500 },
+        "govPayServiceCode": { "type": "string", "maxLength": 120 },
+        "assignedOfficerUid": { "type": "string", "maxLength": 128 },
+        "assignedOfficerName": { "type": "string", "maxLength": 150 },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "officeName", "nameSi", "nameEn", "visibility", "capacity", "halfDayRateLkr", "fullDayRateLkr", "overtimeHourlyLkr", "securityDepositLkr", "isActive", "createdByUid", "createdByName", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "HallReservation": {
+      "title": "HallReservation",
+      "description": "Public or official auditorium/conference hall reservation dossier (PII-protected).",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hallId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hallName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bookingType": { "type": "string", "enum": ["public", "official"] },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "timeSlot": { "type": "string", "enum": ["half_day_am", "half_day_pm", "full_day"] },
+        "eventTitle": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "applicantName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "applicantNic": { "type": "string", "maxLength": 20 },
+        "applicantPhone": { "type": "string", "maxLength": 25 },
+        "applicantEmail": { "type": "string", "maxLength": 150 },
+        "applicantAddress": { "type": "string", "maxLength": 300 },
+        "organizationOrBranch": { "type": "string", "maxLength": 160 },
+        "expectedAttendees": { "type": "number" },
+        "purposeNotes": { "type": "string", "maxLength": 800 },
+        "feeWaived": { "type": "boolean" },
+        "hallFeeLkr": { "type": "number" },
+        "depositLkr": { "type": "number" },
+        "totalBilledLkr": { "type": "number" },
+        "paidAmountLkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_approval", "approved_awaiting_payment", "slip_uploaded", "confirmed", "rejected", "cancelled"] },
+        "paymentMethod": { "type": "string", "enum": ["bank_slip", "govpay", "waived"] },
+        "govPayRef": { "type": "string", "maxLength": 100 },
+        "govPayBank": { "type": "string", "maxLength": 100 },
+        "slipRef": { "type": "string", "maxLength": 100 },
+        "slipUrl": { "type": "string", "maxLength": 500 },
+        "slipFileName": { "type": "string", "maxLength": 150 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "payerRemarks": { "type": "string", "maxLength": 400 },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "internalRemarks": { "type": "string", "maxLength": 600 },
+        "submittedDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "assignedOfficerUid": { "type": "string", "maxLength": 128 },
+        "assignedOfficerName": { "type": "string", "maxLength": 150 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 150 },
+        "paymentVerifiedByUid": { "type": "string", "maxLength": 128 },
+        "paymentVerifiedByName": { "type": "string", "maxLength": 150 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 150 },
+        "slotId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "hallId", "hallName", "officeId", "districtId", "officeName", "bookingType", "startDate", "endDate", "timeSlot", "eventTitle", "applicantName", "applicantNic", "applicantPhone", "expectedAttendees", "feeWaived", "hallFeeLkr", "depositLkr", "totalBilledLkr", "paidAmountLkr", "status", "submittedDate", "createdAt", "updatedAt"]
+    },
+    "HallAvailabilitySlot": {
+      "title": "HallAvailabilitySlot",
+      "description": "PII-free booked date and slot mirror for real-time public and internal conflict detection.",
+      "type": "object",
+      "properties": {
+        "hallId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "timeSlot": { "type": "string", "enum": ["half_day_am", "half_day_pm", "full_day"] },
+        "bookingType": { "type": "string", "enum": ["public", "official"] },
+        "status": { "type": "string", "enum": ["pending_approval", "approved_awaiting_payment", "slip_uploaded", "confirmed", "rejected", "cancelled"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hallId", "officeId", "districtId", "startDate", "endDate", "timeSlot", "bookingType", "status", "updatedAt"]
+    },
+    "HallStatusIndex": {
+      "title": "HallStatusIndex",
+      "description": "PII-free public reservation tracking & payment submission index accessed by exact reference code.",
+      "type": "object",
+      "properties": {
+        "refCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "slotId": { "type": "string", "maxLength": 128 },
+        "hallId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hallName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bookingType": { "type": "string", "enum": ["public", "official"] },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "timeSlot": { "type": "string", "enum": ["half_day_am", "half_day_pm", "full_day"] },
+        "feeWaived": { "type": "boolean" },
+        "hallFeeLkr": { "type": "number" },
+        "depositLkr": { "type": "number" },
+        "totalBilledLkr": { "type": "number" },
+        "paidAmountLkr": { "type": "number" },
+        "submittedAmountLkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_approval", "approved_awaiting_payment", "slip_uploaded", "confirmed", "rejected", "cancelled"] },
+        "submittedDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "bankInstructions": { "type": "string", "maxLength": 500 },
+        "govPayServiceCode": { "type": "string", "maxLength": 120 },
+        "publicNote": { "type": "string", "maxLength": 400 },
+        "paymentMethod": { "type": "string", "enum": ["bank_slip", "govpay", "waived"] },
+        "govPayRef": { "type": "string", "maxLength": 100 },
+        "govPayBank": { "type": "string", "maxLength": 100 },
+        "slipRef": { "type": "string", "maxLength": 100 },
+        "slipUrl": { "type": "string", "maxLength": 500 },
+        "slipFileName": { "type": "string", "maxLength": 150 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "payerRemarks": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refCode", "hallId", "hallName", "officeId", "districtId", "officeName", "bookingType", "startDate", "endDate", "timeSlot", "feeWaived", "hallFeeLkr", "depositLkr", "totalBilledLkr", "paidAmountLkr", "status", "submittedDate", "updatedAt"]
+    },
+    "PfmsRoleAssignment": {
+      "title": "PfmsRoleAssignment",
+      "description": "Per-office PFMS multi-role & Subject Officer designation scope assignments keyed by officeId + NIC.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nicNo": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "roles": { "type": "array" },
+        "assignedDesignations": { "type": "array" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "nicNo", "roles", "assignedDesignations", "updatedByUid", "updatedAt"]
+    },
+    "MonthlyDiaryRecord": {
+      "title": "MonthlyDiaryRecord",
+      "description": "Officer Monthly Advance Program, Daily Work Done Diary, KM log & 4-stage QR verification.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officerNic": { "type": "string", "maxLength": 32 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerDesignation": { "type": "string", "maxLength": 150 },
+        "officerDivision": { "type": "string", "maxLength": 150 },
+        "advanceEntries": { "type": "array" },
+        "workEntries": { "type": "array" },
+        "totalKm": { "type": "number" },
+        "totalDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "officer_signed", "clerk_checked", "supervisor_approved", "head_approved", "returned"] },
+        "stageOfficer": { "type": "object" },
+        "stageClerk": { "type": "object" },
+        "stageSupervisor": { "type": "object" },
+        "stageHead": { "type": "object" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "monthKey", "officerUid", "officerName", "advanceEntries", "workEntries", "totalKm", "totalDays", "status", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "EPostItemRecord": {
+      "title": "EPostItemRecord",
+      "description": "Paperless circulars, inter-department memos, and PDF exchange records convertible to Inward Letters.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "postNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "category": { "type": "string", "enum": ["circular", "memo", "pdf_exchange", "notice"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "senderBranch": { "type": "string", "maxLength": 150 },
+        "targetBranches": { "type": "array" },
+        "body": { "type": "string", "maxLength": 2500 },
+        "attachmentUrl": { "type": "string", "maxLength": 800 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "convertedInwardNo": { "type": "string", "maxLength": 80 },
+        "convertedLetterId": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "postNo", "category", "title", "senderName", "targetBranches", "body", "createdByUid", "createdByName", "createdDate", "createdAt", "updatedAt"]
+    },
+    "ConnectMessageRecord": {
+      "title": "ConnectMessageRecord",
+      "description": "Internal office Connect messages across office-wide, branch, and direct channels.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "channelType": { "type": "string", "enum": ["office", "branch", "direct"] },
+        "channelKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "channelLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "senderRoleLabel": { "type": "string", "maxLength": 120 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 150 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "attachmentUrl": { "type": "string", "maxLength": 800 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "sentAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "channelType", "channelKey", "channelLabel", "senderUid", "senderName", "body", "sentAtIso", "createdAt"]
+    },
+    "DutyAssignmentRecord": {
+      "title": "DutyAssignmentRecord",
+      "description": "Supervisory duty assignment, progress tracking, deadline extension, approval & rating.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "dutyNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "priority": { "type": "string", "enum": ["Normal", "Urgent", "Top Urgent"] },
+        "branchId": { "type": "string", "maxLength": 32 },
+        "branchName": { "type": "string", "maxLength": 150 },
+        "assignedToUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedToName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "assignedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedByName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "attachmentUrl": { "type": "string", "maxLength": 800 },
+        "attachmentTitle": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "extension_requested", "completed_pending_review", "approved", "returned"] },
+        "progressPercent": { "type": "number" },
+        "progressNotes": { "type": "string", "maxLength": 1000 },
+        "requestedDueDate": { "type": "string", "maxLength": 20 },
+        "extensionReason": { "type": "string", "maxLength": 500 },
+        "rating": { "type": "number" },
+        "supervisorFeedback": { "type": "string", "maxLength": 600 },
+        "qrVerifyCode": { "type": "string", "maxLength": 64 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByName": { "type": "string", "maxLength": 150 },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "dutyNo", "title", "priority", "assignedToUid", "assignedToName", "assignedByUid", "assignedByName", "dueDate", "status", "progressPercent", "createdDate", "createdAt", "updatedAt"]
+    },
+    "ServiceRatingRecord": {
+      "title": "ServiceRatingRecord",
+      "description": "Public citizen service rating submitted from scanning an officer desk Name Board QR code.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "officerNic": { "type": "string", "maxLength": 32 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerDesignation": { "type": "string", "maxLength": 150 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 400 },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "officerName", "rating", "createdDate", "createdAt"]
+    },
+    "CustomerFeedbackRecord": {
+      "title": "CustomerFeedbackRecord",
+      "description": "Public citizen satisfaction feedback submitted via Web Portal, Tablet Kiosk, or Excel import.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "branchLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "officerName": { "type": "string", "maxLength": 150 },
+        "officerDesignation": { "type": "string", "maxLength": 150 },
+        "visitCount": { "type": "number" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "serviceQualityRating": { "type": "number" },
+        "staffBehaviorRating": { "type": "number" },
+        "citizenName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "citizenPhone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "comment": { "type": "string", "maxLength": 600 },
+        "source": { "type": "string", "enum": ["public_portal", "tablet_kiosk", "excel_import"] },
+        "createdDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "year": { "type": "number" },
+        "month": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "branchId", "branchLabel", "visitCount", "taskTitle", "serviceQualityRating", "staffBehaviorRating", "citizenName", "citizenPhone", "source", "createdDate", "year", "month", "createdAt"]
+    },
+    "PublicBranchOfficerEntry": {
+      "title": "PublicBranchOfficerEntry",
+      "description": "PII-free public mirror of active officers per canonical branch for citizen feedback selection.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "branchId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "districtId", "uid", "name", "designation", "branchId", "updatedAt"]
+    },
+    "PostScanBlob": {
+      "title": "PostScanBlob",
+      "description": "Temporary base64 scan blob auto-deleted when the Post Mail item is marked Processed.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "inwardNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "direction": { "type": "string", "enum": ["inward", "inward_internal", "outward"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "dataUrl": { "type": "string", "minLength": 1, "maxLength": 900000 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "inwardNo", "direction", "fileName", "mimeType", "dataUrl", "uploadedByUid", "createdAt"]
+    },
+    "DynamicFormDefinition": {
+      "title": "DynamicFormDefinition",
+      "description": "Customizable internal or public office form/survey definition.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "allowPublic": { "type": "boolean" },
+        "fields": { "type": "array", "maxItems": 25 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "title", "isActive", "allowPublic", "fields", "createdAt", "updatedAt"]
+    },
+    "DynamicFormSubmission": {
+      "title": "DynamicFormSubmission",
+      "description": "Submitted response for a dynamic form.",
+      "type": "object",
+      "properties": {
+        "formId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "formTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "submittedByName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "submittedByPhone": { "type": "string", "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "answers": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["formId", "formTitle", "officeId", "submittedByName", "isPublic", "answers", "createdAt"]
+    },
+    "ItHelpdeskTicket": {
+      "title": "ItHelpdeskTicket",
+      "description": "Staff or public IT support ticket with assignment and resolution history.",
+      "type": "object",
+      "properties": {
+        "ticketNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "requesterPhone": { "type": "string", "maxLength": 40 },
+        "source": { "type": "string", "enum": ["staff", "public"] },
+        "status": { "type": "string", "enum": ["open", "assigned", "in_progress", "resolved", "closed"] },
+        "history": { "type": "array", "maxItems": 25 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketNo", "officeId", "subject", "description", "requesterName", "source", "status", "history", "createdAt", "updatedAt"]
+    },
+    "StaffTrainingRecord": {
+      "title": "StaffTrainingRecord",
+      "description": "Officer training program and hours record for analytics and reporting.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "officerName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "officerNic": { "type": "string", "maxLength": 32 },
+        "branchId": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "provider": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "hours": { "type": "number", "minimum": 0, "maximum": 2000 },
+        "certificateRef": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["completed", "ongoing", "planned"] },
+        "createdDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officerUid", "title", "category", "startDate", "endDate", "hours", "status", "createdAt", "updatedAt"]
+    },
+    "BirthdayWishAck": {
+      "title": "BirthdayWishAck",
+      "description": "Yearly acknowledgement of the officer birthday wishes banner starting 2027-01-01.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "year": { "type": "number", "minimum": 2027, "maximum": 2100 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "seenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "userUid", "year", "seenAt"]
+    },
+    "TrainingPlanItem": {
+      "title": "TrainingPlanItem",
+      "description": "Annual staff training plan program row.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "planYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "programTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetGroup": { "type": "string", "maxLength": 150 },
+        "quarter": { "type": "string", "enum": ["Q1", "Q2", "Q3", "Q4"] },
+        "provider": { "type": "string", "maxLength": 150 },
+        "estimatedParticipants": { "type": "number", "minimum": 0, "maximum": 5000 },
+        "budgetLkr": { "type": "number", "minimum": 0, "maximum": 100000000 },
+        "status": { "type": "string", "enum": ["planned", "ongoing", "completed"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "planYear", "programTitle", "quarter", "estimatedParticipants", "budgetLkr", "status", "updatedAt"]
+    },
+    "AnnualMeetingSchedule": {
+      "title": "AnnualMeetingSchedule",
+      "description": "Annual monthly meeting schedule table shown on Dashboard and Leave Calendar.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "year": { "type": "number", "minimum": 2020, "maximum": 2050 },
+        "titleSi": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "officeLabelSi": { "type": "string", "maxLength": 200 },
+        "noteSi": { "type": "string", "maxLength": 500 },
+        "signatorySi": { "type": "string", "maxLength": 200 },
+        "signedDate": { "type": "string", "maxLength": 30 },
+        "rows": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "year", "titleSi", "rows", "updatedAt"]
+    },
+    "StructuredPlanSheet": {
+      "title": "StructuredPlanSheet",
+      "description": "Exact-format Action Plan (19-col), Strategic Plan (13-col), HR Plan, and Progress Report (16-col) sheet.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "stream": { "type": "string", "enum": ["action_plan", "strategic_plan", "hr_plan", "progress_report"] },
+        "planYear": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "planPeriodLabel": { "type": "string", "maxLength": 32 },
+        "quarterScope": { "type": "string", "enum": ["ANNUAL", "Q1", "Q2", "Q3", "Q4"] },
+        "divisionName": { "type": "string", "maxLength": 160 },
+        "subjectName": { "type": "string", "maxLength": 200 },
+        "sheetTitle": { "type": "string", "maxLength": 240 },
+        "thrustArea": { "type": "string", "maxLength": 500 },
+        "goal": { "type": "string", "maxLength": 1000 },
+        "objective": { "type": "string", "maxLength": 2000 },
+        "strategies": { "type": "string", "maxLength": 2500 },
+        "outputText": { "type": "string", "maxLength": 3000 },
+        "outcomeText": { "type": "string", "maxLength": 3000 },
+        "preparedByName": { "type": "string", "maxLength": 160 },
+        "preparedByDesignation": { "type": "string", "maxLength": 140 },
+        "preparedDate": { "type": "string", "maxLength": 20 },
+        "rows": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "returned", "approved", "dispatched_to_district"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 160 },
+        "ownerDesignation": { "type": "string", "maxLength": 140 },
+        "ownerNic": { "type": "string", "maxLength": 30 },
+        "returnMessage": { "type": "string", "maxLength": 1200 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 160 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "dispatchedToEmail": { "type": "string", "maxLength": 160 },
+        "dispatchedAt": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "stream", "planYear", "quarterScope", "rows", "status", "ownerUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PlanningStreamConfig": {
+      "title": "PlanningStreamConfig",
+      "description": "Designated Development Branch Subject Officers and District Secretariat email per planning stream.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "districtEmail": { "type": "string", "maxLength": 160 },
+        "officers": { "type": "object" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officers", "updatedByUid", "updatedAt"]
+    },
+    "UserDriveConfig": {
+      "title": "UserDriveConfig",
+      "description": "Per-user linked Google Drive folder URLs (strictly private to owner UID).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "folders": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "folders", "updatedAt"]
+    },
+    "UserDriveSavedDoc": {
+      "title": "UserDriveSavedDoc",
+      "description": "Registry of each user's saved Google Drive files keyed by logicalKey for automatic delete-and-replace overwrite.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logicalKey": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 220 },
+        "category": { "type": "string", "enum": ["reports", "letters", "plans", "files", "general"] },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "folderId": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "folderName": { "type": "string", "maxLength": 160 },
+        "driveFileId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "driveWebViewLink": { "type": "string", "maxLength": 500 },
+        "fileSizeBytes": { "type": "number" },
+        "version": { "type": "number" },
+        "savedAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "logicalKey", "category", "folderId", "driveFileId", "version", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/super_admins/{uid}": {
+      "schema": { "$ref": "#/entities/SuperAdmin" },
+      "description": "Restricted hidden super administrator accounts isolated from system admins."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Divisional Secretariat & District Secretariat staff accounts."
+    },
+    "/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/Beneficiary" },
+      "description": "Registered disabled and elderly beneficiary records."
+    },
+    "/welfare_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/WelfareActivity" },
+      "description": "Social service welfare aid records (allowances, equipment, housing aid, rehab)."
+    },
+    "/voluntary_orgs/{orgId}": {
+      "schema": { "$ref": "#/entities/VoluntaryOrg" },
+      "description": "Voluntary social service organizations / NGOs registered under Act No. 31 of 1980."
+    },
+    "/division_programs/{recordId}": {
+      "schema": { "$ref": "#/entities/DivisionProgramRecord" },
+      "description": "Allied social & early childhood program records."
+    },
+    "/section_schemas/{schemaId}": {
+      "schema": { "$ref": "#/entities/SectionSchema" },
+      "description": "Excel header and custom extra-field schemas per section and sub-section."
+    },
+    "/subject_records/{recordId}": {
+      "schema": { "$ref": "#/entities/SubjectRecord" },
+      "description": "Section & sub-section records with Excel dynamic columns and custom extra fields."
+    },
+    "/officer_progress/{progressId}": {
+      "schema": { "$ref": "#/entities/OfficerProgress" },
+      "description": "Officer performance and progress targets logged by Subject and Records Officers."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Tamper-evident audit logs isolated by actorTier."
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "Shared primary and per-section Google Sheets sync endpoints."
+    },
+    "/governance_plans/{planId}": {
+      "schema": { "$ref": "#/entities/GovernancePlan" },
+      "description": "DS Resource Profile, Division HR Plans, Action Plans, 5-Year Strategic Plans, Activity Plans, Procurement Plans, and Office Ops."
+    },
+    "/admin_report_chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/AdminReportChapter" },
+      "description": "Annual Administration Report chapters compiled year-wise across DS divisions."
+    },
+    "/office_directory/{officeId}": {
+      "schema": { "$ref": "#/entities/OfficeDirectoryEntry" },
+      "description": "Island-wide directory of 25 District Secretariats and Divisional Secretariats."
+    },
+    "/district_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/DistrictSubmission" },
+      "description": "Formal Divisional Secretariat to District Secretariat submissions and approvals."
+    },
+    "/leave_escalations/{escId}": {
+      "schema": { "$ref": "#/entities/LeaveEscalation" },
+      "description": "Executive & special leave forwarded by DS to District Secretariat."
+    },
+    "/inter_office_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/InterOfficeTransfer" },
+      "description": "Inter-office transfers for staff, files, and leave balances."
+    },
+    "/qr_verifications/{verifyId}": {
+      "schema": { "$ref": "#/entities/QrVerification" },
+      "description": "Digital QR verification ledger for stamped documents."
+    },
+    "/app_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time cross-office notification bell events."
+    },
+    "/ai_usage_quotas/{quotaId}": {
+      "schema": { "$ref": "#/entities/AiUsageQuota" },
+      "description": "Per-office daily AI plan generation quota tracking."
+    },
+    "/pfms_records/{recordId}": {
+      "schema": { "$ref": "#/entities/PfmsRecord" },
+      "description": "Office-isolated Personal Files dossiers stored natively in Firestore."
+    },
+    "/pfms_staff_docs/{docId}": {
+      "schema": { "$ref": "#/entities/PfmsStaffDoc" },
+      "description": "Office-isolated Personal File document links."
+    },
+    "/pfms_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PfmsAuditLog" },
+      "description": "Immutable PFMS activity audit logs."
+    },
+    "/leave_office_configs/{officeId}": {
+      "schema": { "$ref": "#/entities/LeaveOfficeConfig" },
+      "description": "Office-isolated Leave rules, holidays, and catalogs."
+    },
+    "/leave_staff_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/LeaveStaffProfile" },
+      "description": "Office-isolated Leave balances, workflow roles, and attendance policies."
+    },
+    "/leave_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/LeaveRequestRecord" },
+      "description": "Office-isolated Leave applications and multi-tier approvals."
+    },
+    "/leave_field_duties/{dutyId}": {
+      "schema": { "$ref": "#/entities/LeaveFieldDutyRecord" },
+      "description": "Office-isolated Field Duty verification records."
+    },
+    "/leave_general_177/{claimId}": {
+      "schema": { "$ref": "#/entities/LeaveGeneral177Record" },
+      "description": "Office-isolated General 177 and 35A overtime claims."
+    },
+    "/leave_attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/LeaveAttendanceRecord" },
+      "description": "Office-isolated fingerprint attendance and overtime records."
+    },
+    "/leave_missed_acks/{ackId}": {
+      "schema": { "$ref": "#/entities/LeaveMissedAckRecord" },
+      "description": "Office-isolated missed fingerprint acknowledgements."
+    },
+    "/leave_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/LeaveAuditLogRecord" },
+      "description": "Immutable Leave module audit register."
+    },
+    "/citizen_requests/{refCode}": {
+      "schema": { "$ref": "#/entities/CitizenRequestRecord" },
+      "description": "Public citizen online service applications (PII-protected; staff-only reads)."
+    },
+    "/citizen_status_index/{refCode}": {
+      "schema": { "$ref": "#/entities/CitizenStatusIndexRecord" },
+      "description": "PII-free public status mirror accessible by exact reference code."
+    },
+    "/service_appointments/{refCode}": {
+      "schema": { "$ref": "#/entities/ServiceAppointmentRecord" },
+      "description": "Public citizen online appointments (PII-protected; staff-only reads)."
+    },
+    "/digital_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/DigitalPaymentRecord" },
+      "description": "GovPay, LankaQR, bank transfer, and cash receipt reconciliation ledger."
+    },
+    "/halls/{hallId}": {
+      "schema": { "$ref": "#/entities/HallSpec" },
+      "description": "Auditoriums and conference halls across District & Divisional Secretariats."
+    },
+    "/hall_reservations/{refCode}": {
+      "schema": { "$ref": "#/entities/HallReservation" },
+      "description": "PII-protected public and official hall reservation dossiers."
+    },
+    "/hall_availability_slots/{refCode}": {
+      "schema": { "$ref": "#/entities/HallAvailabilitySlot" },
+      "description": "PII-free reservation slot calendar mirror for real-time conflict checking."
+    },
+    "/hall_status_index/{refCode}": {
+      "schema": { "$ref": "#/entities/HallStatusIndex" },
+      "description": "PII-free public lookup and Bank Slip / GovPay submission mirror keyed by RefCode."
+    },
+    "/pfms_role_assignments/{assignId}": {
+      "schema": { "$ref": "#/entities/PfmsRoleAssignment" },
+      "description": "Per-office PFMS multi-role and Subject Officer designation assignments."
+    },
+    "/monthly_diaries/{diaryId}": {
+      "schema": { "$ref": "#/entities/MonthlyDiaryRecord" },
+      "description": "Officer Monthly Program, Work Done Diary & 4-stage QR signatures."
+    },
+    "/epost_items/{itemId}": {
+      "schema": { "$ref": "#/entities/EPostItemRecord" },
+      "description": "Paperless circulars, inter-dept memos & PDF exchanges."
+    },
+    "/connect_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ConnectMessageRecord" },
+      "description": "Internal office Connect messages and branch channels."
+    },
+    "/duty_assignments/{dutyId}": {
+      "schema": { "$ref": "#/entities/DutyAssignmentRecord" },
+      "description": "Supervisory duty assignments, extension requests, approvals & star ratings."
+    },
+    "/service_ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/ServiceRatingRecord" },
+      "description": "Public citizen service ratings collected via Name Board QR scans."
+    },
+    "/customer_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/CustomerFeedbackRecord" },
+      "description": "Public citizen satisfaction feedback submissions (PII-protected; staff-only reads)."
+    },
+    "/public_branch_officers/{entryId}": {
+      "schema": { "$ref": "#/entities/PublicBranchOfficerEntry" },
+      "description": "PII-free public officer directory mirror per canonical branch for feedback forms."
+    },
+    "/post_scan_blobs/{blobId}": {
+      "schema": { "$ref": "#/entities/PostScanBlob" },
+      "description": "Temporary Firestore scan blobs auto-deleted when Post Mail status becomes Processed."
+    },
+    "/dynamic_forms/{formId}": {
+      "schema": { "$ref": "#/entities/DynamicFormDefinition" },
+      "description": "Dynamic form definitions for internal staff and public citizens."
+    },
+    "/dynamic_form_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/DynamicFormSubmission" },
+      "description": "Collected submissions for dynamic forms (staff-only reads)."
+    },
+    "/it_helpdesk_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/ItHelpdeskTicket" },
+      "description": "IT Helpdesk support tickets, technician assignments, and resolution history."
+    },
+    "/staff_trainings/{trainingId}": {
+      "schema": { "$ref": "#/entities/StaffTrainingRecord" },
+      "description": "Staff training programs and hours submitted by officers for Training Officer analytics."
+    },
+    "/birthday_wish_acks/{ackId}": {
+      "schema": { "$ref": "#/entities/BirthdayWishAck" },
+      "description": "Per-officer yearly birthday wish acknowledgement records (active from 2027-01-01)."
+    },
+    "/training_plans/{planId}": {
+      "schema": { "$ref": "#/entities/TrainingPlanItem" },
+      "description": "Annual staff training plan programs managed by Training Subject Officer and executives."
+    },
+    "/meeting_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/AnnualMeetingSchedule" },
+      "description": "Annual monthly meeting schedules displayed on Main Dashboard and overlaid on Leave Calendar."
+    },
+    "/structured_plan_sheets/{sheetId}": {
+      "schema": { "$ref": "#/entities/StructuredPlanSheet" },
+      "description": "Exact-format Action Plan (19-col), Strategic Plan (13-col), HR Plan, and Progress Report (16-col) multi-row sheets with review/return/DS dispatch workflow."
+    },
+    "/planning_stream_config/{officeId}": {
+      "schema": { "$ref": "#/entities/PlanningStreamConfig" },
+      "description": "Designated Development Branch Subject Officers and District Secretariat email per planning stream."
+    },
+    "/user_drive_configs/{uid}": {
+      "schema": { "$ref": "#/entities/UserDriveConfig" },
+      "description": "Strictly owner-private linked personal Google Drive folders per user."
+    },
+    "/user_drive_saved_docs/{docId}": {
+      "schema": { "$ref": "#/entities/UserDriveSavedDoc" },
+      "description": "Strictly owner-private saved Google Drive document registry for auto-delete overwrite."
+    }
+  }
+}
