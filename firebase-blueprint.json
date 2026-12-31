@@ -1486,6 +1486,47 @@
         "seenAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "userUid", "year", "seenAt"]
+    },
+    "TrainingPlanItem": {
+      "title": "TrainingPlanItem",
+      "description": "Annual staff training plan program row.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "planYear": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "programTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetGroup": { "type": "string", "maxLength": 150 },
+        "quarter": { "type": "string", "enum": ["Q1", "Q2", "Q3", "Q4"] },
+        "provider": { "type": "string", "maxLength": 150 },
+        "estimatedParticipants": { "type": "number", "minimum": 0, "maximum": 5000 },
+        "budgetLkr": { "type": "number", "minimum": 0, "maximum": 100000000 },
+        "status": { "type": "string", "enum": ["planned", "ongoing", "completed"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "planYear", "programTitle", "quarter", "estimatedParticipants", "budgetLkr", "status", "updatedAt"]
+    },
+    "AnnualMeetingSchedule": {
+      "title": "AnnualMeetingSchedule",
+      "description": "Annual monthly meeting schedule table shown on Dashboard and Leave Calendar.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "year": { "type": "number", "minimum": 2020, "maximum": 2050 },
+        "titleSi": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "officeLabelSi": { "type": "string", "maxLength": 200 },
+        "noteSi": { "type": "string", "maxLength": 500 },
+        "signatorySi": { "type": "string", "maxLength": 200 },
+        "signedDate": { "type": "string", "maxLength": 30 },
+        "rows": { "type": "array" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "year", "titleSi", "rows", "updatedAt"]
     }
   },
   "firestore": {
@@ -1700,6 +1741,14 @@
     "/birthday_wish_acks/{ackId}": {
       "schema": { "$ref": "#/entities/BirthdayWishAck" },
       "description": "Per-officer yearly birthday wish acknowledgement records (active from 2027-01-01)."
+    },
+    "/training_plans/{planId}": {
+      "schema": { "$ref": "#/entities/TrainingPlanItem" },
+      "description": "Annual staff training plan programs managed by Training Subject Officer and executives."
+    },
+    "/meeting_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/AnnualMeetingSchedule" },
+      "description": "Annual monthly meeting schedules displayed on Main Dashboard and overlaid on Leave Calendar."
     }
   }
 }

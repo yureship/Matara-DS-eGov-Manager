@@ -224,7 +224,7 @@ service cloud.firestore {
         )) &&
         (!('adminReportChapters' in data) || (
           data.adminReportChapters is list &&
-          data.adminReportChapters.size() <= 16 &&
+          data.adminReportChapters.size() <= 50 &&
           (data.adminReportChapters.size() == 0 || (data.adminReportChapters[0] is string && data.adminReportChapters[0].size() <= 8))
         )) &&
         (!('hrPlanBranches' in data) || (
@@ -630,7 +630,9 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'reportYear', 'chapterNo', 'chapterTitle', 'divisionName', 'narrativeText',
-          'columns', 'rows', 'status', 'assignedUid', 'assignedName', 'assignedUids', 'assignedOfficers',
+          'columns', 'rows', 'blocks', 'images', 'status', 'assignedUid', 'assignedName', 'assignedUids', 'assignedOfficers',
+          'submittedByUid', 'submittedByName', 'returnReason', 'qrVerifyCode',
+          'dsApprovedByUid', 'dsApprovedByName', 'dsApprovedByDesignation', 'dsApprovedAt',
           'officeId', 'districtId',
           'updatedByUid', 'updatedByName', 'updatedByDesignation', 'finalApprovedBy', 'updatedAt'
         ]) &&
@@ -643,7 +645,17 @@ service cloud.firestore {
         (data.columns.size() == 0 || data.columns[0] is map) &&
         data.rows is list && data.rows.size() <= 120 &&
         (data.rows.size() == 0 || data.rows[0] is map) &&
-        data.status in ['draft', 'submitted', 'compiled', 'final'] &&
+        (!('blocks' in data) || (
+          data.blocks is list &&
+          data.blocks.size() <= 30 &&
+          (data.blocks.size() == 0 || data.blocks[0] is map)
+        )) &&
+        (!('images' in data) || (
+          data.images is list &&
+          data.images.size() <= 20 &&
+          (data.images.size() == 0 || data.images[0] is map)
+        )) &&
+        data.status in ['draft', 'submitted', 'returned', 'compiled', 'final'] &&
         optStr(data, 'assignedUid', 128) &&
         optStr(data, 'assignedName', 150) &&
         (!('assignedUids' in data) || (
@@ -656,6 +668,14 @@ service cloud.firestore {
           data.assignedOfficers.size() <= 20 &&
           (data.assignedOfficers.size() == 0 || data.assignedOfficers[0] is map)
         )) &&
+        optStr(data, 'submittedByUid', 128) &&
+        optStr(data, 'submittedByName', 150) &&
+        optStr(data, 'returnReason', 600) &&
+        optStr(data, 'qrVerifyCode', 120) &&
+        optStr(data, 'dsApprovedByUid', 128) &&
+        optStr(data, 'dsApprovedByName', 150) &&
+        optStr(data, 'dsApprovedByDesignation', 120) &&
+        optStr(data, 'dsApprovedAt', 60) &&
         optStr(data, 'officeId', 64) &&
         optStr(data, 'districtId', 64) &&
         isValidId(data.updatedByUid) &&
@@ -1289,7 +1309,10 @@ service cloud.firestore {
         data.keys().hasOnly([
           'hallCode', 'officeId', 'districtId', 'officeName', 'nameSi', 'nameEn', 'nameTa',
           'visibility', 'capacity', 'halfDayRateLkr', 'fullDayRateLkr',
-          'overtimeHourlyLkr', 'securityDepositLkr', 'locationDesc', 'facilities',
+          'overtimeHourlyLkr', 'securityDepositLkr',
+          'halfDayNoAcRateLkr', 'fullDayNoAcRateLkr', 'overtimeNoAcHourlyLkr',
+          'projectorFeeLkr', 'oilLampFeeLkr', 'whiteboardFeeLkr', 'govtDiscountPercent',
+          'locationDesc', 'facilities',
           'bankInstructions', 'govPayServiceCode', 'assignedOfficerUid', 'assignedOfficerName',
           'isActive', 'createdByUid', 'createdByName', 'updatedByUid', 'createdAt', 'updatedAt'
         ]) &&
@@ -1306,6 +1329,13 @@ service cloud.firestore {
         data.fullDayRateLkr is number && data.fullDayRateLkr >= 0 && data.fullDayRateLkr <= 10000000 &&
         data.overtimeHourlyLkr is number && data.overtimeHourlyLkr >= 0 && data.overtimeHourlyLkr <= 5000000 &&
         data.securityDepositLkr is number && data.securityDepositLkr >= 0 && data.securityDepositLkr <= 10000000 &&
+        (!('halfDayNoAcRateLkr' in data) || (data.halfDayNoAcRateLkr is number && data.halfDayNoAcRateLkr >= 0 && data.halfDayNoAcRateLkr <= 10000000)) &&
+        (!('fullDayNoAcRateLkr' in data) || (data.fullDayNoAcRateLkr is number && data.fullDayNoAcRateLkr >= 0 && data.fullDayNoAcRateLkr <= 10000000)) &&
+        (!('overtimeNoAcHourlyLkr' in data) || (data.overtimeNoAcHourlyLkr is number && data.overtimeNoAcHourlyLkr >= 0 && data.overtimeNoAcHourlyLkr <= 5000000)) &&
+        (!('projectorFeeLkr' in data) || (data.projectorFeeLkr is number && data.projectorFeeLkr >= 0 && data.projectorFeeLkr <= 5000000)) &&
+        (!('oilLampFeeLkr' in data) || (data.oilLampFeeLkr is number && data.oilLampFeeLkr >= 0 && data.oilLampFeeLkr <= 5000000)) &&
+        (!('whiteboardFeeLkr' in data) || (data.whiteboardFeeLkr is number && data.whiteboardFeeLkr >= 0 && data.whiteboardFeeLkr <= 5000000)) &&
+        (!('govtDiscountPercent' in data) || (data.govtDiscountPercent is number && data.govtDiscountPercent >= 0 && data.govtDiscountPercent <= 100)) &&
         optStr(data, 'locationDesc', 200) &&
         optStr(data, 'facilities', 400) &&
         optStr(data, 'bankInstructions', 500) &&
@@ -3582,6 +3612,64 @@ service cloud.firestore {
         optStr(incoming(), 'dob', 20) &&
         incoming().seenAt == request.time;
       allow delete: if isValidId(ackId) && (isSuperAdmin() || isSystemAdmin());
+    }
+
+    // --- Collection 54: Annual Training Plans ---
+    match /training_plans/{planId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(planId) &&
+        (isSuperAdmin() || isSystemAdmin() ||
+          (isActiveStaff() && incoming().officeId == staffOfficeId() &&
+            (canAdminDeleteInOffice() || staffDoc().get('canManageTraining', false) == true))) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'planYear', 4, 8) &&
+        reqStr(incoming(), 'programTitle', 1, 200) &&
+        optStr(incoming(), 'targetGroup', 150) &&
+        incoming().quarter in ['Q1', 'Q2', 'Q3', 'Q4'] &&
+        optStr(incoming(), 'provider', 150) &&
+        incoming().estimatedParticipants is number && incoming().estimatedParticipants >= 0 && incoming().estimatedParticipants <= 5000 &&
+        incoming().budgetLkr is number && incoming().budgetLkr >= 0 && incoming().budgetLkr <= 100000000 &&
+        incoming().status in ['planned', 'ongoing', 'completed'] &&
+        optStr(incoming(), 'notes', 600) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(planId) &&
+        (isSuperAdmin() || isSystemAdmin() ||
+          (isActiveStaff() && existing().officeId == staffOfficeId() && incoming().officeId == existing().officeId &&
+            (canAdminDeleteInOffice() || staffDoc().get('canManageTraining', false) == true))) &&
+        reqStr(incoming(), 'planYear', 4, 8) &&
+        reqStr(incoming(), 'programTitle', 1, 200) &&
+        incoming().quarter in ['Q1', 'Q2', 'Q3', 'Q4'] &&
+        incoming().estimatedParticipants is number && incoming().estimatedParticipants >= 0 && incoming().estimatedParticipants <= 5000 &&
+        incoming().budgetLkr is number && incoming().budgetLkr >= 0 && incoming().budgetLkr <= 100000000 &&
+        incoming().status in ['planned', 'ongoing', 'completed'] &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(planId) &&
+        (isSuperAdmin() || isSystemAdmin() ||
+          (isActiveStaff() && existing().officeId == staffOfficeId() &&
+            (canAdminDeleteInOffice() || staffDoc().get('canManageTraining', false) == true)));
+    }
+
+    // --- Collection 55: Annual Meeting Schedules ---
+    match /meeting_schedules/{scheduleId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && (existing().officeId == staffOfficeId() || existing().districtId == staffDistrictId()));
+      allow create, update: if isValidId(scheduleId) &&
+        (isSuperAdmin() || isSystemAdmin() ||
+          (canAdminDeleteInOffice() && incoming().officeId == staffOfficeId())) &&
+        isValidId(incoming().officeId) &&
+        incoming().year is number && incoming().year >= 2020 && incoming().year <= 2050 &&
+        reqStr(incoming(), 'titleSi', 1, 200) &&
+        optStr(incoming(), 'officeLabelSi', 200) &&
+        optStr(incoming(), 'noteSi', 500) &&
+        optStr(incoming(), 'signatorySi', 200) &&
+        optStr(incoming(), 'signedDate', 30) &&
+        incoming().rows is list && incoming().rows.size() <= 80 &&
+        (incoming().rows.size() == 0 || incoming().rows[0] is map) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(scheduleId) &&
+        (isSuperAdmin() || isSystemAdmin() ||
+          (canAdminDeleteInOffice() && existing().officeId == staffOfficeId()));
     }
   }
 }
