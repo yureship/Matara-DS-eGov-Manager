@@ -253,13 +253,13 @@ export function buildConsolidatedPlansHtml(
     </div>`;
 }
 
-export function exportConsolidatedPlansWordDoc(
+export function buildConsolidatedPlansWordBlob(
   stream: PlanStreamId,
   sheets: StructuredPlanSheet[],
   officeName: string,
   planYear: string,
   quarterScope: QuarterScope
-): string {
+): { blob: Blob; fileName: string; mimeType: string } {
   const meta = PLAN_STREAM_META[stream];
   const bodyHtml = buildConsolidatedPlansHtml(stream, sheets, officeName, planYear, quarterScope);
   const wordHtml = `<!DOCTYPE html>
@@ -284,8 +284,25 @@ ${bodyHtml}
   const suffix = stream === 'progress_report' ? `_${quarterScope}` : '';
   const countPart = sheets.length === 1 ? 'Single' : `Consolidated_${sheets.length}`;
   const fileName = `${meta.filePrefix}_${planYear}${suffix}_${countPart}.doc`;
-
+  const mimeType = 'application/msword';
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' });
+  return { blob, fileName, mimeType };
+}
+
+export function exportConsolidatedPlansWordDoc(
+  stream: PlanStreamId,
+  sheets: StructuredPlanSheet[],
+  officeName: string,
+  planYear: string,
+  quarterScope: QuarterScope
+): string {
+  const { blob, fileName } = buildConsolidatedPlansWordBlob(
+    stream,
+    sheets,
+    officeName,
+    planYear,
+    quarterScope
+  );
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

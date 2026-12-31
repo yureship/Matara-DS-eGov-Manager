@@ -241,6 +241,17 @@ export const createStaffEmailAccount = async (
   }
 };
 
+export const GOOGLE_WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive',
+] as const;
+
+export const getGoogleDriveToken = (): string | null => inMemorySheetsToken;
+
+export const clearGoogleDriveToken = (): void => {
+  inMemorySheetsToken = null;
+};
+
 export const signInWithGoogleWorkspace = async (
   preferredEmail?: string
 ): Promise<{
@@ -250,7 +261,9 @@ export const signInWithGoogleWorkspace = async (
   try {
     isSigningIn = true;
     const provider = new GoogleAuthProvider();
-    provider.addScope('https://www.googleapis.com/auth/spreadsheets');
+    for (const scope of GOOGLE_WORKSPACE_SCOPES) {
+      provider.addScope(scope);
+    }
     const hint = preferredEmail || auth.currentUser?.email || '';
     provider.setCustomParameters(
       hint
@@ -267,6 +280,16 @@ export const signInWithGoogleWorkspace = async (
   } finally {
     isSigningIn = false;
   }
+};
+
+export const connectGoogleDriveWithPopup = async (
+  preferredEmail?: string
+): Promise<string> => {
+  const { sheetsToken } = await signInWithGoogleWorkspace(preferredEmail);
+  if (!sheetsToken) {
+    throw new Error('Failed to obtain Google Drive access token.');
+  }
+  return sheetsToken;
 };
 
 export const signOutUser = async () => {
