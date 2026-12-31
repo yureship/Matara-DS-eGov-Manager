@@ -90,6 +90,52 @@ interface ParsedImportItem {
 const CATEGORIES: StoreItemCategory[] = ['Stationery', 'Consumables', 'Toner', 'Other'];
 const UNITS = ['Ream', 'Box', 'Nos', 'Bottle', 'Pack', 'Set', 'Roll', 'Kg', 'Litre', 'Pcs'];
 
+const CATEGORY_LABEL: Record<StoreItemCategory, { si: string; en: string; ta: string }> = {
+  Stationery: { si: 'ලිපිද්‍රව්‍ය (Stationery)', en: 'Stationery', ta: 'எழுதுபொருட்கள்' },
+  Consumables: { si: 'පරිභෝජන ද්‍රව්‍ය (Consumables)', en: 'Consumables', ta: 'நுகர்பொருட்கள்' },
+  Toner: { si: 'ටෝනර් / තීන්ත (Toner)', en: 'Toner', ta: 'டோனர் / மை' },
+  Other: { si: 'වෙනත් (Other)', en: 'Other', ta: 'பிற' },
+};
+
+const UNIT_LABEL: Record<string, { si: string; en: string; ta: string }> = {
+  Ream: { si: 'රීම් (Ream)', en: 'Ream', ta: 'ரீம் (Ream)' },
+  Box: { si: 'පෙට්ටි (Box)', en: 'Box', ta: 'பெட்டி (Box)' },
+  Nos: { si: 'සංඛ්‍යාව (Nos)', en: 'Nos', ta: 'எண்ணிக்கை (Nos)' },
+  Bottle: { si: 'බෝතල් (Bottle)', en: 'Bottle', ta: 'பாட்டில் (Bottle)' },
+  Pack: { si: 'පැකට් (Pack)', en: 'Pack', ta: 'பொதி (Pack)' },
+  Set: { si: 'කට්ටල (Set)', en: 'Set', ta: 'தொகுப்பு (Set)' },
+  Roll: { si: 'රෝල් (Roll)', en: 'Roll', ta: 'சுருள் (Roll)' },
+  Kg: { si: 'කි.ග්‍රෑ. (Kg)', en: 'Kg', ta: 'கி.கி. (Kg)' },
+  Litre: { si: 'ලීටර් (Litre)', en: 'Litre', ta: 'லிட்டர் (Litre)' },
+  Pcs: { si: 'කෑලි (Pcs)', en: 'Pcs', ta: 'துண்டுகள் (Pcs)' },
+};
+
+const LOCK_MODE_LABEL: Record<VoteLockMode, { si: string; en: string; ta: string }> = {
+  hard: {
+    si: 'දැඩි අගුල (Hard Lock — ප්‍රා.ලේ. අවසරය නැතිව සීමාව ඉක්මවීම වළක්වයි)',
+    en: 'Hard Lock (Blocks exceeding allocation unless DS override)',
+    ta: 'கடுமையான பூட்டு (DS அனுமதியின்றி வரம்பை மீறத் தடை)',
+  },
+  soft: {
+    si: 'මෘදු අගුල (Soft Lock — අවවාදය පමණයි, ගණකාධිකාරි/ප්‍රා.ලේ. වෙත යොමු කරයි)',
+    en: 'Soft Lock (Warning only — routes to Accountant/DS)',
+    ta: 'மென்மையான பூட்டு (எச்சரிக்கை மட்டும் — கணக்காளர்/DSக்கு அனுப்பும்)',
+  },
+};
+
+const VALUATION_LABEL: Record<StoreValuationMethod, { si: string; en: string; ta: string }> = {
+  FIFO: {
+    si: 'FIFO (පළමුව ලැබුණු දේ පළමුව නිකුත් කිරීම)',
+    en: 'FIFO (First-In First-Out)',
+    ta: 'FIFO (முதலில் வந்தது முதலில் செல்லும்)',
+  },
+  'Weighted Average': {
+    si: 'බරිත සාමාන්‍ය පිරිවැය (Weighted Average Cost)',
+    en: 'Weighted Average Cost',
+    ta: 'எடையிடப்பட்ட சராசரி செலவு',
+  },
+};
+
 const REQ_STATUS_META: Record<
   StoreRequisitionStatus,
   { si: string; en: string; ta: string; badge: string }
@@ -1019,7 +1065,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
             type="button"
             onClick={() => void reload()}
             className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            title="Refresh"
+            title={t(lang, 'යාවත්කාලීන කරන්න', 'Refresh', 'புதுப்பி')}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -1173,7 +1219,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                           {i.itemCode} — {i.itemName}
                         </p>
                         <p className="text-[11px] text-rose-700 dark:text-rose-300">
-                          Balance: {i.currentBalance} {i.unit} (Reorder ≤ {i.reorderLevel})
+                          {t(lang, 'ශේෂය', 'Balance', 'மீதி')}: {i.currentBalance} {UNIT_LABEL[i.unit]?.[lang] || i.unit} ({t(lang, 'නැවත ඇණවුම් සීමාව', 'Reorder', 'மறுஆர்டர்')} ≤ {i.reorderLevel})
                         </p>
                       </div>
                       <button
@@ -1270,9 +1316,9 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                 onChange={(e) => setCatFilter(e.target.value as 'ALL' | StoreItemCategory)}
                 className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold"
               >
-                <option value="ALL">All Categories</option>
+                <option value="ALL">{t(lang, 'සියලු වර්ග (All Categories)', 'All Categories', 'அனைத்து வகைகளும்')}</option>
                 {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c} value={c}>{CATEGORY_LABEL[c][lang]}</option>
                 ))}
               </select>
               <button
@@ -1327,25 +1373,25 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
             <table className="w-full text-xs border-collapse min-w-[1040px]">
               <thead className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                 <tr>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Item Code</th>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Item Name</th>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Category</th>
-                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">Unit</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Opening</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Stock In</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Stock Out</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Balance</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Unit Price</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Total Value</th>
-                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">Reorder / Quota</th>
-                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">Actions</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'භාණ්ඩ කේතය', 'Item Code', 'பொருள் குறியீடு')}</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'භාණ්ඩයේ නම', 'Item Name', 'பொருள் பெயர்')}</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'වර්ගය', 'Category', 'வகை')}</th>
+                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">{t(lang, 'ඒකකය', 'Unit', 'அலகு')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'ආරම්භක තොගය', 'Opening', 'ஆரம்ப இருப்பு')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'ලැබුණු (GRN)', 'Stock In', 'பெறப்பட்டது')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'නිකුත් කළ', 'Stock Out', 'வழங்கப்பட்டது')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'ශේෂය', 'Balance', 'மீதி')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'ඒකක මිල', 'Unit Price', 'அலகு விலை')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'මුළු වටිනාකම', 'Total Value', 'மொத்த மதிப்பு')}</th>
+                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">{t(lang, 'නැවත ඇණවුම් / කෝටාව', 'Reorder / Quota', 'மறுஆர்டர் / ஒதுக்கீடு')}</th>
+                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">{t(lang, 'ක්‍රියා', 'Actions', 'செயல்கள்')}</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredItems.length === 0 ? (
                   <tr>
                     <td colSpan={12} className="p-8 text-center text-slate-500">
-                      {t(lang, 'තවම භාණ්ඩ ඇතුළත් කර නොමැත. "නව භාණ්ඩය" හෝ "PDF / Excel උඩුගත කරන්න" භාවිත කරන්න.', 'No store items yet. Add an item or upload Excel/PDF.', 'பொருட்கள் எதுவும் இல்லை.')}
+                      {t(lang, 'තවම භාණ්ඩ ඇතුළත් කර නොමැත. "නව භාණ්ඩය" හෝ "PDF / Excel උඩුගත කරන්න" භාවිත කරන්න.', 'No store items yet. Click "New Item" or "Upload PDF / Excel".', 'பொருட்கள் எதுவும் இல்லை. "புதிய பொருள்" அல்லது "PDF / Excel பதிவேற்று" என்பதைப் பயன்படுத்தவும்.')}
                     </td>
                   </tr>
                 ) : (
@@ -1358,8 +1404,8 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                           {item.itemName}
                           <span className="ml-1.5 text-[10px] text-slate-400">({item.valuationMethod})</span>
                         </td>
-                        <td className="p-2.5">{item.category}</td>
-                        <td className="p-2.5 text-center">{item.unit}</td>
+                        <td className="p-2.5">{CATEGORY_LABEL[item.category]?.[lang] || item.category}</td>
+                        <td className="p-2.5 text-center">{UNIT_LABEL[item.unit]?.[lang] || item.unit}</td>
                         <td className="p-2.5 text-right font-mono">{item.openingStock}</td>
                         <td className="p-2.5 text-right font-mono text-emerald-700 dark:text-emerald-300">+{item.stockIn}</td>
                         <td className="p-2.5 text-right font-mono text-rose-700 dark:text-rose-300">-{item.stockOut}</td>
@@ -1515,7 +1561,9 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                           }`}
                         >
                           <Lock className="w-3 h-3" />
-                          {v.lockMode === 'hard' ? 'Hard Lock' : 'Soft Lock'}
+                          {v.lockMode === 'hard'
+                            ? t(lang, 'දැඩි අගුල (Hard Lock)', 'Hard Lock', 'கடுமையான பூட்டு')
+                            : t(lang, 'මෘදු අගුල (Soft Lock)', 'Soft Lock', 'மென்மையான பூட்டு')}
                         </span>
                         {isAccountantOrAo && (
                           <>
@@ -1548,19 +1596,19 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                       <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                        <p className="text-slate-500">Allocation</p>
+                        <p className="text-slate-500">{t(lang, 'ප්‍රතිපාදන', 'Allocation', 'ஒதுக்கீடு')}</p>
                         <p className="font-mono font-bold text-slate-900 dark:text-white">{fmtLkr(v.totalAllocation)}</p>
                       </div>
                       <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                        <p className="text-slate-500">Committed</p>
+                        <p className="text-slate-500">{t(lang, 'වෙන් කළ', 'Committed', 'பொறுப்பு')}</p>
                         <p className="font-mono font-bold text-amber-700 dark:text-amber-300">{fmtLkr(v.committedAmount)}</p>
                       </div>
                       <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                        <p className="text-slate-500">Spent</p>
+                        <p className="text-slate-500">{t(lang, 'වියදම්', 'Spent', 'செலவு')}</p>
                         <p className="font-mono font-bold text-rose-700 dark:text-rose-300">{fmtLkr(v.totalSpent)}</p>
                       </div>
                       <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                        <p className="text-slate-500">Balance</p>
+                        <p className="text-slate-500">{t(lang, 'ශේෂය', 'Balance', 'மீதி')}</p>
                         <p className={`font-mono font-extrabold ${v.balance < 0 ? 'text-rose-600' : 'text-emerald-700 dark:text-emerald-300'}`}>
                           {fmtLkr(v.balance)}
                         </p>
@@ -1569,7 +1617,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
 
                     <div>
                       <div className="flex justify-between text-[10px] font-bold text-slate-500 mb-1">
-                        <span>Utilization</span>
+                        <span>{t(lang, 'භාවිතය (Utilization)', 'Utilization', 'பயன்பாடு')}</span>
                         <span>{usedPct}%</span>
                       </div>
                       <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -1654,15 +1702,15 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
             <table className="w-full text-xs border-collapse min-w-[1060px]">
               <thead className="bg-slate-100 dark:bg-slate-800">
                 <tr>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Req / SIV No</th>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Date</th>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Officer / Section</th>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Vote Code</th>
-                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">Item</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Qty (Req/Iss)</th>
-                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">Value (Rs.)</th>
-                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">Status</th>
-                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">Actions</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'ඉල්ලීම් / SIV අංකය', 'Req / SIV No', 'கோரிக்கை / SIV எண்')}</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'දිනය', 'Date', 'திகதி')}</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'නිලධාරි / අංශය', 'Officer / Section', 'அதிகாரி / பிரிவு')}</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'වැය ශීර්ෂය', 'Vote Code', 'வாக்குக் குறியீடு')}</th>
+                  <th className="p-2.5 text-left border-b border-slate-200 dark:border-slate-700">{t(lang, 'භාණ්ඩය', 'Item', 'பொருள்')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'ප්‍රමාණය (ඉල්ලූ / නිකුත්)', 'Qty (Req/Iss)', 'அளவு (கோரியது/வழங்கியது)')}</th>
+                  <th className="p-2.5 text-right border-b border-slate-200 dark:border-slate-700">{t(lang, 'වටිනාකම (රු.)', 'Value (Rs.)', 'மதிப்பு (ரூ.)')}</th>
+                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">{t(lang, 'තත්ත්වය', 'Status', 'நிலை')}</th>
+                  <th className="p-2.5 text-center border-b border-slate-200 dark:border-slate-700">{t(lang, 'ක්‍රියා', 'Actions', 'செயல்கள்')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1757,7 +1805,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                                 type="button"
                                 onClick={() => setVoucherTarget(r)}
                                 className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
-                                title="Printable SIV + QR"
+                                title={t(lang, 'මුද්‍රණය කළ හැකි SIV + QR', 'Printable SIV + QR', 'அச்சிடக்கூடிய SIV + QR')}
                               >
                                 <QrCode className="w-3.5 h-3.5" />
                               </button>
@@ -1766,7 +1814,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                               type="button"
                               onClick={() => setTrailTarget(r)}
                               className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-                              title="Audit Trail"
+                              title={t(lang, 'විගණන සටහන්', 'Audit Trail', 'தணிக்கை பதிவு')}
                             >
                               <History className="w-3.5 h-3.5" />
                             </button>
@@ -1791,14 +1839,14 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                 {t(lang, 'අංශ අනුව පරිභෝජන වාර්තාව', 'Usage by Section / Division', 'பிரிவு வாரியான நுகர்வு')}
               </h4>
               {sectionUsageSummary.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">No issued vouchers yet.</p>
+                <p className="text-xs text-slate-500 py-4 text-center">{t(lang, 'තවම නිකුත් කළ වවුචර නොමැත.', 'No issued vouchers yet.', 'வழங்கப்பட்ட வவுச்சர்கள் இல்லை.')}</p>
               ) : (
                 <div className="space-y-2">
                   {sectionUsageSummary.map((s) => (
                     <div key={s.section} className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
                       <span className="font-bold text-slate-800 dark:text-slate-100">{s.section}</span>
                       <span className="font-mono text-emerald-700 dark:text-emerald-300 font-bold">
-                        {s.vouchers} SIV · {s.qty} units · Rs. {fmtLkr(s.totalLkr)}
+                        {s.vouchers} SIV · {s.qty} {t(lang, 'ඒකක', 'units', 'அலகுகள்')} · {t(lang, 'රු.', 'Rs.', 'ரூ.')} {fmtLkr(s.totalLkr)}
                       </span>
                     </div>
                   ))}
@@ -1811,14 +1859,14 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                 {t(lang, 'වැය ශීර්ෂ අනුව වියදම් සාරාංශය', 'Vote-Wise Consumption Summary', 'வாக்கு வாரியான செலவு')}
               </h4>
               {votes.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">No Vote Codes yet.</p>
+                <p className="text-xs text-slate-500 py-4 text-center">{t(lang, 'තවම වැය ශීර්ෂ නොමැත.', 'No Vote Codes yet.', 'வாக்குக் குறியீடுகள் இல்லை.')}</p>
               ) : (
                 <div className="space-y-2">
                   {votes.map((v) => (
                     <div key={v.id} className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs">
                       <span className="font-bold">{v.voteCode} — {v.description}</span>
                       <span className="font-mono font-bold text-violet-700 dark:text-violet-300">
-                        Spent Rs.{fmtLkr(v.totalSpent)} / Bal Rs.{fmtLkr(v.balance)}
+                        {t(lang, 'වියදම් රු.', 'Spent Rs.', 'செலவு ரூ.')}{fmtLkr(v.totalSpent)} / {t(lang, 'ශේෂය රු.', 'Bal Rs.', 'மீதி ரூ.')}{fmtLkr(v.balance)}
                       </span>
                     </div>
                   ))}
@@ -1836,10 +1884,10 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
               <table className="w-full text-xs border-collapse">
                 <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0">
                   <tr>
-                    <th className="p-2 text-left">Timestamp</th>
-                    <th className="p-2 text-left">Actor</th>
-                    <th className="p-2 text-left">Action</th>
-                    <th className="p-2 text-left">Details</th>
+                    <th className="p-2 text-left">{t(lang, 'වේලාව', 'Timestamp', 'நேர முத்திரை')}</th>
+                    <th className="p-2 text-left">{t(lang, 'නිලධාරියා', 'Actor', 'நடவடிக்கையாளர்')}</th>
+                    <th className="p-2 text-left">{t(lang, 'ක්‍රියාව', 'Action', 'செயல்')}</th>
+                    <th className="p-2 text-left">{t(lang, 'විස්තරය', 'Details', 'விவரங்கள்')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1868,56 +1916,60 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
             >
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {editingItem ? 'Edit Store Item' : 'Add Store Item (Item Master)'}
+                  {editingItem
+                    ? t(lang, 'ගබඩා භාණ්ඩය සංස්කරණය කරන්න', 'Edit Store Item', 'களஞ்சியப் பொருளைத் திருத்து')
+                    : t(lang, 'නව ගබඩා භාණ්ඩයක් එක් කරන්න (Item Master)', 'Add Store Item (Item Master)', 'புதிய பொருளைச் சேர் (பொருள் பட்டியல்)')}
                 </h3>
                 <button type="button" onClick={() => setShowItemModal(false)} className="cursor-pointer"><X className="w-5 h-5" /></button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <label className="font-bold">Item Code *
+                <label className="font-bold">{t(lang, 'භාණ්ඩ කේතය *', 'Item Code *', 'பொருள் குறியீடு *')}
                   <input required value={fItemCode} onChange={(e) => setFItemCode(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold">Item Name *
-                  <input required value={fItemName} onChange={(e) => setFItemName(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+                <label className="font-bold">{t(lang, 'භාණ්ඩයේ නම *', 'Item Name *', 'பொருள் பெயர் *')}
+                  <input required value={fItemName} onChange={(e) => setFItemName(e.target.value)} placeholder={t(lang, 'උදා: A4 කඩදාසි 80gsm', 'e.g. A4 Paper 80gsm', 'எ.கா: A4 காகிதம் 80gsm')} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
                 </label>
-                <label className="font-bold">Category
+                <label className="font-bold">{t(lang, 'වර්ගය', 'Category', 'வகை')}
                   <select value={fItemCat} onChange={(e) => setFItemCat(e.target.value as StoreItemCategory)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c][lang]}</option>)}
                   </select>
                 </label>
-                <label className="font-bold">Unit
+                <label className="font-bold">{t(lang, 'ඒකකය', 'Unit', 'அலகு')}
                   <select value={fUnit} onChange={(e) => setFUnit(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                    {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    {UNITS.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]?.[lang] || u}</option>)}
                   </select>
                 </label>
-                <label className="font-bold">Opening Stock
+                <label className="font-bold">{t(lang, 'ආරම්භක තොගය', 'Opening Stock', 'ஆரம்ப இருப்பு')}
                   <input type="number" min="0" step="any" value={fOpening} onChange={(e) => setFOpening(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold">Stock In (GRN)
+                <label className="font-bold">{t(lang, 'ලැබුණු තොගය (GRN)', 'Stock In (GRN)', 'பெறப்பட்ட இருப்பு (GRN)')}
                   <input type="number" min="0" step="any" value={fStockIn} onChange={(e) => setFStockIn(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold">Stock Out (Issued)
+                <label className="font-bold">{t(lang, 'නිකුත් කළ තොගය', 'Stock Out (Issued)', 'வழங்கப்பட்ட இருப்பு')}
                   <input type="number" min="0" step="any" value={fStockOut} onChange={(e) => setFStockOut(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold">Unit Price (Rs.)
+                <label className="font-bold">{t(lang, 'ඒකක මිල (රු.)', 'Unit Price (Rs.)', 'அலகு விலை (ரூ.)')}
                   <input type="number" min="0" step="0.01" value={fUnitPrice} onChange={(e) => setFUnitPrice(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold">Reorder Level
+                <label className="font-bold">{t(lang, 'නැවත ඇණවුම් සීමාව', 'Reorder Level', 'மறுஆர்டர் நிலை')}
                   <input type="number" min="0" value={fReorder} onChange={(e) => setFReorder(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold">Monthly Quota per Req (0 = No cap)
+                <label className="font-bold">{t(lang, 'මාසික කෝටාව (0 = සීමාවක් නැත)', 'Monthly Quota per Req (0 = No cap)', 'மாதாந்திர ஒதுக்கீடு (0 = வரம்பில்லை)')}
                   <input type="number" min="0" value={fQuota} onChange={(e) => setFQuota(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
-                <label className="font-bold sm:col-span-2">Valuation Method
+                <label className="font-bold sm:col-span-2">{t(lang, 'තක්සේරු ක්‍රමය (Valuation Method)', 'Valuation Method', 'மதிப்பீட்டு முறை')}
                   <select value={fValMethod} onChange={(e) => setFValMethod(e.target.value as StoreValuationMethod)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                    <option value="FIFO">FIFO (First-In First-Out)</option>
-                    <option value="Weighted Average">Weighted Average Cost</option>
+                    <option value="FIFO">{VALUATION_LABEL.FIFO[lang]}</option>
+                    <option value="Weighted Average">{VALUATION_LABEL['Weighted Average'][lang]}</option>
                   </select>
                 </label>
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowItemModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">Cancel</button>
+                <button type="button" onClick={() => setShowItemModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer">
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
                 <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-60">
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save Item'}
+                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : t(lang, 'භාණ්ඩය සුරකින්න', 'Save Item', 'பொருளைச் சேமி')}
                 </button>
               </div>
             </form>
@@ -1931,22 +1983,22 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
             <form onSubmit={handleRecordGrn} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-5 space-y-3 shadow-2xl text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold">GRN Stock-In: {grnItem.itemCode}</h3>
+                <h3 className="text-sm font-extrabold">{t(lang, 'GRN තොග ලැබීම', 'GRN Stock-In', 'GRN இருப்புப் பதிவு')}: {grnItem.itemCode}</h3>
                 <button type="button" onClick={() => setGrnItem(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
-              <p className="text-slate-600 dark:text-slate-300">{grnItem.itemName} (Current Bal: {grnItem.currentBalance} {grnItem.unit})</p>
-              <label className="block font-bold">Quantity Received *
+              <p className="text-slate-600 dark:text-slate-300">{grnItem.itemName} ({t(lang, 'පවතින ශේෂය', 'Current Bal', 'தற்போதைய மீதி')}: {grnItem.currentBalance} {UNIT_LABEL[grnItem.unit]?.[lang] || grnItem.unit})</p>
+              <label className="block font-bold">{t(lang, 'ලැබුණු ප්‍රමාණය *', 'Quantity Received *', 'பெறப்பட்ட அளவு *')}
                 <input type="number" min="0.01" step="any" required value={grnQty} onChange={(e) => setGrnQty(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
               </label>
-              <label className="block font-bold">Unit Price (Rs.) *
+              <label className="block font-bold">{t(lang, 'ඒකක මිල (රු.) *', 'Unit Price (Rs.) *', 'அலகு விலை (ரூ.) *')}
                 <input type="number" min="0" step="0.01" required value={grnPrice} onChange={(e) => setGrnPrice(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
               </label>
-              <label className="block font-bold">GRN Reference No
+              <label className="block font-bold">{t(lang, 'GRN යොමු අංකය', 'GRN Reference No', 'GRN குறிப்பு எண்')}
                 <input value={grnRef} onChange={(e) => setGrnRef(e.target.value)} placeholder="GRN-2027-001" className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
               </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setGrnItem(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Cancel</button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">Confirm GRN</button>
+                <button type="button" onClick={() => setGrnItem(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">{t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}</button>
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">{t(lang, 'GRN තහවුරු කරන්න', 'Confirm GRN', 'GRN உறுதிப்படுத்து')}</button>
               </div>
             </form>
           </div>,
@@ -1959,35 +2011,43 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
             <form onSubmit={handleSaveVote} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-5 space-y-3 shadow-2xl text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold">{editingVote ? 'Edit Vote Code' : 'Add Vote / Budget Code'}</h3>
+                <h3 className="text-sm font-extrabold">
+                  {editingVote
+                    ? t(lang, 'වැය ශීර්ෂය සංස්කරණය කරන්න', 'Edit Vote Code', 'வாக்குக் குறியீட்டைத் திருத்து')
+                    : t(lang, 'වැය ශීර්ෂයක් / අයවැය කේතයක් එක් කරන්න', 'Add Vote / Budget Code', 'வாக்கு / வரவு செலவு குறியீட்டைச் சேர்')}
+                </h3>
                 <button type="button" onClick={() => setShowVoteModal(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
-              <label className="block font-bold">Vote / Object Code *
+              <label className="block font-bold">{t(lang, 'වැය ශීර්ෂ / විෂය කේතය *', 'Vote / Object Code *', 'வாக்கு / பொருள் குறியீடு *')}
                 <input required value={fVoteCode} onChange={(e) => setFVoteCode(e.target.value)} placeholder="262-1-01-000-1201" className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
               </label>
-              <label className="block font-bold">Description *
-                <input required value={fVoteDesc} onChange={(e) => setFVoteDesc(e.target.value)} placeholder="Stationery & Office Requisites" className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
+              <label className="block font-bold">{t(lang, 'විස්තරය *', 'Description *', 'விவரம் *')}
+                <input required value={fVoteDesc} onChange={(e) => setFVoteDesc(e.target.value)} placeholder={t(lang, 'ලිපිද්‍රව්‍ය හා කාර්යාල උපකරණ', 'Stationery & Office Requisites', 'எழுதுபொருள் & அலுவலக தேவைகள்')} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               </label>
-              <label className="block font-bold">Section / Officer
+              <label className="block font-bold">{t(lang, 'අංශය / නිලධාරියා', 'Section / Officer', 'பிரிவு / அதிகாரி')}
                 <select value={fVoteSection} onChange={(e) => setFVoteSection(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <option value="All Sections">All Sections (General Vote)</option>
+                  <option value="All Sections">{t(lang, 'සියලු අංශ (පොදු වැය ශීර්ෂය)', 'All Sections (General Vote)', 'அனைத்துப் பிரிவுகள் (பொது வாக்கு)')}</option>
                   {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
                     <option key={b.key} value={b.divisionName}>{b.divisionName}</option>
                   ))}
                 </select>
               </label>
-              <label className="block font-bold">Total Allocation (Rs.) *
+              <label className="block font-bold">{t(lang, 'මුළු ප්‍රතිපාදනය (රු.) *', 'Total Allocation (Rs.) *', 'மொத்த ஒதுக்கீடு (ரூ.) *')}
                 <input type="number" min="0" step="0.01" required value={fVoteAlloc} onChange={(e) => setFVoteAlloc(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
               </label>
-              <label className="block font-bold">Budget Lock Mode
+              <label className="block font-bold">{t(lang, 'අයවැය අගුළු ක්‍රමය (Budget Lock Mode)', 'Budget Lock Mode', 'வரவு செலவு பூட்டு முறை')}
                 <select value={fVoteLock} onChange={(e) => setFVoteLock(e.target.value as VoteLockMode)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <option value="hard">Hard Lock (Blocks exceeding allocation unless DS override)</option>
-                  <option value="soft">Soft Lock (Warning only — routes to Accountant/DS)</option>
+                  <option value="hard">{LOCK_MODE_LABEL.hard[lang]}</option>
+                  <option value="soft">{LOCK_MODE_LABEL.soft[lang]}</option>
                 </select>
               </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowVoteModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Cancel</button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold cursor-pointer">Save Vote</button>
+                <button type="button" onClick={() => setShowVoteModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-bold cursor-pointer">
+                  {t(lang, 'වැය ශීර්ෂය සුරකින්න', 'Save Vote', 'வாக்கைச் சேமி')}
+                </button>
               </div>
             </form>
           </div>,
@@ -2000,11 +2060,11 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
             <form onSubmit={handleSubmitReq} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-3 shadow-2xl text-xs">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-                <h3 className="text-sm font-extrabold">New Digital Requisition (e-Requisition)</h3>
+                <h3 className="text-sm font-extrabold">{t(lang, 'නව ඩිජිටල් භාණ්ඩ ඉල්ලීම (e-Requisition)', 'New Digital Requisition (e-Requisition)', 'புதிய டிஜிட்டல் கோரிக்கை (e-Requisition)')}</h3>
                 <button type="button" onClick={() => setShowReqModal(false)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
 
-              <label className="block font-bold">Section / Division *
+              <label className="block font-bold">{t(lang, 'අංශය / ඒකකය *', 'Section / Division *', 'பிரிவு / துறை *')}
                 <select value={rSection} onChange={(e) => setRSection(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
                   {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
                     <option key={b.key} value={b.divisionName}>{b.divisionName}</option>
@@ -2012,12 +2072,12 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                 </select>
               </label>
 
-              <label className="block font-bold">Item (from Item Master) *
+              <label className="block font-bold">{t(lang, 'භාණ්ඩය (Item Master තුළින්) *', 'Item (from Item Master) *', 'பொருள் (பட்டியலிலிருந்து) *')}
                 <select required value={rItemId} onChange={(e) => setRItemId(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <option value="">— Select Item —</option>
+                  <option value="">— {t(lang, 'භාණ්ඩයක් තෝරන්න', 'Select Item', 'பொருளைத் தேர்ந்தெடு')} —</option>
                   {items.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {i.itemCode} — {i.itemName} (Stock: {i.currentBalance} {i.unit} · Rs.{fmtLkr(i.unitPrice)})
+                      {i.itemCode} — {i.itemName} ({t(lang, 'තොගය', 'Stock', 'இருப்பு')}: {i.currentBalance} {UNIT_LABEL[i.unit]?.[lang] || i.unit} · {t(lang, 'රු.', 'Rs.', 'ரூ.')}{fmtLkr(i.unitPrice)})
                     </option>
                   ))}
                 </select>
@@ -2025,40 +2085,40 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
 
               {selectedReqItem && (
                 <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 flex flex-wrap justify-between gap-2 text-[11px]">
-                  <span>Available Stock: <strong>{selectedReqItem.currentBalance} {selectedReqItem.unit}</strong></span>
-                  <span>Avg Monthly Burn: <strong>{selectedItemBurnRate}</strong></span>
-                  {selectedReqItem.monthlyQuota > 0 && <span>Quota: <strong>{selectedReqItem.monthlyQuota}</strong></span>}
+                  <span>{t(lang, 'පවතින තොගය', 'Available Stock', 'கிடைக்கும் இருப்பு')}: <strong>{selectedReqItem.currentBalance} {UNIT_LABEL[selectedReqItem.unit]?.[lang] || selectedReqItem.unit}</strong></span>
+                  <span>{t(lang, 'මාසික සාමාන්‍ය භාවිතය', 'Avg Monthly Burn', 'மாதாந்திர சராசரி')}: <strong>{selectedItemBurnRate}</strong></span>
+                  {selectedReqItem.monthlyQuota > 0 && <span>{t(lang, 'කෝටාව', 'Quota', 'ஒதுக்கீடு')}: <strong>{selectedReqItem.monthlyQuota}</strong></span>}
                 </div>
               )}
 
-              <label className="block font-bold">Vote / Object Code *
+              <label className="block font-bold">{t(lang, 'වැය ශීර්ෂ / විෂය කේතය *', 'Vote / Object Code *', 'வாக்கு / பொருள் குறியீடு *')}
                 <select required value={rVoteId} onChange={(e) => setRVoteId(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
-                  <option value="">— Select Vote Code —</option>
+                  <option value="">— {t(lang, 'වැය ශීර්ෂයක් තෝරන්න', 'Select Vote Code', 'வாக்குக் குறியீட்டைத் தேர்ந்தெடு')} —</option>
                   {votes.map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.voteCode} — {v.description} (Bal: Rs.{fmtLkr(v.balance)} · {v.lockMode.toUpperCase()})
+                      {v.voteCode} — {v.description} ({t(lang, 'ශේෂය රු.', 'Bal Rs.', 'மீதி ரூ.')}{fmtLkr(v.balance)} · {v.lockMode.toUpperCase()})
                     </option>
                   ))}
                 </select>
               </label>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="block font-bold">Requested Qty *
+                <label className="block font-bold">{t(lang, 'ඉල්ලන ප්‍රමාණය *', 'Requested Qty *', 'கோரிய அளவு *')}
                   <input type="number" min="1" step="any" required value={rQty} onChange={(e) => setRQty(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
                 </label>
                 <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 flex flex-col justify-center">
-                  <span className="text-[10px] text-slate-500">Estimated Cost</span>
-                  <span className="font-mono font-extrabold text-sm">Rs. {fmtLkr(reqEstTotal)}</span>
+                  <span className="text-[10px] text-slate-500">{t(lang, 'ඇස්තමේන්තු වියදම', 'Estimated Cost', 'மதிப்பிடப்பட்ட செலவு')}</span>
+                  <span className="font-mono font-extrabold text-sm">{t(lang, 'රු.', 'Rs.', 'ரூ.')} {fmtLkr(reqEstTotal)}</span>
                 </div>
               </div>
 
               {reqExceedsVote && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 space-y-2">
-                  <p className="font-bold">⚠️ Exceeds available Vote Balance (Rs.{fmtLkr(selectedReqVote?.balance || 0)})!</p>
+                  <p className="font-bold">⚠️ {t(lang, `වැය ශීර්ෂයේ පවතින ශේෂය (රු.${fmtLkr(selectedReqVote?.balance || 0)}) ඉක්මවා ඇත!`, `Exceeds available Vote Balance (Rs.${fmtLkr(selectedReqVote?.balance || 0)})!`, `வாக்கு மீதி (ரூ.${fmtLkr(selectedReqVote?.balance || 0)}) போதாது!`)}</p>
                   {selectedReqVote?.lockMode === 'hard' && (
                     <label className="flex items-center gap-2 font-semibold cursor-pointer">
                       <input type="checkbox" checked={rOverrideFlag} onChange={(e) => setROverrideFlag(e.target.checked)} />
-                      <span>Request Executive / DS Budget Override (Routes to Level 3)</span>
+                      <span>{t(lang, 'ප්‍රා.ලේ. / ගණකාධිකාරි විශේෂ අනුමැතිය ඉල්ලන්න (Level 3)', 'Request Executive / DS Budget Override (Routes to Level 3)', 'DS சிறப்பு அனுமதியை கோரு (நிலை 3)')}</span>
                     </label>
                   )}
                 </div>
@@ -2066,19 +2126,21 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
 
               {reqOverQuota && (
                 <label className="block font-bold text-amber-800 dark:text-amber-200">
-                  Exception Reason (Required — exceeds quota) *
+                  {t(lang, 'විශේෂ හේතුව (කෝටාව ඉක්මවීම නිසා අනිවාර්යයි) *', 'Exception Reason (Required — exceeds quota) *', 'சிறப்புக் காரணம் (ஒதுக்கீட்டை மீறியதால் அவசியம்) *')}
                   <textarea required rows={2} value={rException} onChange={(e) => setRException(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-amber-400 bg-amber-50/50 dark:bg-slate-950 text-slate-900 dark:text-white" />
                 </label>
               )}
 
-              <label className="block font-bold">Purpose / Reason
+              <label className="block font-bold">{t(lang, 'අරමුණ / හේතුව', 'Purpose / Reason', 'நோக்கம் / காரணம்')}
                 <textarea rows={2} value={rReason} onChange={(e) => setRReason(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               </label>
 
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowReqModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Cancel</button>
+                <button type="button" onClick={() => setShowReqModal(false)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
                 <button type="submit" disabled={busy || reqBlockedByHardLock || !selectedReqItem || !selectedReqVote} className="px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">
-                  Submit e-Requisition
+                  {t(lang, 'ඉල්ලීම ඉදිරිපත් කරන්න', 'Submit e-Requisition', 'கோரிக்கையைச் சமர்ப்பி')}
                 </button>
               </div>
             </form>
@@ -2092,20 +2154,20 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
             <form onSubmit={handleIssueConfirm} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-5 space-y-3 shadow-2xl text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold">Issue Store Issue Voucher (SIV)</h3>
+                <h3 className="text-sm font-extrabold">{t(lang, 'SIV නිකුත් කිරීම (Store Issue Voucher)', 'Issue Store Issue Voucher (SIV)', 'SIV வழங்கு (Store Issue Voucher)')}</h3>
                 <button type="button" onClick={() => setIssueTarget(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
               <p><strong>{issueTarget.reqNo}</strong> — {issueTarget.itemCode} {issueTarget.itemName}</p>
-              <p className="text-slate-500">Vote: {issueTarget.voteCode} · Requested: {issueTarget.requestedQty} {issueTarget.unit}</p>
-              <label className="block font-bold">Actual Issued Qty *
+              <p className="text-slate-500">{t(lang, 'වැය ශීර්ෂය', 'Vote', 'வாக்கு')}: {issueTarget.voteCode} · {t(lang, 'ඉල්ලූ ප්‍රමාණය', 'Requested', 'கோரியது')}: {issueTarget.requestedQty} {UNIT_LABEL[issueTarget.unit]?.[lang] || issueTarget.unit}</p>
+              <label className="block font-bold">{t(lang, 'නිකුත් කරන සත්‍ය ප්‍රමාණය *', 'Actual Issued Qty *', 'வழங்கும் அளவு *')}
                 <input type="number" min="0.01" step="any" required value={issueQtyInput} onChange={(e) => setIssueQtyInput(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono" />
               </label>
-              <label className="block font-bold">Dispatch Remarks
+              <label className="block font-bold">{t(lang, 'නිකුත් කිරීමේ සටහන්', 'Dispatch Remarks', 'வழங்கல் குறிப்புகள்')}
                 <input value={issueRemarks} onChange={(e) => setIssueRemarks(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setIssueTarget(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Cancel</button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">Issue SIV & Auto-Post</button>
+                <button type="button" onClick={() => setIssueTarget(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">{t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}</button>
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer">{t(lang, 'SIV නිකුත් කර සටහන් කරන්න', 'Issue SIV & Auto-Post', 'SIV வழங்கி பதிவு செய்')}</button>
               </div>
             </form>
           </div>,
@@ -2118,22 +2180,22 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
             <form onSubmit={handleOtpConfirm} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-5 space-y-3 shadow-2xl text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold">Receiver Digital OTP Sign-Off</h3>
+                <h3 className="text-sm font-extrabold">{t(lang, 'භාරගැනීමේ ඩිජිටල් OTP තහවුරුව', 'Receiver Digital OTP Sign-Off', 'பெறுநர் டிஜிட்டல் OTP உறுதி')}</h3>
                 <button type="button" onClick={() => setReceiveTarget(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
-              <p><strong>{receiveTarget.sivNo}</strong> — {receiveTarget.itemName} ({receiveTarget.issuedQty} {receiveTarget.unit})</p>
+              <p><strong>{receiveTarget.sivNo}</strong> — {receiveTarget.itemName} ({receiveTarget.issuedQty} {UNIT_LABEL[receiveTarget.unit]?.[lang] || receiveTarget.unit})</p>
               <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200 font-mono">
-                Voucher OTP: <strong>{receiveTarget.receiverOtp}</strong>
+                {t(lang, 'වවුචර් OTP අංකය', 'Voucher OTP', 'வவுச்சர் OTP')}: <strong>{receiveTarget.receiverOtp}</strong>
               </div>
-              <label className="block font-bold">Enter 6-digit OTP *
+              <label className="block font-bold">{t(lang, 'ඉලක්කම් 6ක OTP අංකය ඇතුළත් කරන්න *', 'Enter 6-digit OTP *', '6-இலக்க OTP எண்ணை உள்ளிடவும் *')}
                 <input required value={otpInput} onChange={(e) => setOtpInput(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-center tracking-widest text-base" />
               </label>
-              <label className="block font-bold">Received By Name *
+              <label className="block font-bold">{t(lang, 'භාරගත් නිලධාරියාගේ නම *', 'Received By Name *', 'பெற்றவரின் பெயர் *')}
                 <input required value={receiverName} onChange={(e) => setReceiverName(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950" />
               </label>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setReceiveTarget(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Cancel</button>
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">Confirm Receipt</button>
+                <button type="button" onClick={() => setReceiveTarget(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">{t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}</button>
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer">{t(lang, 'භාරගැනීම තහවුරු කරන්න', 'Confirm Receipt', 'பெற்றதை உறுதிப்படுத்து')}</button>
               </div>
             </form>
           </div>,
@@ -2148,30 +2210,30 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
               <div className="flex items-start justify-between gap-4 border-b border-slate-300 pb-3">
                 <div>
                   <h3 className="text-base font-extrabold">{officeConfig.officeNameSi}</h3>
-                  <p className="text-xs text-slate-600">STORE ISSUE VOUCHER (SIV) — {voucherTarget.sivNo}</p>
+                  <p className="text-xs text-slate-600">{t(lang, 'ගබඩා නිකුත් කිරීමේ වවුචරය (SIV)', 'STORE ISSUE VOUCHER (SIV)', 'களஞ்சிய வழங்கல் வவுச்சர் (SIV)')} — {voucherTarget.sivNo}</p>
                 </div>
                 <QRCodeSVG value={voucherTarget.qrVerifyCode || voucherTarget.sivNo} size={64} />
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div><strong>Req ID:</strong> {voucherTarget.reqNo}</div>
-                <div><strong>Date:</strong> {voucherTarget.date}</div>
-                <div><strong>Officer:</strong> {voucherTarget.requesterName}</div>
-                <div><strong>Section:</strong> {voucherTarget.section}</div>
-                <div><strong>Vote Code:</strong> <span className="font-mono">{voucherTarget.voteCode}</span></div>
-                <div><strong>Item:</strong> {voucherTarget.itemCode} — {voucherTarget.itemName}</div>
-                <div><strong>Issued Qty:</strong> {voucherTarget.issuedQty} {voucherTarget.unit}</div>
-                <div><strong>Total Value:</strong> Rs. {fmtLkr(voucherTarget.actualTotal)}</div>
-                <div><strong>Approved By:</strong> {voucherTarget.approvedByName || '—'}</div>
-                <div><strong>Issued By:</strong> {voucherTarget.issuedByName || '—'}</div>
-                <div className="col-span-2"><strong>Received By:</strong> {voucherTarget.receivedByName || 'Pending Sign-off'}</div>
+                <div><strong>{t(lang, 'ඉල්ලීම් අංකය', 'Req ID', 'கோரிக்கை எண்')}:</strong> {voucherTarget.reqNo}</div>
+                <div><strong>{t(lang, 'දිනය', 'Date', 'திகதி')}:</strong> {voucherTarget.date}</div>
+                <div><strong>{t(lang, 'නිලධාරියා', 'Officer', 'அதிகாரி')}:</strong> {voucherTarget.requesterName}</div>
+                <div><strong>{t(lang, 'අංශය', 'Section', 'பிரிவு')}:</strong> {voucherTarget.section}</div>
+                <div><strong>{t(lang, 'වැය ශීර්ෂය', 'Vote Code', 'வாக்குக் குறியீடு')}:</strong> <span className="font-mono">{voucherTarget.voteCode}</span></div>
+                <div><strong>{t(lang, 'භාණ්ඩය', 'Item', 'பொருள்')}:</strong> {voucherTarget.itemCode} — {voucherTarget.itemName}</div>
+                <div><strong>{t(lang, 'නිකුත් කළ ප්‍රමාණය', 'Issued Qty', 'வழங்கிய அளவு')}:</strong> {voucherTarget.issuedQty} {UNIT_LABEL[voucherTarget.unit]?.[lang] || voucherTarget.unit}</div>
+                <div><strong>{t(lang, 'මුළු වටිනාකම', 'Total Value', 'மொத்த மதிப்பு')}:</strong> {t(lang, 'රු.', 'Rs.', 'ரூ.')} {fmtLkr(voucherTarget.actualTotal)}</div>
+                <div><strong>{t(lang, 'අනුමත කළේ', 'Approved By', 'அனுமதித்தவர்')}:</strong> {voucherTarget.approvedByName || '—'}</div>
+                <div><strong>{t(lang, 'නිකුත් කළේ', 'Issued By', 'வழங்கியவர்')}:</strong> {voucherTarget.issuedByName || '—'}</div>
+                <div className="col-span-2"><strong>{t(lang, 'භාරගත්තේ', 'Received By', 'பெற்றவர்')}:</strong> {voucherTarget.receivedByName || t(lang, 'තහවුරු කිරීමට පොරොත්තු', 'Pending Sign-off', 'உறுதிப்படுத்தல் நிலுவையில்')}</div>
               </div>
               <div className="flex flex-wrap justify-end gap-2 pt-2 print:hidden">
                 <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold cursor-pointer">
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Print SIV</span>
+                  <span>{t(lang, 'SIV මුද්‍රණය කරන්න', 'Print SIV', 'SIV அச்சிடு')}</span>
                 </button>
                 <button type="button" onClick={() => setVoucherTarget(null)} className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">
-                  Close
+                  {t(lang, 'වසන්න', 'Close', 'மூடு')}
                 </button>
               </div>
             </div>
@@ -2185,7 +2247,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
           <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-3">
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-5 space-y-3 shadow-2xl text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold">Audit Trail — {trailTarget.reqNo}</h3>
+                <h3 className="text-sm font-extrabold">{t(lang, 'විගණන සටහන්', 'Audit Trail', 'தணிக்கை பதிவு')} — {trailTarget.reqNo}</h3>
                 <button type="button" onClick={() => setTrailTarget(null)} className="cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
               <div className="space-y-2 max-h-80 overflow-y-auto">
@@ -2212,7 +2274,7 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-4xl max-h-[88vh] flex flex-col p-5 space-y-3 shadow-2xl">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
                 <div>
-                  <h3 className="text-sm font-extrabold">Preview Imported Item Master ({importPreview.length} rows)</h3>
+                  <h3 className="text-sm font-extrabold">{t(lang, `ආයාත කළ භාණ්ඩ ලැයිස්තු පෙරදසුන (${importPreview.length} පේළි)`, `Preview Imported Item Master (${importPreview.length} rows)`, `இறக்குமதி செய்யப்பட்ட பொருட்களின் முன்னோட்டம் (${importPreview.length} வரிசைகள்)`)}</h3>
                   <p className="text-[11px] text-slate-500">{importSourceName}</p>
                 </div>
                 <button type="button" onClick={() => setImportPreview(null)} className="cursor-pointer"><X className="w-5 h-5" /></button>
@@ -2221,13 +2283,13 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                 <table className="w-full text-xs border-collapse">
                   <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0">
                     <tr>
-                      <th className="p-2 text-left">Code</th>
-                      <th className="p-2 text-left">Name</th>
-                      <th className="p-2 text-left">Category</th>
-                      <th className="p-2 text-center">Unit</th>
-                      <th className="p-2 text-right">Opening</th>
-                      <th className="p-2 text-right">Unit Price</th>
-                      <th className="p-2 text-right">Reorder</th>
+                      <th className="p-2 text-left">{t(lang, 'කේතය', 'Code', 'குறியீடு')}</th>
+                      <th className="p-2 text-left">{t(lang, 'නම', 'Name', 'பெயர்')}</th>
+                      <th className="p-2 text-left">{t(lang, 'වර්ගය', 'Category', 'வகை')}</th>
+                      <th className="p-2 text-center">{t(lang, 'ඒකකය', 'Unit', 'அலகு')}</th>
+                      <th className="p-2 text-right">{t(lang, 'ආරම්භක තොගය', 'Opening', 'ஆரம்பம்')}</th>
+                      <th className="p-2 text-right">{t(lang, 'ඒකක මිල', 'Unit Price', 'அலகு விலை')}</th>
+                      <th className="p-2 text-right">{t(lang, 'නැවත ඇණවුම්', 'Reorder', 'மறுஆர்டர்')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2235,8 +2297,8 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                       <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
                         <td className="p-2 font-mono font-bold">{r.itemCode}</td>
                         <td className="p-2">{r.itemName}</td>
-                        <td className="p-2">{r.category}</td>
-                        <td className="p-2 text-center">{r.unit}</td>
+                        <td className="p-2">{CATEGORY_LABEL[r.category]?.[lang] || r.category}</td>
+                        <td className="p-2 text-center">{UNIT_LABEL[r.unit]?.[lang] || r.unit}</td>
                         <td className="p-2 text-right font-mono">{r.openingStock}</td>
                         <td className="p-2 text-right font-mono">{fmtLkr(r.unitPrice)}</td>
                         <td className="p-2 text-right font-mono">{r.reorderLevel}</td>
@@ -2246,10 +2308,10 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
                 </table>
               </div>
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setImportPreview(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">Cancel</button>
+                <button type="button" onClick={() => setImportPreview(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer">{t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}</button>
                 <button type="button" disabled={busy} onClick={() => void handleConfirmImport()} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Import All ({importPreview.length})</span>
+                  <span>{t(lang, `සියල්ල ආයාත කරන්න (${importPreview.length})`, `Import All (${importPreview.length})`, `அனைத்தையும் இறக்குமதி செய் (${importPreview.length})`)}</span>
                 </button>
               </div>
             </div>
@@ -2260,12 +2322,26 @@ export const StoresWorkspace: React.FC<StoresWorkspaceProps> = ({
       {/* Confirm Delete */}
       <ConfirmDialog
         open={Boolean(confirmDelete)}
-        title={confirmDelete?.type === 'vote' ? 'Delete Vote Code?' : 'Delete Store Item?'}
+        title={
+          confirmDelete?.type === 'vote'
+            ? t(lang, 'වැය ශීර්ෂය මකන්නද?', 'Delete Vote Code?', 'வாக்குக் குறியீட்டை நீக்கவா?')
+            : t(lang, 'ගබඩා භාණ්ඩය මකන්නද?', 'Delete Store Item?', 'களஞ்சியப் பொருளை நீக்கவா?')
+        }
         description={
           confirmDelete?.type === 'vote'
-            ? `Remove ${confirmDelete.vote.voteCode} — ${confirmDelete.vote.description}?`
+            ? t(
+                lang,
+                `${confirmDelete.vote.voteCode} — ${confirmDelete.vote.description} ඉවත් කරන්නද?`,
+                `Remove ${confirmDelete.vote.voteCode} — ${confirmDelete.vote.description}?`,
+                `${confirmDelete.vote.voteCode} — ${confirmDelete.vote.description} நீக்கவா?`
+              )
             : confirmDelete?.type === 'item'
-              ? `Remove ${confirmDelete.item.itemCode} — ${confirmDelete.item.itemName}?`
+              ? t(
+                  lang,
+                  `${confirmDelete.item.itemCode} — ${confirmDelete.item.itemName} ඉවත් කරන්නද?`,
+                  `Remove ${confirmDelete.item.itemCode} — ${confirmDelete.item.itemName}?`,
+                  `${confirmDelete.item.itemCode} — ${confirmDelete.item.itemName} நீக்கவா?`
+                )
               : ''
         }
         confirmLabel={t(lang, 'මකන්න', 'Delete', 'நீக்கு')}

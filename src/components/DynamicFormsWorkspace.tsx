@@ -46,6 +46,7 @@ const tr = (lang: AppLanguage, si: string, en: string, ta: string) =>
 
 export interface DynamicFormsWorkspaceProps {
   mode?: 'staff' | 'public';
+  includeInternal?: boolean;
   initialFormId?: string;
   lang: AppLanguage;
   officeId?: string;
@@ -57,6 +58,7 @@ export interface DynamicFormsWorkspaceProps {
 
 export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
   mode = 'staff',
+  includeInternal = false,
   initialFormId,
   lang,
   officeId = DEFAULT_OFFICE_ID,
@@ -120,7 +122,7 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const fList = await listDynamicForms(officeId, { publicOnly: isPublic });
+      const fList = await listDynamicForms(officeId, { publicOnly: isPublic && !includeInternal });
       setForms(fList);
       if (!isPublic) {
         const sList = await listDynamicFormSubmissions(officeId);
@@ -133,7 +135,7 @@ export const DynamicFormsWorkspace: React.FC<DynamicFormsWorkspaceProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [officeId, isPublic]);
+  }, [officeId, isPublic, includeInternal]);
 
   useEffect(() => {
     void loadData();

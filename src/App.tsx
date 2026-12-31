@@ -1051,78 +1051,83 @@ function WorkspaceApp() {
     );
   }
 
-  if (!user) {
-    if (publicFormRoute.active) {
-      return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/40 to-violet-50/50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100">
-          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85 no-print">
-            <div className="mx-auto max-w-5xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <SriLankaEmblem className="w-9 h-9 shrink-0" />
-                <div>
-                  <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
-                    MATARA DS e-GOV MANAGER
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    {t(lang, 'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය · මහජන පෝරම', 'Matara Kadawathsathara DS · Public Form', 'மாத்தறை கடவத் சதர பிரதேச செயலகம்')}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {(['si', 'en', 'ta'] as AppLanguage[]).map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setLang(code)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                      lang === code
-                        ? 'bg-violet-600 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    {code === 'si' ? 'සිං' : code === 'ta' ? 'த' : 'EN'}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="rounded-lg bg-slate-100 p-1.5 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-                  aria-label="Toggle theme"
-                >
-                  {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPublicFormRoute({ active: false });
-                    if (typeof window !== 'undefined') {
-                      const url = new URL(window.location.href);
-                      url.searchParams.delete('portal');
-                      url.searchParams.delete('formId');
-                      url.searchParams.delete('office');
-                      window.history.replaceState({}, '', url.pathname + url.search);
-                    }
-                  }}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-                >
-                  ← {t(lang, 'පිවිසුමට', 'Portal Home', 'முகப்பு')}
-                </button>
+  if (publicFormRoute.active) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/40 to-violet-50/50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100">
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85 no-print">
+          <div className="mx-auto max-w-5xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <SriLankaEmblem className="w-9 h-9 shrink-0" />
+              <div>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-tight">
+                  MATARA DS e-GOV MANAGER
+                </p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {t(lang, 'මාතර කඩවත්සතර ප්‍රාදේශීය ලේකම් කාර්යාලය · විශේෂිත පෝරම', 'Matara Kadawathsathara DS · Special Form', 'மாத்தறை கடவத் சதர பிரதேச செயலகம் · சிறப்பு படிவம்')}
+                </p>
               </div>
             </div>
-          </header>
-          <main className="mx-auto max-w-5xl px-4 py-6">
-            <DynamicFormsWorkspace
-              mode="public"
-              initialFormId={publicFormRoute.formId}
-              officeId={publicFormRoute.officeId}
-              lang={lang}
-            />
-          </main>
-          <PWAInstallButton lang={lang} variant="floating" />
-          <OfflineIndicator lang={lang} />
-        </div>
-      );
-    }
+            <div className="flex items-center gap-2">
+              {(['si', 'en', 'ta'] as AppLanguage[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                    lang === code
+                      ? 'bg-violet-600 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {code === 'si' ? 'සිං' : code === 'ta' ? 'த' : 'EN'}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="rounded-lg bg-slate-100 p-1.5 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                aria-label="Toggle theme"
+              >
+                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPublicFormRoute({ active: false });
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('portal');
+                    url.searchParams.delete('formId');
+                    url.searchParams.delete('office');
+                    window.history.replaceState({}, '', url.pathname + url.search);
+                  }
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                ← {user ? t(lang, 'ප්‍රධාන පුවරුවට', 'Main Dashboard', 'முகப்புப் பலகை') : t(lang, 'පිවිසුමට', 'Portal Home', 'முகப்பு')}
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-5xl px-4 py-6">
+          <DynamicFormsWorkspace
+            mode="public"
+            includeInternal={Boolean(user)}
+            initialFormId={publicFormRoute.formId}
+            officeId={publicFormRoute.officeId || identity?.officeId || undefined}
+            districtId={identity?.districtId || undefined}
+            currentUserUid={user?.uid}
+            currentUserName={identity?.staffProfile?.displayName || user?.displayName || undefined}
+            lang={lang}
+          />
+        </main>
+        <PWAInstallButton lang={lang} variant="floating" />
+        <OfflineIndicator lang={lang} />
+      </div>
+    );
+  }
+
+  if (!user) {
 
     if (showCitizenPortal) {
       return (
