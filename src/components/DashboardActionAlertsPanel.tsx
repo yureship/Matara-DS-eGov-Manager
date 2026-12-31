@@ -272,6 +272,7 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
     isSystemAdmin ||
     currentOfficerRole === 'divisional_secretary' ||
     currentOfficerRole === 'assistant_ds' ||
+    currentOfficerRole === 'administrative_officer' ||
     currentOfficerRole === 'district_secretary' ||
     currentOfficerRole === 'district_admin' ||
     currentOfficerRole === 'system_admin' ||
@@ -280,12 +281,28 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
   const isDivisionHeadView =
     !isExecutiveView &&
     (currentOfficerRole === 'section_head' ||
-      currentOfficerRole === 'administrative_officer' ||
       currentOfficerRole === 'branch_staff_officer');
 
-  const [viewScope, setViewScope] = useState<AlertViewScope>(() =>
-    isExecutiveView || isDivisionHeadView ? 'by_branch' : 'all_staff'
-  );
+  const isAccountsBranchOfficer = useMemo(() => {
+    if (assignedBranches.includes('B03')) return true;
+    const d = (currentOfficerDivision || '').toLowerCase();
+    return d.includes('account') || d.includes('ගිණුම්') || d.includes('கணக்கு');
+  }, [assignedBranches, currentOfficerDivision]);
+
+  const defaultScope: AlertViewScope = isExecutiveView
+    ? 'all_staff'
+    : isDivisionHeadView
+      ? 'by_branch'
+      : 'my_alerts';
+
+  const [viewScope, setViewScope] = useState<AlertViewScope>(defaultScope);
+  const effectiveViewScope: AlertViewScope = isExecutiveView
+    ? viewScope
+    : isDivisionHeadView
+      ? viewScope === 'all_staff'
+        ? 'by_branch'
+        : viewScope
+      : 'my_alerts';
   const [moduleFilter, setModuleFilter] = useState<AlertModuleFilter>('ALL');
   const [selectedPostMode, setSelectedPostMode] = useState<'ALL' | PostModeKey>('ALL');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -414,7 +431,7 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
       return false;
     };
 
-    if (viewScope === 'all_staff') {
+    if (effectiveViewScope === 'all_staff' && isExecutiveView) {
       return {
         leaves: leaveAlerts,
         posts: unactionedPosts,
@@ -423,7 +440,7 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
       };
     }
 
-    if (viewScope === 'by_branch') {
+    if (effectiveViewScope === 'by_branch' && (isExecutiveView || isDivisionHeadView)) {
       if (isExecutiveView) {
         return {
           leaves: leaveAlerts,
@@ -432,32 +449,25 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
           maintenanceAlerts: activeMaintenanceAlerts,
         };
       }
-      // For Branch Heads / Staff in their own division, prioritize their branch if matched, else show all branches cleanly
-      const hasAnyBranchConfigured =
-        assignedBranches.length > 0 || branchDivisionNames.length > 0;
-      if (isDivisionHeadView && hasAnyBranchConfigured) {
-        return {
-          leaves: leaveAlerts.filter((l) => matchesMyDivision(l.division, '', l.userId)),
-          posts: unactionedPosts.filter((p) =>
-            matchesMyDivision(p.divisionName, p.routedBranch, p.officerUid)
-          ),
-          inventoryAlerts: activeInventoryAlerts.filter((i) =>
-            matchesMyDivision(i.divisionName, '', i.submittedByUid)
-          ),
-          maintenanceAlerts: activeMaintenanceAlerts.filter((m) =>
-            matchesMyDivision(m.divisionName, '', m.assignedOfficerUid || m.submittedByUid)
-          ),
-        };
-      }
       return {
-        leaves: leaveAlerts,
-        posts: unactionedPosts,
-        inventoryAlerts: activeInventoryAlerts,
-        maintenanceAlerts: activeMaintenanceAlerts,
+        leaves: leaveAlerts.filter((l) => matchesMyDivision(l.division, '', l.userId)),
+        posts: unactionedPosts.filter((p) =>
+          matchesMyDivision(p.divisionName, p.routedBranch, p.officerUid)
+        ),
+        inventoryAlerts: activeInventoryAlerts.filter((i) =>
+          matchesMyDivision(i.divisionName, '', i.submittedByUid)
+        ),
+        maintenanceAlerts: activeMaintenanceAlerts.filter(
+          (m) =>
+            matchesMyDivision(m.divisionName, '', m.assignedOfficerUid || m.submittedByUid) ||
+            (isAccountsBranchOfficer &&
+              (m.maintenanceStatus.toLowerCase().includes('payment') ||
+                m.maintenanceStatus.toLowerCase().includes('estimate')))
+        ),
       };
     }
 
-    // Personal actionable alerts ('my_alerts')
+    // Personal actionable alerts ('my_alerts') — strictly scoped for normal officers
     return {
       leaves: leaveAlerts.filter(
         (l) =>
@@ -476,13 +486,18 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
       ),
       maintenanceAlerts: activeMaintenanceAlerts.filter(
         (m) =>
-          m.assignedOfficerUid === currentUserUid || m.submittedByUid === currentUserUid
+          m.assignedOfficerUid === currentUserUid ||
+          m.submittedByUid === currentUserUid ||
+          (isAccountsBranchOfficer &&
+            (m.maintenanceStatus.toLowerCase().includes('payment') ||
+              m.maintenanceStatus.toLowerCase().includes('estimate')))
       ),
     };
   }, [
-    viewScope,
+    effectiveViewScope,
     isExecutiveView,
     isDivisionHeadView,
+    isAccountsBranchOfficer,
     leaveAlerts,
     unactionedPosts,
     activeInventoryAlerts,
@@ -654,14 +669,20 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-extrabold text-slate-950 dark:text-white truncate">
-              {viewScope === 'by_branch'
+              {effectiveViewScope === 'by_branch'
                 ? t(
                     lang,
-                    'සියලුම ඇඟවීම් — අංශ සහ අංශ ප්‍රධානී මට්ටමින්',
-                    'All Alerts — Branch & Section Head View',
-                    'அனைத்து எச்சரிக்கைகள் — பிரிவு & தலைவர் பார்வை'
+                    isDivisionHeadView
+                      ? 'මගේ අංශයේ ඇඟවීම් — අංශ ප්‍රධානී දසුන'
+                      : 'සියලුම ඇඟවීම් — අංශ සහ අංශ ප්‍රධානී මට්ටමින්',
+                    isDivisionHeadView
+                      ? 'My Branch Alerts — Section Head View'
+                      : 'All Alerts — Branch & Section Head View',
+                    isDivisionHeadView
+                      ? 'எனது பிரிவு எச்சரிக்கைகள்'
+                      : 'அனைத்து எச்சரிக்கைகள் — பிரிவு & தலைவர் பார்வை'
                   )
-                : viewScope === 'all_staff'
+                : effectiveViewScope === 'all_staff'
                   ? t(
                       lang,
                       'සියලුම කාර්ය මණ්ඩල ක්‍රියාකාරී ඇඟවීම් (All Staff)',
@@ -738,42 +759,46 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
         </div>
       </div>
 
-      {/* View Scope Switcher + Module Filter Bar (Available to ALL Staff) */}
+      {/* View Scope Switcher + Module Filter Bar (Scoped strictly by User Role) */}
       <div className="px-5 py-2.5 bg-slate-50/90 dark:bg-slate-950/50 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setViewScope('all_staff')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-              viewScope === 'all_staff'
-                ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>{t(lang, 'සියලුම කාර්ය මණ්ඩලය', 'All Staff Alerts', 'அனைத்துப் பணியாளர்கள்')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewScope('by_branch')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-              viewScope === 'by_branch'
-                ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>
-              {isDivisionHeadView
-                ? t(lang, 'මගේ අංශය (අංශ ප්‍රධානී)', 'My Branch (Section Head)', 'எனது பிரிவு')
-                : t(lang, 'අංශ අනුව (By Branch)', 'By Branch', 'பிரிவு வாரியாக')}
-            </span>
-          </button>
+          {isExecutiveView && (
+            <button
+              type="button"
+              onClick={() => setViewScope('all_staff')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                effectiveViewScope === 'all_staff'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>{t(lang, 'සියලුම කාර්ය මණ්ඩලය', 'All Staff Alerts', 'அனைத்துப் பணியாளர்கள்')}</span>
+            </button>
+          )}
+          {(isExecutiveView || isDivisionHeadView) && (
+            <button
+              type="button"
+              onClick={() => setViewScope('by_branch')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                effectiveViewScope === 'by_branch'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>
+                {isDivisionHeadView
+                  ? t(lang, 'මගේ අංශය (අංශ ප්‍රධානී)', 'My Branch (Section Head)', 'எனது பிரிவு')
+                  : t(lang, 'අංශ අනුව (By Branch)', 'By Branch', 'பிரிவு வாரியாக')}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setViewScope('my_alerts')}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
-              viewScope === 'my_alerts'
+              effectiveViewScope === 'my_alerts'
                 ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
@@ -861,7 +886,7 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
               'தற்போது நிலுவையில் எச்சரிக்கைகள் எதுவுமில்லை.'
             )}
           </div>
-        ) : viewScope === 'my_alerts' ? (
+        ) : effectiveViewScope === 'my_alerts' ? (
           /* My Actions Card Grid */
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {(moduleFilter === 'ALL' || moduleFilter === 'leave') && (

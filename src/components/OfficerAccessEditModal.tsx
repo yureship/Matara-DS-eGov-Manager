@@ -81,6 +81,9 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
   const [canApproveMaintenancePayments, setCanApproveMaintenancePayments] = useState(
     Boolean(officer.canApproveMaintenancePayments)
   );
+  const [canManageTraining, setCanManageTraining] = useState(
+    Boolean(officer.canManageTraining)
+  );
   const [maintenanceCategories, setMaintenanceCategories] = useState<string[]>([
     ...(officer.maintenanceCategories || []),
   ]);
@@ -158,6 +161,7 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
         canEnterPostMail: isExec ? true : canEnterPostMail,
         canHandleMaintenancePayments: isExec ? true : canHandleMaintenancePayments,
         canApproveMaintenancePayments: isExec ? true : canApproveMaintenancePayments,
+        canManageTraining: isExec ? true : canManageTraining,
       };
 
       await onSave(officer.uid, updates);
@@ -451,6 +455,7 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
                 { key: 'canEnterPostMail', label: t(lang, 'තැපැල් ලේඛනය (Post Mail)', 'Post Mail Entry', 'தபால் பதிவு'), val: canEnterPostMail, set: setCanEnterPostMail },
                 { key: 'canHandleMaintenancePayments', label: t(lang, 'නඩත්තු ගෙවීම් නිලධාරී (Accounts)', 'Maintenance Payment Officer', 'பராமரிப்பு கொடுப்பனவு அதிகாரி'), val: canHandleMaintenancePayments, set: setCanHandleMaintenancePayments },
                 { key: 'canApproveMaintenancePayments', label: t(lang, 'නඩත්තු ගෙවීම් අනුමැතිය (ගණකාධිකාරී)', 'Maintenance Accountant Approver', 'கணக்காளர் கொடுப்பனவு அனுமதி'), val: canApproveMaintenancePayments, set: setCanApproveMaintenancePayments },
+                { key: 'canManageTraining', label: t(lang, 'පුහුණු විෂය නිලධාරී (සියලුම පුහුණු හා පැය)', 'Training Subject Officer (All Trainings)', 'பயிற்சி விடய அதிகாரி'), val: canManageTraining, set: setCanManageTraining },
               ].map((p) => (
                 <label key={p.key} className="flex items-center gap-2 cursor-pointer select-none">
                   <input

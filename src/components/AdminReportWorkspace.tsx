@@ -35,6 +35,7 @@ import {
 import { ResolvedIdentity } from '../services/firestoreService';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
 import { DS_DIVISIONS } from '../utils/sriLankaUtils';
+import { getFeedbackTasksForBranch } from '../data/branchFeedbackTasks';
 import {
   buildAdminReportAutoFill,
   computeProgressPeriodMetrics,
@@ -1032,14 +1033,20 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                       type="text"
                       value={pickSubPart}
                       onChange={(e) => setPickSubPart(e.target.value)}
+                      list="social-27-subjects-list"
                       placeholder={t(
                         lang,
-                        'උප කොටස / විෂය (උදා: කොටස A, ව්‍යාපෘති)',
-                        'Sub-part / Section (optional)',
-                        'துணைப்பகுதி (விருப்பம்)'
+                        'උප කොටස / විෂය (සමාජ සේවා විෂයයන් 27 න් තෝරන්න)',
+                        'Sub-part / Select from 27 Social Services subjects',
+                        'துணைப்பகுதி / 27 சமூக சேவை விடயங்கள்'
                       )}
-                      className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-900 text-xs"
                     />
+                    <datalist id="social-27-subjects-list">
+                      {getFeedbackTasksForBranch('SOCIAL', lang).map((sub) => (
+                        <option key={sub.id} value={sub.label} />
+                      ))}
+                    </datalist>
                     <button
                       type="button"
                       disabled={!pickOfficerUid}
@@ -1050,6 +1057,43 @@ export const AdminReportWorkspace: React.FC<AdminReportWorkspaceProps> = ({
                       <span>{t(lang, 'නිලධාරියා එක් කරන්න', 'Assign Officer', 'நியமி')}</span>
                     </button>
                   </div>
+                  {(draftDivision.toLowerCase().includes('social') || draftDivision.includes('සමාජ')) && (
+                    <div className="pt-1.5">
+                      <p className="text-[11px] font-bold text-purple-900 dark:text-purple-200 mb-1.5">
+                        {t(
+                          lang,
+                          'සමාජ සේවා විෂයයන් 27 (එක් විෂයයකට නිලධාරීන් කිහිප දෙනෙකු පැවරිය හැක):',
+                          'Social Services 27 Subject Sections (Click a subject to assign multiple officers):',
+                          'சமூக சேவை 27 விடயப் பிரிவுகள்:'
+                        )}
+                      </p>
+                      <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
+                        {getFeedbackTasksForBranch('SOCIAL', lang).map((sub) => {
+                          const assignedCount = draftAssignedOfficers.filter(
+                            (o) => (o.subPart || '').trim() === sub.label.trim()
+                          ).length;
+                          const isSelected = pickSubPart.trim() === sub.label.trim();
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              onClick={() => setPickSubPart(sub.label)}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-purple-700 text-white border-purple-700'
+                                  : assignedCount > 0
+                                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700'
+                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                              }`}
+                            >
+                              {sub.label}
+                              {assignedCount > 0 ? ` (${assignedCount})` : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

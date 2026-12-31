@@ -75,6 +75,7 @@ export type StaffUpdatePayload = Partial<
     | 'canApproveMaintenancePayments'
     | 'canManageHalls'
     | 'canManageHallPayments'
+    | 'canManageTraining'
   >
 >;
 
