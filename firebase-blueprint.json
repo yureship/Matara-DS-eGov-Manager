@@ -1527,6 +1527,62 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["officeId", "year", "titleSi", "rows", "updatedAt"]
+    },
+    "StructuredPlanSheet": {
+      "title": "StructuredPlanSheet",
+      "description": "Exact-format Action Plan (19-col), Strategic Plan (13-col), HR Plan, and Progress Report (16-col) sheet.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "stream": { "type": "string", "enum": ["action_plan", "strategic_plan", "hr_plan", "progress_report"] },
+        "planYear": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "planPeriodLabel": { "type": "string", "maxLength": 32 },
+        "quarterScope": { "type": "string", "enum": ["ANNUAL", "Q1", "Q2", "Q3", "Q4"] },
+        "divisionName": { "type": "string", "maxLength": 160 },
+        "subjectName": { "type": "string", "maxLength": 200 },
+        "sheetTitle": { "type": "string", "maxLength": 240 },
+        "thrustArea": { "type": "string", "maxLength": 500 },
+        "goal": { "type": "string", "maxLength": 1000 },
+        "objective": { "type": "string", "maxLength": 2000 },
+        "strategies": { "type": "string", "maxLength": 2500 },
+        "outputText": { "type": "string", "maxLength": 3000 },
+        "outcomeText": { "type": "string", "maxLength": 3000 },
+        "preparedByName": { "type": "string", "maxLength": 160 },
+        "preparedByDesignation": { "type": "string", "maxLength": 140 },
+        "preparedDate": { "type": "string", "maxLength": 20 },
+        "rows": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "submitted", "returned", "approved", "dispatched_to_district"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 160 },
+        "ownerDesignation": { "type": "string", "maxLength": 140 },
+        "ownerNic": { "type": "string", "maxLength": 30 },
+        "returnMessage": { "type": "string", "maxLength": 1200 },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 160 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "dispatchedToEmail": { "type": "string", "maxLength": 160 },
+        "dispatchedAt": { "type": "string", "maxLength": 40 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "stream", "planYear", "quarterScope", "rows", "status", "ownerUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PlanningStreamConfig": {
+      "title": "PlanningStreamConfig",
+      "description": "Designated Development Branch Subject Officers and District Secretariat email per planning stream.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "districtId": { "type": "string", "maxLength": 64 },
+        "districtEmail": { "type": "string", "maxLength": 160 },
+        "officers": { "type": "object" },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "officers", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -1749,6 +1805,14 @@
     "/meeting_schedules/{scheduleId}": {
       "schema": { "$ref": "#/entities/AnnualMeetingSchedule" },
       "description": "Annual monthly meeting schedules displayed on Main Dashboard and overlaid on Leave Calendar."
+    },
+    "/structured_plan_sheets/{sheetId}": {
+      "schema": { "$ref": "#/entities/StructuredPlanSheet" },
+      "description": "Exact-format Action Plan (19-col), Strategic Plan (13-col), HR Plan, and Progress Report (16-col) multi-row sheets with review/return/DS dispatch workflow."
+    },
+    "/planning_stream_config/{officeId}": {
+      "schema": { "$ref": "#/entities/PlanningStreamConfig" },
+      "description": "Designated Development Branch Subject Officers and District Secretariat email per planning stream."
     }
   }
 }

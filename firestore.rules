@@ -3671,5 +3671,93 @@ service cloud.firestore {
         (isSuperAdmin() || isSystemAdmin() ||
           (canAdminDeleteInOffice() && existing().officeId == staffOfficeId()));
     }
+
+    // --- Collection 56: Structured Planning Sheets (Action, Strategic, HR, Progress) ---
+    match /structured_plan_sheets/{sheetId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId());
+
+      allow create: if isValidId(sheetId) && isActiveStaff() &&
+        isValidId(incoming().officeId) &&
+        (isSuperAdmin() || isSystemAdmin() || incoming().officeId == staffOfficeId()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().stream in ['action_plan', 'strategic_plan', 'hr_plan', 'progress_report'] &&
+        incoming().quarterScope in ['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4'] &&
+        incoming().status in ['draft', 'submitted'] &&
+        reqStr(incoming(), 'planYear', 4, 16) &&
+        optStr(incoming(), 'planPeriodLabel', 32) &&
+        optStr(incoming(), 'divisionName', 160) &&
+        optStr(incoming(), 'subjectName', 200) &&
+        optStr(incoming(), 'sheetTitle', 240) &&
+        optStr(incoming(), 'thrustArea', 500) &&
+        optStr(incoming(), 'goal', 1000) &&
+        optStr(incoming(), 'objective', 2000) &&
+        optStr(incoming(), 'strategies', 2500) &&
+        optStr(incoming(), 'outputText', 3000) &&
+        optStr(incoming(), 'outcomeText', 3000) &&
+        optStr(incoming(), 'preparedByName', 160) &&
+        optStr(incoming(), 'preparedByDesignation', 140) &&
+        optStr(incoming(), 'preparedDate', 20) &&
+        optStr(incoming(), 'ownerName', 160) &&
+        optStr(incoming(), 'ownerDesignation', 140) &&
+        optStr(incoming(), 'ownerNic', 30) &&
+        optStr(incoming(), 'returnMessage', 1200) &&
+        incoming().rows is list && incoming().rows.size() <= 150 &&
+        (incoming().rows.size() == 0 || incoming().rows[0] is map) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(sheetId) && isActiveStaff() &&
+        incoming().officeId == existing().officeId &&
+        incoming().stream == existing().stream &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().status in ['draft', 'submitted', 'returned', 'approved', 'dispatched_to_district'] &&
+        incoming().quarterScope in ['ANNUAL', 'Q1', 'Q2', 'Q3', 'Q4'] &&
+        optStr(incoming(), 'returnMessage', 1200) &&
+        optStr(incoming(), 'dispatchedToEmail', 160) &&
+        incoming().rows is list && incoming().rows.size() <= 150 &&
+        (
+          (existing().ownerUid == request.auth.uid && existing().status in ['draft', 'returned'] && incoming().status in ['draft', 'submitted']) ||
+          isSuperAdmin() ||
+          isSystemAdmin() ||
+          isExecutiveStaff() ||
+          canAdminDeleteInOffice() ||
+          (
+            existing().officeId == staffOfficeId() &&
+            incoming().status in ['approved', 'returned', 'dispatched_to_district'] &&
+            (
+              staffDoc().role == 'section_head' ||
+              (
+                exists(/databases/$(database)/documents/planning_stream_config/$(existing().officeId)) &&
+                request.auth.uid in get(/databases/$(database)/documents/planning_stream_config/$(existing().officeId)).data.get('officerUids', {}).get(existing().stream, [])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(sheetId) && (
+        isSuperAdmin() ||
+        isSystemAdmin() ||
+        isExecutiveStaff() ||
+        canAdminDeleteInOffice() ||
+        (isActiveStaff() && existing().ownerUid == request.auth.uid && existing().status in ['draft', 'returned'])
+      );
+    }
+
+    // --- Collection 57: Planning Stream Subject Officer Config ---
+    match /planning_stream_config/{officeId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && officeId == staffOfficeId());
+      allow create, update, delete: if isValidId(officeId) && (
+        isSuperAdmin() ||
+        isSystemAdmin() ||
+        isExecutiveStaff() ||
+        (canAdminDeleteInOffice() && officeId == staffOfficeId())
+      );
+    }
   }
 }
