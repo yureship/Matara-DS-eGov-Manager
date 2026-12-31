@@ -1616,6 +1616,104 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "logicalKey", "category", "folderId", "driveFileId", "version", "updatedAt"]
+    },
+    "StoreItemRecord": {
+      "title": "StoreItemRecord",
+      "description": "Digital Stores Item Master and Stock Ledger entry with FIFO/Weighted Average valuation.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string" },
+        "districtId": { "type": "string" },
+        "itemCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "enum": ["Stationery", "Consumables", "Toner", "Other"] },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "openingStock": { "type": "number" },
+        "stockIn": { "type": "number" },
+        "stockOut": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "monthlyQuota": { "type": "number" },
+        "valuationMethod": { "type": "string", "enum": ["FIFO", "Weighted Average"] },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "itemCode", "itemName", "category", "unit", "openingStock", "stockIn", "stockOut", "currentBalance", "unitPrice", "totalValue", "reorderLevel", "monthlyQuota", "valuationMethod", "updatedAt"]
+    },
+    "StoreVoteRecord": {
+      "title": "StoreVoteRecord",
+      "description": "Sri Lanka FR Vote / Object Code budget allocation ledger with Hard/Soft lock control.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string" },
+        "districtId": { "type": "string" },
+        "fiscalYear": { "type": "string", "maxLength": 8 },
+        "voteCode": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sectionOrOfficer": { "type": "string", "maxLength": 160 },
+        "totalAllocation": { "type": "number" },
+        "committedAmount": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "balance": { "type": "number" },
+        "lockMode": { "type": "string", "enum": ["hard", "soft"] },
+        "updatedByUid": { "type": "string" },
+        "updatedByName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "voteCode", "description", "totalAllocation", "committedAmount", "totalSpent", "balance", "lockMode", "updatedAt"]
+    },
+    "StoreRequisitionRecord": {
+      "title": "StoreRequisitionRecord",
+      "description": "Digital Stores requisition, multi-level FR approval trail, QR & OTP Store Issue Voucher (SIV).",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string" },
+        "districtId": { "type": "string" },
+        "reqNo": { "type": "string" },
+        "sivNo": { "type": "string" },
+        "date": { "type": "string" },
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "section": { "type": "string" },
+        "voteId": { "type": "string" },
+        "voteCode": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemCode": { "type": "string" },
+        "itemName": { "type": "string" },
+        "requestedQty": { "type": "number" },
+        "issuedQty": { "type": "number" },
+        "estimatedTotal": { "type": "number" },
+        "actualTotal": { "type": "number" },
+        "approvalLevelRequired": { "type": "number", "enum": [1, 2, 3] },
+        "status": { "type": "string", "enum": ["pending_section_head", "pending_accountant", "pending_ds", "approved", "issued", "received", "rejected"] },
+        "approvalTrail": { "type": "array" },
+        "receiverOtp": { "type": "string" },
+        "qrVerifyCode": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "requesterUid", "status", "approvalLevelRequired", "requestedQty", "estimatedTotal", "approvalTrail", "updatedAt"]
+    },
+    "StoreAuditLogRecord": {
+      "title": "StoreAuditLogRecord",
+      "description": "Immutable Digital Stores audit trail record.",
+      "type": "object",
+      "properties": {
+        "officeId": { "type": "string" },
+        "districtId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetType": { "type": "string", "enum": ["item", "vote", "requisition", "import"] },
+        "targetId": { "type": "string" },
+        "details": { "type": "string", "maxLength": 500 },
+        "timestampIso": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["officeId", "actorUid", "action", "targetType", "createdAt"]
     }
   },
   "firestore": {
@@ -1854,6 +1952,22 @@
     "/user_drive_saved_docs/{docId}": {
       "schema": { "$ref": "#/entities/UserDriveSavedDoc" },
       "description": "Strictly owner-private saved Google Drive document registry for auto-delete overwrite."
+    },
+    "/stores_items/{itemId}": {
+      "schema": { "$ref": "#/entities/StoreItemRecord" },
+      "description": "Digital Stores Item Master and Stock Ledger with FIFO/Weighted Average valuation."
+    },
+    "/stores_votes/{voteId}": {
+      "schema": { "$ref": "#/entities/StoreVoteRecord" },
+      "description": "FR-aligned Vote / Object Code budget allocation ledger with Hard/Soft Lock."
+    },
+    "/stores_requisitions/{reqId}": {
+      "schema": { "$ref": "#/entities/StoreRequisitionRecord" },
+      "description": "Multi-level approval requisitions and QR/OTP Store Issue Vouchers (SIV)."
+    },
+    "/stores_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/StoreAuditLogRecord" },
+      "description": "Immutable Digital Stores audit trail."
     }
   }
 }

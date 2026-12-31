@@ -3798,5 +3798,104 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
       allow delete: if isSignedIn() && existing().uid == request.auth.uid;
     }
+
+    // --- Collection 60: Digital Stores Item Master & Stock Register ---
+    match /stores_items/{itemId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create, update: if isValidId(itemId) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || isSystemAdmin() || incoming().officeId == staffOfficeId()) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'itemCode', 1, 40) &&
+        reqStr(incoming(), 'itemName', 1, 180) &&
+        incoming().category in ['Stationery', 'Consumables', 'Toner', 'Other'] &&
+        reqStr(incoming(), 'unit', 1, 32) &&
+        incoming().openingStock is number && incoming().openingStock >= 0 &&
+        incoming().stockIn is number && incoming().stockIn >= 0 &&
+        incoming().stockOut is number && incoming().stockOut >= 0 &&
+        incoming().currentBalance is number && incoming().currentBalance >= 0 &&
+        incoming().unitPrice is number && incoming().unitPrice >= 0 &&
+        incoming().totalValue is number && incoming().totalValue >= 0 &&
+        incoming().reorderLevel is number && incoming().reorderLevel >= 0 &&
+        incoming().monthlyQuota is number && incoming().monthlyQuota >= 0 &&
+        incoming().valuationMethod in ['FIFO', 'Weighted Average'] &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(itemId) && (
+        isSuperAdmin() || isSystemAdmin() || (
+          isActiveStaff() && existing().officeId == staffOfficeId() && (
+            isExecutiveStaff() ||
+            staffDoc().role in ['administrative_officer', 'branch_staff_officer', 'records_officer'] ||
+            staffDoc().get('canManageOfficeOps', false) == true
+          )
+        )
+      );
+    }
+
+    // --- Collection 61: Digital Stores Vote / Budget Control Sheet ---
+    match /stores_votes/{voteId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create, update: if isValidId(voteId) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || isSystemAdmin() || incoming().officeId == staffOfficeId()) &&
+        isValidId(incoming().officeId) &&
+        reqStr(incoming(), 'voteCode', 1, 48) &&
+        reqStr(incoming(), 'description', 1, 200) &&
+        optStr(incoming(), 'sectionOrOfficer', 160) &&
+        optStr(incoming(), 'fiscalYear', 8) &&
+        incoming().totalAllocation is number && incoming().totalAllocation >= 0 &&
+        incoming().committedAmount is number && incoming().committedAmount >= 0 &&
+        incoming().totalSpent is number && incoming().totalSpent >= 0 &&
+        incoming().balance is number &&
+        incoming().lockMode in ['hard', 'soft'] &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(voteId) && (
+        isSuperAdmin() || isSystemAdmin() || (
+          isActiveStaff() && existing().officeId == staffOfficeId() && (
+            isExecutiveStaff() ||
+            staffDoc().role in ['administrative_officer', 'branch_staff_officer']
+          )
+        )
+      );
+    }
+
+    // --- Collection 62: Digital Stores Requisitions, Approvals & SIV Log ---
+    match /stores_requisitions/{reqId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(reqId) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || isSystemAdmin() || incoming().officeId == staffOfficeId()) &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'pending_section_head' &&
+        incoming().approvalLevelRequired in [1, 2, 3] &&
+        incoming().requestedQty is number && incoming().requestedQty > 0 &&
+        incoming().estimatedTotal is number && incoming().estimatedTotal >= 0 &&
+        incoming().approvalTrail is list && incoming().approvalTrail.size() <= 20 &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reqId) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || isSystemAdmin() || (existing().officeId == staffOfficeId() && incoming().officeId == existing().officeId)) &&
+        incoming().status in ['pending_section_head', 'pending_accountant', 'pending_ds', 'approved', 'issued', 'received', 'rejected'] &&
+        incoming().approvalTrail is list && incoming().approvalTrail.size() <= 20 &&
+        incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() || isSystemAdmin();
+    }
+
+    // --- Collection 63: Digital Stores Immutable Audit Trail ---
+    match /stores_audit_logs/{logId} {
+      allow get, list: if isSuperAdmin() || isSystemAdmin() ||
+        (isActiveStaff() && existing().officeId == staffOfficeId());
+      allow create: if isValidId(logId) &&
+        isActiveStaff() &&
+        (isSuperAdmin() || isSystemAdmin() || incoming().officeId == staffOfficeId()) &&
+        incoming().actorUid == request.auth.uid &&
+        reqStr(incoming(), 'action', 1, 100) &&
+        incoming().targetType in ['item', 'vote', 'requisition', 'import'] &&
+        optStr(incoming(), 'details', 500) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
   }
 }
