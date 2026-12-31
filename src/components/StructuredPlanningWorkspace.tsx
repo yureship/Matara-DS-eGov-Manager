@@ -53,10 +53,12 @@ import {
   savePlanningStreamConfig,
 } from '../services/structuredPlanningService';
 import {
+  buildConsolidatedPlansWordBlob,
   exportConsolidatedPlansWordDoc,
   parsePlanPdfToRows,
 } from '../utils/structuredPlanExports';
 import { extractPdfTextLines } from '../utils/pdfAutofill';
+import { SaveToMyDriveButton } from './SaveToMyDriveButton';
 
 interface StructuredPlanningWorkspaceProps {
   initialStream: PlanStreamId;
@@ -1209,6 +1211,22 @@ export const StructuredPlanningWorkspace: React.FC<StructuredPlanningWorkspacePr
                 <Printer className="w-3.5 h-3.5" />
                 {labelText('Print / PDF', 'Print / PDF', 'அச்சு / PDF', lang)}
               </button>
+
+              <SaveToMyDriveButton
+                logicalKey={`plan_${stream}_${draft.id || `${draft.planYear}_${draft.subjectName || 'draft'}`}`}
+                title={`${meta.titleSi} (${draft.planYear || planYear}) — ${draft.subjectName || draft.sheetTitle}`}
+                category="plans"
+                lang={lang}
+                getFile={() =>
+                  buildConsolidatedPlansWordBlob(
+                    stream,
+                    [draft],
+                    officeName,
+                    draft.planYear || planYear,
+                    draft.quarterScope || 'ANNUAL'
+                  )
+                }
+              />
             </div>
           </div>
 
@@ -1725,6 +1743,23 @@ export const StructuredPlanningWorkspace: React.FC<StructuredPlanningWorkspacePr
                   lang
                 )}
               </button>
+
+              <SaveToMyDriveButton
+                logicalKey={`consolidated_${stream}_${planYear}_${draft.quarterScope || 'ANNUAL'}`}
+                title={`${meta.titleSi} — Consolidated (${planYear})`}
+                category="plans"
+                lang={lang}
+                disabled={selectedSheetsForConsolidation.length === 0}
+                getFile={() =>
+                  buildConsolidatedPlansWordBlob(
+                    stream,
+                    selectedSheetsForConsolidation,
+                    officeName,
+                    planYear,
+                    draft.quarterScope || 'ANNUAL'
+                  )
+                }
+              />
 
               <button
                 type="button"
