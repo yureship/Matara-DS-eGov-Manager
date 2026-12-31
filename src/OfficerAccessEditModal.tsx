@@ -23,6 +23,7 @@ import {
   STAFF_ROLE_LABELS,
 } from '../utils/sriLankaUtils';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
+import { INVENTORY_CATEGORY_CATALOG } from '../utils/officeOpsCatalog';
 import { t } from '../utils/i18n';
 
 interface OfficerAccessEditModalProps {
@@ -74,6 +75,18 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
   const [canEditHrPlan, setCanEditHrPlan] = useState(Boolean(officer.canEditHrPlan));
   const [canManageOfficeOps, setCanManageOfficeOps] = useState(Boolean(officer.canManageOfficeOps));
   const [canEnterPostMail, setCanEnterPostMail] = useState(Boolean(officer.canEnterPostMail));
+  const [canHandleMaintenancePayments, setCanHandleMaintenancePayments] = useState(
+    Boolean(officer.canHandleMaintenancePayments)
+  );
+  const [canApproveMaintenancePayments, setCanApproveMaintenancePayments] = useState(
+    Boolean(officer.canApproveMaintenancePayments)
+  );
+  const [canManageTraining, setCanManageTraining] = useState(
+    Boolean(officer.canManageTraining)
+  );
+  const [maintenanceCategories, setMaintenanceCategories] = useState<string[]>([
+    ...(officer.maintenanceCategories || []),
+  ]);
 
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -134,6 +147,7 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
         customOfficerSubjects: customSubjects,
         adminReportChapters,
         hrPlanBranches,
+        maintenanceCategories,
         canCreateBeneficiary,
         canEditBeneficiary,
         canDeleteBeneficiary,
@@ -145,6 +159,9 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
         canEditHrPlan: isExec ? true : canEditHrPlan,
         canManageOfficeOps: isExec ? true : canManageOfficeOps,
         canEnterPostMail: isExec ? true : canEnterPostMail,
+        canHandleMaintenancePayments: isExec ? true : canHandleMaintenancePayments,
+        canApproveMaintenancePayments: isExec ? true : canApproveMaintenancePayments,
+        canManageTraining: isExec ? true : canManageTraining,
       };
 
       await onSave(officer.uid, updates);
@@ -433,9 +450,12 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
                 { key: 'canExportData', label: 'Excel/Word Export', val: canExportData, set: setCanExportData },
                 { key: 'canEditResourceProfile', label: 'සම්පත් පැතිකඩ සංස්කරණය', val: canEditResourceProfile, set: setCanEditResourceProfile },
                 { key: 'canCompileAdminReport', label: 'පාලන වාර්තාව සම්පාදනය', val: canCompileAdminReport, set: setCanCompileAdminReport },
-                { key: 'canEditHrPlan', label: 'මානව සම්පත් සැලැස්ම (HR Plan)', val: canEditHrPlan, set: setCanEditHrPlan },
-                { key: 'canManageOfficeOps', label: 'කාර්යාල මෙහෙයුම් (Office Ops)', val: canManageOfficeOps, set: setCanManageOfficeOps },
-                { key: 'canEnterPostMail', label: 'තැපැල් ලේඛනය (Post Mail)', val: canEnterPostMail, set: setCanEnterPostMail },
+                { key: 'canEditHrPlan', label: t(lang, 'මානව සම්පත් සැලැස්ම (HR Plan)', 'HR Plan Access', 'மனிதவளத் திட்டம்'), val: canEditHrPlan, set: setCanEditHrPlan },
+                { key: 'canManageOfficeOps', label: t(lang, 'කාර්යාල මෙහෙයුම් (Office Ops)', 'Office Ops Management', 'அலுவலக செயல்பாடு'), val: canManageOfficeOps, set: setCanManageOfficeOps },
+                { key: 'canEnterPostMail', label: t(lang, 'තැපැල් ලේඛනය (Post Mail)', 'Post Mail Entry', 'தபால் பதிவு'), val: canEnterPostMail, set: setCanEnterPostMail },
+                { key: 'canHandleMaintenancePayments', label: t(lang, 'නඩත්තු ගෙවීම් නිලධාරී (Accounts)', 'Maintenance Payment Officer', 'பராமரிப்பு கொடுப்பனவு அதிகாரி'), val: canHandleMaintenancePayments, set: setCanHandleMaintenancePayments },
+                { key: 'canApproveMaintenancePayments', label: t(lang, 'නඩත්තු ගෙවීම් අනුමැතිය (ගණකාධිකාරී)', 'Maintenance Accountant Approver', 'கணக்காளர் கொடுப்பனவு அனுமதி'), val: canApproveMaintenancePayments, set: setCanApproveMaintenancePayments },
+                { key: 'canManageTraining', label: t(lang, 'පුහුණු විෂය නිලධාරී (සියලුම පුහුණු හා පැය)', 'Training Subject Officer (All Trainings)', 'பயிற்சி விடய அதிகாரி'), val: canManageTraining, set: setCanManageTraining },
               ].map((p) => (
                 <label key={p.key} className="flex items-center gap-2 cursor-pointer select-none">
                   <input
@@ -447,6 +467,43 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
                   <span className="font-semibold text-slate-800 dark:text-slate-200">{p.label}</span>
                 </label>
               ))}
+            </div>
+
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1.5">
+              <span className="block font-bold text-slate-800 dark:text-slate-200 text-[11px]">
+                {t(
+                  lang,
+                  'නඩත්තු කටයුතු සඳහා නම් කළ ඉන්වෙන්ටරි වර්ග (Nominated Maintenance Categories):',
+                  'Nominated Maintenance Categories:',
+                  'நியமிக்கப்பட்ட பராமரிப்பு வகைகள்:'
+                )}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {INVENTORY_CATEGORY_CATALOG.map((cat) => {
+                  const active = maintenanceCategories.includes(cat.value);
+                  return (
+                    <button
+                      key={cat.value}
+                      type="button"
+                      onClick={() =>
+                        setMaintenanceCategories((prev) =>
+                          prev.includes(cat.value)
+                            ? prev.filter((c) => c !== cat.value)
+                            : [...prev, cat.value]
+                        )
+                      }
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                        active
+                          ? 'bg-indigo-700 text-white border-indigo-700'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {active ? '✓ ' : '+ '}
+                      {cat[lang]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

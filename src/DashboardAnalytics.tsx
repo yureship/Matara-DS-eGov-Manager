@@ -330,6 +330,19 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
           (m.staffDivision || '').includes('සමාජ') ||
           m.role === 'subject_officer',
       },
+      {
+        id: 'B09',
+        code: 'B09',
+        label: '10. විශ්‍රාම වැටුප් අංශය',
+        labelEn: 'Pensions Branch (Staff Officer: Accountant)',
+        short: 'විශ්‍රාම වැටුප්',
+        color: '#f97316',
+        matchRecord: (r) => r.sectionId === 'B09',
+        matchOfficer: (m) =>
+          (m.assignedBranches || []).includes('B09') ||
+          (m.staffDivision || '').includes('විශ්‍රාම') ||
+          (m.staffDivision || '').toLowerCase().includes('pension'),
+      },
     ];
 
     const activeStaff = staffMembers.filter((m) => m.status === 'active');
@@ -753,6 +766,8 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         lang={lang}
         onOpenLeave={() => onOpenLeave?.()}
         onOpenPostMail={() => onOpenGovernanceView?.('post_mail')}
+        onOpenInventory={() => onOpenGovernanceView?.('inventory')}
+        onOpenMaintenance={() => onOpenGovernanceView?.('maintenance')}
       />
 
       {/* Executive Summary Metrics Strip (hidden for Super Admin) */}

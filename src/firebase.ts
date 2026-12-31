@@ -20,7 +20,6 @@ import {
 } from 'firebase/auth';
 import {
   doc,
-  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
@@ -35,7 +34,6 @@ function createDb() {
       app,
       {
         experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 20 },
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -243,6 +241,17 @@ export const createStaffEmailAccount = async (
   }
 };
 
+export const GOOGLE_WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive',
+] as const;
+
+export const getGoogleDriveToken = (): string | null => inMemorySheetsToken;
+
+export const clearGoogleDriveToken = (): void => {
+  inMemorySheetsToken = null;
+};
+
 export const signInWithGoogleWorkspace = async (
   preferredEmail?: string
 ): Promise<{
@@ -252,7 +261,9 @@ export const signInWithGoogleWorkspace = async (
   try {
     isSigningIn = true;
     const provider = new GoogleAuthProvider();
-    provider.addScope('https://www.googleapis.com/auth/spreadsheets');
+    for (const scope of GOOGLE_WORKSPACE_SCOPES) {
+      provider.addScope(scope);
+    }
     const hint = preferredEmail || auth.currentUser?.email || '';
     provider.setCustomParameters(
       hint
@@ -271,6 +282,16 @@ export const signInWithGoogleWorkspace = async (
   }
 };
 
+export const connectGoogleDriveWithPopup = async (
+  preferredEmail?: string
+): Promise<string> => {
+  const { sheetsToken } = await signInWithGoogleWorkspace(preferredEmail);
+  if (!sheetsToken) {
+    throw new Error('Failed to obtain Google Drive access token.');
+  }
+  return sheetsToken;
+};
+
 export const signOutUser = async () => {
   inMemorySheetsToken = null;
   await signOut(auth);
@@ -287,25 +308,28 @@ export const subscribeToAuth = (
   });
 };
 
-// Startup Firestore connection check
+// Startup Firestore connection check (deferred briefly so boot UI renders before probing)
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      try {
-        await enableNetwork(db);
-        await getDocFromServer(doc(db, 'test', 'connection'));
-      } catch (retryError) {
-        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
-          console.error('Firestore connection offline: please verify Firebase configuration.');
-        }
-      }
+    const msg = error instanceof Error ? error.message : String(error);
+    if (
+      msg.includes('the client is offline') ||
+      msg.includes('Could not reach Cloud Firestore backend')
+    ) {
+      console.warn(
+        'Firestore backend temporarily unreachable; client will reconnect automatically when network is healthy.'
+      );
     }
   }
 }
-testConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testConnection();
+  }, 1500);
+}
 
 export enum OperationType {
   CREATE = 'create',

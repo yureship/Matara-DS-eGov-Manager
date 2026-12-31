@@ -241,6 +241,7 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       assignedSubSections: [],
       customOfficerSubjects: [],
       adminReportChapters: [],
+      maintenanceCategories: [],
       status: 'pending',
       canCreateBeneficiary: false,
       canEditBeneficiary: false,
@@ -252,6 +253,9 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
       canCompileAdminReport: false,
       canEditHrPlan: false,
       canManageOfficeOps: false,
+      canEnterPostMail: false,
+      canHandleMaintenancePayments: false,
+      canApproveMaintenancePayments: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -998,11 +1002,14 @@ export async function createStaffProfileByAdmin(params: {
   customOfficerSubjects?: string[];
   adminReportChapters?: string[];
   hrPlanBranches?: string[];
+  maintenanceCategories?: string[];
   canEditResourceProfile?: boolean;
   canCompileAdminReport?: boolean;
   canEditHrPlan?: boolean;
   canManageOfficeOps?: boolean;
   canEnterPostMail?: boolean;
+  canHandleMaintenancePayments?: boolean;
+  canApproveMaintenancePayments?: boolean;
 }): Promise<void> {
   const path = `staff/${params.uid}`;
   const isExec =
@@ -1076,6 +1083,11 @@ export async function createStaffProfileByAdmin(params: {
         ? params.adminReportChapters.slice(0, 16)
         : [],
       hrPlanBranches: isExec ? [] : cleanHrBranches,
+      maintenanceCategories: isExec
+        ? []
+        : Array.isArray(params.maintenanceCategories)
+        ? Array.from(new Set(params.maintenanceCategories.map((c) => clip(c, 60)).filter(Boolean))).slice(0, 15)
+        : [],
       status: 'active',
       canCreateBeneficiary: isOfficerEditor || isExec,
       canEditBeneficiary: isOfficerEditor || isExec,
@@ -1094,6 +1106,8 @@ export async function createStaffProfileByAdmin(params: {
       ),
       canManageOfficeOps: Boolean(params.canManageOfficeOps ?? isExec),
       canEnterPostMail: Boolean(params.canEnterPostMail ?? isExec),
+      canHandleMaintenancePayments: Boolean(params.canHandleMaintenancePayments ?? isExec),
+      canApproveMaintenancePayments: Boolean(params.canApproveMaintenancePayments ?? isExec),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1124,6 +1138,7 @@ export async function updateStaffMember(
       | 'customOfficerSubjects'
       | 'adminReportChapters'
       | 'hrPlanBranches'
+      | 'maintenanceCategories'
       | 'status'
       | 'canCreateBeneficiary'
       | 'canEditBeneficiary'
@@ -1136,6 +1151,10 @@ export async function updateStaffMember(
       | 'canEditHrPlan'
       | 'canManageOfficeOps'
       | 'canEnterPostMail'
+      | 'canHandleMaintenancePayments'
+      | 'canApproveMaintenancePayments'
+      | 'canManageHalls'
+      | 'canManageHallPayments'
     >
   >
 ): Promise<void> {
@@ -1189,6 +1208,11 @@ export async function updateStaffMember(
       cleanUpdates.hrPlanBranches = Array.from(
         new Set(updates.hrPlanBranches.map((b) => clip(b, 16)).filter(Boolean))
       ).slice(0, 10);
+    }
+    if (Array.isArray(updates.maintenanceCategories)) {
+      cleanUpdates.maintenanceCategories = Array.from(
+        new Set(updates.maintenanceCategories.map((c) => clip(c, 60)).filter(Boolean))
+      ).slice(0, 15);
     }
     await updateDoc(doc(db, 'staff', uid), cleanUpdates);
   } catch (err) {
@@ -1874,7 +1898,7 @@ export async function listAdminReportChapters(reportYear?: string): Promise<Admi
   const path = 'admin_report_chapters';
   try {
     const q = reportYear
-      ? query(collection(db, path), where('reportYear', '==', reportYear), limit(50))
+      ? query(collection(db, path), where('reportYear', '==', reportYear), limit(60))
       : query(collection(db, path), limit(200));
     const snap = await getDocs(q);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AdminReportChapter));
@@ -1893,11 +1917,21 @@ export async function saveAdminReportChapter(
     narrativeText: string;
     columns: SectionFieldDefinition[];
     rows: Array<Record<string, string>>;
+    blocks?: AdminReportChapter['blocks'];
+    images?: AdminReportChapter['images'];
     status: AdminReportStatus;
     assignedUid?: string;
     assignedName?: string;
     assignedUids?: string[];
     assignedOfficers?: Array<{ uid: string; name: string; subPart?: string }>;
+    submittedByUid?: string;
+    submittedByName?: string;
+    returnReason?: string;
+    qrVerifyCode?: string;
+    dsApprovedByUid?: string;
+    dsApprovedByName?: string;
+    dsApprovedByDesignation?: string;
+    dsApprovedAt?: string;
     finalApprovedBy?: string;
   },
   user: User,
@@ -1916,6 +1950,38 @@ export async function saveAdminReportChapter(
       isCustom: Boolean(col.isCustom),
     }));
     const cleanRows = (chapter.rows || []).slice(0, 120).map((r) => sanitizeGovernanceFields(r));
+    const sanitizeImg = (im: { id?: string; url?: string; caption?: string; topic?: string }, idx: number) => ({
+      id: clip(im.id || `img_${idx}`, 64),
+      url: clip(im.url || '', 120000),
+      caption: clip(im.caption || '', 240),
+      topic: clip(im.topic || '', 160),
+    });
+    const cleanImages = (chapter.images || [])
+      .filter((im) => im && typeof im.url === 'string' && im.url.trim())
+      .slice(0, 20)
+      .map(sanitizeImg);
+    const cleanBlocks = (chapter.blocks || [])
+      .filter((b) => b && (b.kind === 'text' || b.kind === 'table' || b.kind === 'image_group'))
+      .slice(0, 30)
+      .map((b, idx) => ({
+        id: clip(b.id || `blk_${idx}`, 64),
+        kind: b.kind,
+        heading: clip(b.heading || '', 200),
+        text: clip(b.text || '', 8000),
+        topic: clip(b.topic || '', 160),
+        columns: (b.columns || []).slice(0, 25).map((col, ci) => ({
+          key: clip(col.key || `col_${ci}`, 64),
+          label: clip(col.label || `Col ${ci + 1}`, 120),
+          fieldType: col.fieldType === 'number' || col.fieldType === 'date' ? col.fieldType : 'text',
+          isCustom: Boolean(col.isCustom),
+        })),
+        rows: (b.rows || []).slice(0, 120).map((r) => sanitizeGovernanceFields(r)),
+        images: (b.images || [])
+          .filter((im) => im && typeof im.url === 'string' && im.url.trim())
+          .slice(0, 12)
+          .map(sanitizeImg),
+      }));
+
     const cleanOfficers = (chapter.assignedOfficers || [])
       .filter((o) => o && typeof o.uid === 'string' && o.uid.trim())
       .slice(0, 20)
@@ -1946,11 +2012,21 @@ export async function saveAdminReportChapter(
       narrativeText: clip(chapter.narrativeText, 12000),
       columns: cleanCols,
       rows: cleanRows,
+      blocks: cleanBlocks,
+      images: cleanImages,
       status: chapter.status || 'draft',
       assignedUid: primaryUid,
       assignedName: clip(primaryName, 150),
       assignedUids: cleanUids,
       assignedOfficers: cleanOfficers,
+      submittedByUid: clip(chapter.submittedByUid || '', 128),
+      submittedByName: clip(chapter.submittedByName || '', 150),
+      returnReason: clip(chapter.returnReason || '', 500),
+      qrVerifyCode: clip(chapter.qrVerifyCode || '', 80),
+      dsApprovedByUid: clip(chapter.dsApprovedByUid || '', 128),
+      dsApprovedByName: clip(chapter.dsApprovedByName || '', 150),
+      dsApprovedByDesignation: clip(chapter.dsApprovedByDesignation || '', 150),
+      dsApprovedAt: clip(chapter.dsApprovedAt || '', 64),
       finalApprovedBy: clip(chapter.finalApprovedBy || '', 150),
       updatedByUid: user.uid,
       updatedByName: clip(actorName || user.displayName || user.email || 'Officer', 150),
@@ -2627,6 +2703,10 @@ export async function listOfficeLeaveRequestsForAlerts(
       };
       const st = String(raw.status || '').toUpperCase();
       if (st !== 'PENDING' && st !== 'RECOMMENDED') continue;
+      const startIso = String(raw.startDate || '').slice(0, 10);
+      if (new Date().toISOString().slice(0, 10) >= '2027-01-01' && startIso && startIso < '2027-01-01') {
+        continue;
+      }
       const details = raw.details || {};
       const covId = raw.coveringOfficerId || undefined;
       const coveringDone =
