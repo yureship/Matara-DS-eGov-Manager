@@ -427,10 +427,12 @@ async function loadMergedUsers(
         : existing.division;
       byId.set(m.uid, {
         ...existing,
+        fullName: m.displayName?.trim() || existing.fullName,
+        designation: m.designation?.trim() || existing.designation,
         division: isCanonicalLeaveDivision(nextDiv) ? nextDiv : UNASSIGNED_CANONICAL_BRANCH_LABEL,
-        email: existing.email || m.email || '',
-        nic: existing.nic || m.nic || '',
-        avatarUrl: existing.avatarUrl || clipDataUrl(m.photoURL || '', 60_000) || '',
+        email: m.email?.trim() || existing.email || '',
+        nic: m.nic !== undefined ? (m.nic.trim() || existing.nic || '') : (existing.nic || ''),
+        avatarUrl: m.photoURL !== undefined ? (clipDataUrl(m.photoURL || '', 60_000) || existing.avatarUrl || '') : (existing.avatarUrl || ''),
       });
     }
   }
