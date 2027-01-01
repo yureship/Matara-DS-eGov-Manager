@@ -23,7 +23,6 @@ import {
   loadMeetingSchedule,
   saveMeetingSchedule,
 } from '../services/meetingScheduleService';
-import { extractPdfTextLines } from '../utils/pdfAutofill';
 
 interface AnnualMeetingScheduleCardProps {
   officeId: string;
@@ -228,6 +227,7 @@ export const AnnualMeetingScheduleCard: React.FC<AnnualMeetingScheduleCardProps>
     setImportingPdf(true);
     setFeedback(null);
     try {
+      const { extractPdfTextLines } = await import('../utils/pdfAutofill');
       const { lines } = await extractPdfTextLines(file, 6);
       const parsedRows = parseMeetingPdfLines(lines);
       if (parsedRows.length > 0) {

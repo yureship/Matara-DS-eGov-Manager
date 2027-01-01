@@ -3264,6 +3264,9 @@ function WorkspaceApp() {
                   officeConfig={officeConfig}
                   lang={lang}
                   onRefresh={() => refreshGovernancePlansOnly()}
+                  onUpdateStaff={
+                    showAdminTab || isExecutiveOversight ? handleUpdateStaff : undefined
+                  }
                 />
               )}
 

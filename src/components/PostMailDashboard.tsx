@@ -16,7 +16,6 @@ import {
   FileText,
   Filter,
   FolderOpen,
-  HardDrive,
   Hash,
   Inbox,
   Info,
@@ -32,7 +31,6 @@ import {
   ScanLine,
   Search,
   Send,
-  Settings2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -56,13 +54,11 @@ import {
 import {
   analyzeScannedLetterWithAi,
   deleteFirestoreTempScan,
-  ExternalStorageProvider,
   isFirestoreTempScanUrl,
   loadFirestoreTempScanDataUrl,
   loadPostScanStorageConfig,
   PostScanStorageConfig,
   readFileAsNormalizedPayload,
-  savePostScanStorageConfig,
   uploadScanToExternalStorage,
 } from '../services/postScanService';
 import { EPostItemRecord, markEPostConverted } from '../services/smartOpsService';
@@ -76,6 +72,8 @@ import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
 import { DigitalQrApprovalStamp } from './DigitalQrApprovalStamp';
 import { EPostConnectPanel } from './EPostConnectPanel';
+import { ModuleAccessModal } from './ModuleAccessModal';
+import { StaffUpdatePayload } from './BranchAccessManager';
 
 type PostTab =
   | 'inward'
@@ -104,6 +102,7 @@ interface PostMailDashboardProps {
   officeConfig: OfficeBrandingConfig;
   lang: AppLanguage;
   onRefresh: () => Promise<void>;
+  onUpdateStaff?: (uid: string, updates: StaffUpdatePayload) => Promise<void>;
 }
 
 const DELIVERY_MODES: { value: DeliveryMode; si: string; en: string; ta: string }[] = [
@@ -210,11 +209,13 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   officeConfig,
   lang,
   onRefresh,
+  onUpdateStaff,
 }) => {
   const [activeTab, setActiveTab] = useState<PostTab>('inward');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [showBfModal, setShowBfModal] = useState(false);
+  const [showAccessModal, setShowAccessModal] = useState(false);
 
   // Filter draft & applied state
   const [draftSearch, setDraftSearch] = useState('');
@@ -256,18 +257,16 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   const [mailStatus, setMailStatus] = useState<MailStatusLabel>('Assigned');
   const [remarks, setRemarks] = useState('');
 
-  // Scan OCR & External Unlimited Storage State (zero Firebase Storage / zero Firestore blobs)
+  // Scan OCR & Built-in Firebase Firestore Storage State (auto-deleted when letter is Processed)
   const scanFileInputRef = useRef<HTMLInputElement | null>(null);
   const scanCameraInputRef = useRef<HTMLInputElement | null>(null);
   const [storageConfig, setStorageConfig] = useState<PostScanStorageConfig>({
-    provider: 'apps_script_drive',
+    provider: 'firestore_temp',
     endpointUrl: '',
     cloudinaryCloudName: '',
     cloudinaryUploadPreset: '',
     driveFolderHint: 'Matara_DS_Post_Mail_Scans',
   });
-  const [showStorageModal, setShowStorageModal] = useState(false);
-  const [savingStorageCfg, setSavingStorageCfg] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanUploadBusy, setScanUploadBusy] = useState(false);
   const [scanBanner, setScanBanner] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
@@ -329,10 +328,12 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     Boolean(identity.staffProfile?.canEnterPostMail) ||
     Boolean(identity.staffProfile?.canManageOfficeOps);
 
-  const canConfigureStorage =
-    identity.isSuperAdmin ||
-    identity.isSystemAdmin ||
-    Boolean(identity.staffProfile?.canSyncSheets);
+  const canManagePostAccess = Boolean(
+    onUpdateStaff &&
+      (identity.isSuperAdmin || identity.isSystemAdmin || identity.isExecutiveOversight)
+  );
+
+
 
   const canSeeAllMail =
     canEnterMail ||
@@ -564,12 +565,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     setShowLetterModal(true);
   };
 
-  const isExternalStorageReady =
-    storageConfig.provider === 'firestore_temp' ||
-    (storageConfig.provider === 'cloudinary' &&
-      Boolean(storageConfig.cloudinaryCloudName.trim() && storageConfig.cloudinaryUploadPreset.trim())) ||
-    ((storageConfig.provider === 'apps_script_drive' || storageConfig.provider === 'cloudflare_r2') &&
-      Boolean(storageConfig.endpointUrl.trim()));
+
 
   const handleScanFileSelected = async (file: File | null | undefined) => {
     if (!file) return;
@@ -612,68 +608,54 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         ocrNote = ocrErr instanceof Error ? ocrErr.message : 'OCR skipped';
       }
 
-      // Upload immediately to unlimited external storage if configured (Drive / R2 / Cloudinary)
-      if (isExternalStorageReady) {
-        setScanUploadBusy(true);
-        try {
-          const uploaded = await uploadScanToExternalStorage({
-            config: storageConfig,
-            fileBase64: payload.base64,
-            mimeType: payload.mimeType,
-            fileName: payload.fileName,
-            inwardNo: inwardNo.trim() || 'MAIL',
-            direction,
-            officeId: identity.officeId,
-            uploadedByUid: user.uid,
-          });
-          setScanFileUrl(uploaded.fileUrl);
-          setScanPreviewUrl(uploaded.previewUrl);
-          setScanDownloadUrl(uploaded.downloadUrl);
-          setScanFileId(uploaded.fileId);
-          setScanFileName(uploaded.fileName);
-          setScanMimeType(uploaded.mimeType);
-          setScanStorageProvider(uploaded.storageProvider);
-          setScanBanner({
-            type: ocrApplied ? 'ok' : 'warn',
-            text: ocrApplied
-              ? t(
-                  lang,
-                  `AI මගින් පෝරමය ස්වයංක්‍රීයව පුරවා "${uploaded.storageProvider}" හි සුරකින ලදී (Firebase storage භාවිතා නොවේ). අවශ්‍ය නම් සංස්කරණය කර Save කරන්න.`,
-                  `Form auto-filled by AI and scan archived in ${uploaded.storageProvider} (0 bytes in Firebase). Review/edit and Save.`,
-                  `AI மூலம் படிவம் நிரப்பப்பட்டு ${uploaded.storageProvider} இல் சேமிக்கப்பட்டது.`
-                )
-              : t(
-                  lang,
-                  `ලිපිය ${uploaded.storageProvider} හි සුරකින ලදී. (${ocrNote})`,
-                  `Scan saved to ${uploaded.storageProvider}. (${ocrNote})`,
-                  `ஆவணம் ${uploaded.storageProvider} இல் சேமிக்கப்பட்டது.`
-                ),
-          });
-        } catch (upErr) {
-          setScanBanner({
-            type: 'warn',
-            text: t(
-              lang,
-              `${ocrApplied ? 'AI දත්ත පුරවන ලදී, නමුත් ' : ''}බාහිර ගබඩාවට යැවීමේ දෝෂයක්: ${upErr instanceof Error ? upErr.message : 'Upload failed'}. පහතින් සබැඳියක් හෝ සැකසුම් පරීක්ෂා කරන්න.`,
-              `${ocrApplied ? 'AI fields filled, but ' : ''}External upload error: ${upErr instanceof Error ? upErr.message : 'Upload failed'}. Check storage config or paste link below.`,
-              'வெளி சேமிப்பகப் பதிவேற்றப் பிழை.'
-            ),
-          });
-        } finally {
-          setScanUploadBusy(false);
-        }
-      } else {
+      // Upload immediately to built-in Firebase Firestore (post_scan_blobs) — auto-deleted on Processed
+      setScanUploadBusy(true);
+      try {
+        const uploaded = await uploadScanToExternalStorage({
+          config: storageConfig,
+          fileBase64: payload.base64,
+          mimeType: payload.mimeType,
+          fileName: payload.fileName,
+          inwardNo: inwardNo.trim() || 'MAIL',
+          direction,
+          officeId: identity.officeId,
+          uploadedByUid: user.uid,
+        });
+        setScanFileUrl(uploaded.fileUrl);
+        setScanPreviewUrl(uploaded.previewUrl);
+        setScanDownloadUrl(uploaded.downloadUrl);
+        setScanFileId(uploaded.fileId);
+        setScanFileName(uploaded.fileName);
+        setScanMimeType(uploaded.mimeType);
+        setScanStorageProvider(uploaded.storageProvider);
         setScanBanner({
-          type: 'warn',
+          type: 'ok',
           text: ocrApplied
             ? t(
                 lang,
-                'AI මගින් පෝරමය ස්වයංක්‍රීයව පුරවන ලදී! අනෙකුත් අංශ/නිලධාරීන්ට මෙම ලිපිය බැලීමට "බාහිර ගබඩා සැකසුම් (Google Drive / R2 / Cloudinary)" සම්බන්ධ කරන්න හෝ පහතින් Drive URL ඇතුළත් කරන්න.',
-                'AI auto-filled the form! Configure External Storage (Google Drive / Cloudflare R2 / Cloudinary) or paste a Drive link below so routed officers can view the scan anytime.',
-                'AI படிவத்தை நிரப்பியது! வெளி சேமிப்பகத்தை (Drive/R2/Cloudinary) இணைக்கவும்.'
+                'AI මගින් පෝරමය ස්වයංක්‍රීයව පුරවා Firebase Firestore හි සුරකින ලදී (ලිපිය අවසන් කළ පසු ස්වයංක්‍රීයව ඉවත් වේ). පරීක්ෂා කර Save කරන්න.',
+                'Form auto-filled by AI and scan saved in Firebase Firestore (auto-deleted when Processed). Review and Save.',
+                'AI மூலம் படிவம் நிரப்பப்பட்டு Firebase Firestore இல் சேமிக்கப்பட்டது.'
               )
-            : ocrNote,
+            : t(
+                lang,
+                `Scan ගොනුව Firebase Firestore හි සාර්ථකව සුරකින ලදී!${ocrNote ? ` (${ocrNote})` : ''}`,
+                `Scan saved successfully in Firebase Firestore!${ocrNote ? ` (${ocrNote})` : ''}`,
+                'ஆவணம் Firebase Firestore இல் வெற்றிகரமாக சேமிக்கப்பட்டது!'
+              ),
         });
+      } catch (upErr) {
+        setScanBanner({
+          type: 'err',
+          text: t(
+            lang,
+            `${ocrApplied ? 'AI දත්ත පුරවන ලදී, නමුත් ' : ''}Firebase වෙත සුරැකීමේ දෝෂයක්: ${upErr instanceof Error ? upErr.message : 'Upload failed'}`,
+            `${ocrApplied ? 'AI fields filled, but ' : ''}Firebase save error: ${upErr instanceof Error ? upErr.message : 'Upload failed'}`,
+            'Firebase இல் சேமிப்பதில் பிழை.'
+          ),
+        });
+      } finally {
+        setScanUploadBusy(false);
       }
     } catch (err) {
       setScanBanner({
@@ -719,7 +701,10 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     } catch (err) {
       setScanBanner({
         type: 'err',
-        text: err instanceof Error ? err.message : 'External upload failed.',
+        text:
+          err instanceof Error
+            ? err.message
+            : t(lang, 'Firebase වෙත සුරැකීම අසාර්ථක විය.', 'Firebase upload failed.', 'Firebase பதிவேற்றம் தோல்வியடைந்தது.'),
       });
     } finally {
       setScanUploadBusy(false);
@@ -777,7 +762,9 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         scanStorageProvider: shouldAutoDeleteTemp
           ? 'Auto-Deleted (Completed)'
           : cleanScanUrl
-            ? scanStorageProvider.trim() || 'External Link'
+            ? isFirestoreTempScanUrl(cleanScanUrl)
+              ? 'Firebase Firestore (Auto-Delete)'
+              : scanStorageProvider.trim() || 'Attached Link'
             : '',
       };
       const divName = targetBranchDef?.divisionName || 'පාලන අංශය (Administration Division)';
@@ -1079,18 +1066,16 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         </div>
 
         <div className="no-print flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowStorageModal(true)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-              isExternalStorageReady
-                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100'
-                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200'
-            }`}
-          >
-            <HardDrive className="w-3.5 h-3.5" />
-            <span>{t(lang, 'බාහිර ගබඩා සැකසුම්', 'Scan Storage', 'வெளி சேமிப்பகம்')}</span>
-          </button>
+          {canManagePostAccess && (
+            <button
+              type="button"
+              onClick={() => setShowAccessModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{t(lang, 'ප්‍රවේශ පාලනය', 'Post Access Control', 'தபால் அணுகல்')}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1771,7 +1756,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
               </button>
             </div>
 
-            {/* AI Letter Scan & Unlimited External Storage Strip */}
+            {/* AI Letter Scan & Built-in Firebase Firestore Storage Strip */}
             <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/35 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1780,17 +1765,17 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                     <p className="text-xs font-extrabold text-indigo-950 dark:text-indigo-100">
                       {t(
                         lang,
-                        'ලැබෙන / යවන ලිපිය Scan කර AI මගින් පෝරමය ස්වයංක්‍රීයව පුරවන්න',
-                        'Scan Inward / Outward Letter — AI Auto-Fill + External Archive',
-                        'கடிதத்தை ஸ்கேன் செய்து AI மூலம் தானாக நிரப்பவும்'
+                        'ලැබෙන / යවන ලිපිය Scan කර Firebase හි සුරකින්න',
+                        'Scan Inward / Outward Letter — Saved Directly in Firebase',
+                        'கடிதத்தை ஸ்கேன் செய்து Firebase இல் சேமிக்கவும்'
                       )}
                     </p>
                     <p className="text-[11px] text-indigo-900/75 dark:text-indigo-200/75">
                       {t(
                         lang,
-                        'JPG, PNG, WEBP හෝ PDF තෝරන්න. ගොනු Firebase Storage වල නොව Google Drive / Cloudflare R2 / Cloudinary හි සුරැකේ.',
-                        'Supports JPG, PNG, WEBP, PDF. Files archive externally (Drive / Cloudflare R2 / Cloudinary) — zero Firebase storage limit.',
-                        'JPG, PNG, PDF ஆதரவு. கோப்புகள் Firebase அல்லாமல் வெளி சேமிப்பகத்தில் சேமிக்கப்படும்.'
+                        'JPG, PNG, WEBP හෝ PDF (~550 KB අඩු) තෝරන්න. ගොනු Firebase Firestore හි සෘජුව සුරැකී, ලිපිය අවසන් (Processed) කළ පසු ස්වයංක්‍රීයව ඉවත් වේ.',
+                        'Supports JPG, PNG, WEBP (auto-compressed) or PDF (<~550 KB). Stored directly in Firebase Firestore & auto-deleted when Processed.',
+                        'JPG, PNG, WEBP அல்லது PDF (<~550 KB) ஆதரவு. Firebase Firestore இல் சேமிக்கப்பட்டு முடிந்ததும் தானாக நீக்கப்படும்.'
                       )}
                     </p>
                   </div>
@@ -1845,14 +1830,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                     <Camera className="w-3.5 h-3.5" />
                     <span>{t(lang, 'කැමරාව', 'Camera', 'கேமரா')}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowStorageModal(true)}
-                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
-                    title={t(lang, 'බාහිර ගබඩා සැකසුම්', 'External Storage Settings', 'வெளி சேமிப்பக அமைப்பு')}
-                  >
-                    <Settings2 className="w-3.5 h-3.5" />
-                  </button>
+
                 </div>
               </div>
 
@@ -1867,7 +1845,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                   }`}
                 >
                   <span className="flex-1">{scanBanner.text}</span>
-                  {pendingScanLocal && !scanFileUrl && isExternalStorageReady && (
+                  {pendingScanLocal && !scanFileUrl && (
                     <button
                       type="button"
                       disabled={scanUploadBusy}
@@ -1882,35 +1860,69 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
                 <div className="sm:col-span-2">
-                  <input
-                    type="url"
-                    value={scanFileUrl}
-                    onChange={(e) => {
-                      setScanFileUrl(e.target.value);
-                      setScanPreviewUrl(e.target.value);
-                      setScanDownloadUrl(e.target.value);
-                    }}
-                    placeholder={t(
-                      lang,
-                      'බාහිර ගබඩා URL (ස්වයංක්‍රීයව ලැබේ, නැතිනම් Google Drive / OneDrive සබැඳියක් අලවන්න)',
-                      'External scan link (auto-filled after upload, or paste Google Drive / R2 URL)',
-                      'வெளி சேமிப்பக இணைப்பு (தானாக நிரம்பும் அல்லது Drive இணைப்பை ஒட்டவும்)'
-                    )}
-                    className="w-full px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-950 text-[11px] font-mono-tabular"
-                  />
+                  {isFirestoreTempScanUrl(scanFileUrl) ? (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100/90 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-100 text-[11px] font-bold">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {t(
+                          lang,
+                          'Firebase Firestore හි සුරකින ලදී (ස්වයංක්‍රීයව ඉවත් වේ)',
+                          'Saved in Firebase Firestore (Auto-Delete on Complete)',
+                          'Firebase Firestore இல் சேமிக்கப்பட்டது'
+                        )}
+                      </span>
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={scanFileUrl}
+                      onChange={(e) => {
+                        setScanFileUrl(e.target.value);
+                        setScanPreviewUrl(e.target.value);
+                        setScanDownloadUrl(e.target.value);
+                      }}
+                      placeholder={t(
+                        lang,
+                        'විකල්ප සබැඳිය (Firebase සුරැකීම ස්වයංක්‍රීයයි — අවශ්‍ය නම් පමණක් URL එකක් අලවන්න)',
+                        'Optional link (Firebase upload is automatic — paste a URL only if needed)',
+                        'விருப்ப இணைப்பு (Firebase பதிவேற்றம் தானியங்கியானது)'
+                      )}
+                      className="w-full px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-950 text-[11px] font-mono-tabular"
+                    />
+                  )}
                 </div>
                 <div className="flex items-center justify-end gap-2 text-[11px]">
-                  {(scanFileUrl || pendingScanLocal?.previewObjectUrl) && (
-                    <a
-                      href={scanFileUrl || pendingScanLocal?.previewObjectUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold"
-                    >
-                      <FileCheck2 className="w-3.5 h-3.5" />
-                      <span>{scanFileName ? scanFileName.slice(0, 18) : t(lang, 'ලිපිය බලන්න', 'Preview Scan', 'பார்')}</span>
-                    </a>
-                  )}
+                  {(() => {
+                    const previewHref =
+                      pendingScanLocal?.previewObjectUrl ||
+                      (!isFirestoreTempScanUrl(scanFileUrl) ? scanFileUrl : '');
+                    if (previewHref) {
+                      return (
+                        <a
+                          href={previewHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold"
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                          <span>{scanFileName ? scanFileName.slice(0, 18) : t(lang, 'ලිපිය බලන්න', 'Preview Scan', 'பார்')}</span>
+                        </a>
+                      );
+                    }
+                    if (isFirestoreTempScanUrl(scanFileUrl) && editingLetter) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setViewScanTarget(editingLetter)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                          <span>{scanFileName ? scanFileName.slice(0, 18) : t(lang, 'ලිපිය බලන්න', 'Preview Scan', 'பார்')}</span>
+                        </button>
+                      );
+                    }
+                    return null;
+                  })()}
                 </div>
               </div>
             </div>
@@ -2277,7 +2289,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 </h3>
                 <p className="text-[11px] text-slate-500 font-mono-tabular">
                   {viewScanTarget.fields?.inwardNo} · {getBranchLabel(viewScanTarget.divisionName, lang)} ·{' '}
-                  {viewScanTarget.fields?.scanStorageProvider || 'External Storage'}
+                  {viewScanTarget.fields?.scanStorageProvider || 'Firebase Firestore'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -2360,170 +2372,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         </div>
       )}
 
-      {/* External Unlimited Storage Settings Modal */}
-      {showStorageModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 overflow-y-auto">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4 my-auto text-xs">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
-              <h3 className="text-base font-bold text-slate-950 dark:text-white flex items-center gap-2">
-                <HardDrive className="w-5 h-5 text-emerald-600" />
-                <span>
-                  {t(
-                    lang,
-                    'Scan ලිපි ගබඩා සැකසුම් (Firestore Auto-Delete / Google Drive)',
-                    'Scan Letter Storage Settings (Firestore / Google Drive)',
-                    'ஸ்கேன் சேமிப்பக அமைப்பு'
-                  )}
-                </span>
-              </h3>
-              <button type="button" onClick={() => setShowStorageModal(false)} className="cursor-pointer">
-                <X className="w-5 h-5 text-slate-500" />
-              </button>
-            </div>
 
-            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-[11px] text-emerald-900 dark:text-emerald-200">
-              {t(
-                lang,
-                'ඔබට තාවකාලිකව Firebase Firestore තුළ ගබඩා කර (ලිපිය "Processed" ලෙස අවසන් කළ වහාම ස්වයංක්‍රීයව ඉවත් වේ), නැතහොත් දීර්ඝ කාලීනව Google Drive, Cloudflare R2 හෝ Cloudinary තුළ සුරැකිය හැක.',
-                'Store scans temporarily in Firebase Firestore (automatically deleted once the letter is marked Processed), or archive permanently in your office Google Drive, Cloudflare R2, or Cloudinary.',
-                'கடிதம் முடிந்ததும் தானாக நீக்கப்படும் வகையில் Firestore இல், அல்லது நிரந்தரமாக Google Drive / Cloudflare R2 / Cloudinary இல் சேமிக்கவும்.'
-              )}
-            </div>
-
-            <div>
-              <label className="block font-bold mb-1">
-                {t(lang, 'ගබඩා ක්‍රමය (Storage Provider)', 'Storage Provider', 'சேமிப்பக முறை')}
-              </label>
-              <select
-                value={storageConfig.provider}
-                onChange={(e) =>
-                  setStorageConfig((prev) => ({
-                    ...prev,
-                    provider: e.target.value as ExternalStorageProvider,
-                  }))
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-semibold"
-              >
-                <option value="firestore_temp">
-                  {t(lang, 'Firebase Firestore (තාවකාලික — අවසන් වූ පසු Auto-Delete)', 'Firebase Firestore (Temporary — Auto-Delete on Complete)', 'Firebase Firestore (தானியங்கி நீக்கம்)')}
-                </option>
-                <option value="apps_script_drive">
-                  {t(lang, 'Google Drive — කාර්යාල Apps Script (15GB / Workspace Archive)', 'Google Drive via Apps Script (DriveApp Archive)', 'Google Drive (Apps Script)')}
-                </option>
-                <option value="cloudflare_r2">
-                  {t(lang, 'Cloudflare R2 Object Storage — Cloudflare Worker', 'Cloudflare R2 via Worker Proxy', 'Cloudflare R2 Worker')}
-                </option>
-                <option value="cloudinary">
-                  {t(lang, 'Cloudinary CDN — Free 25GB Unsigned Preset', 'Cloudinary Unsigned Upload (25GB Free)', 'Cloudinary CDN')}
-                </option>
-              </select>
-            </div>
-
-            {(storageConfig.provider === 'apps_script_drive' || storageConfig.provider === 'cloudflare_r2') && (
-              <div>
-                <label className="block font-bold mb-1">
-                  {storageConfig.provider === 'cloudflare_r2'
-                    ? t(lang, 'Cloudflare Worker URL (SCAN_BUCKET සක්‍රීය කළ)', 'Cloudflare Worker URL (with R2 SCAN_BUCKET)', 'Cloudflare Worker URL')
-                    : t(lang, 'Google Apps Script Web App URL (Code.gs uploadPostScan)', 'Google Apps Script Web App URL', 'Apps Script Web App URL')}
-                </label>
-                <input
-                  type="url"
-                  value={storageConfig.endpointUrl}
-                  onChange={(e) => setStorageConfig((prev) => ({ ...prev, endpointUrl: e.target.value }))}
-                  placeholder={
-                    storageConfig.provider === 'cloudflare_r2'
-                      ? 'https://matara-ds-proxy.your-subdomain.workers.dev'
-                      : 'https://script.google.com/macros/s/.../exec'
-                  }
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-tabular"
-                />
-              </div>
-            )}
-
-            {storageConfig.provider === 'cloudinary' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold mb-1">Cloud Name</label>
-                  <input
-                    type="text"
-                    value={storageConfig.cloudinaryCloudName}
-                    onChange={(e) =>
-                      setStorageConfig((prev) => ({ ...prev, cloudinaryCloudName: e.target.value }))
-                    }
-                    placeholder="e.g. matara-ds-scans"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-tabular"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold mb-1">Unsigned Upload Preset</label>
-                  <input
-                    type="text"
-                    value={storageConfig.cloudinaryUploadPreset}
-                    onChange={(e) =>
-                      setStorageConfig((prev) => ({ ...prev, cloudinaryUploadPreset: e.target.value }))
-                    }
-                    placeholder="e.g. ds_post_scans"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono-tabular"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setShowStorageModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
-              >
-                {t(lang, 'වසන්න', 'Close', 'மூடு')}
-              </button>
-              <button
-                type="button"
-                disabled={savingStorageCfg}
-                onClick={async () => {
-                  setSavingStorageCfg(true);
-                  try {
-                    const res = await savePostScanStorageConfig(
-                      storageConfig,
-                      user,
-                      canConfigureStorage
-                    );
-                    setShowStorageModal(false);
-                    setToast({
-                      type: 'ok',
-                      text: res.savedToFirestore
-                        ? t(
-                            lang,
-                            'බාහිර ගබඩා සැකසුම සියලු නිලධාරීන් සඳහා සුරකින ලදී.',
-                            'External scan storage settings saved office-wide.',
-                            'வெளி சேமிப்பக அமைப்பு சேமிக்கப்பட்டது.'
-                          )
-                        : t(
-                            lang,
-                            'මෙම බ්‍රව්සරය සඳහා බාහිර ගබඩා සැකසුම සුරකින ලදී (සියලු දෙනා සඳහා System Admin මගින් සුරකින්න).',
-                            'Saved locally. Sign in as Admin / Sheet Sync officer to publish office-wide.',
-                            'உள்ளூரில் சேமிக்கப்பட்டது.'
-                          ),
-                    });
-                  } catch (err) {
-                    setToast({
-                      type: 'err',
-                      text: err instanceof Error ? err.message : 'Failed to save storage config.',
-                    });
-                  } finally {
-                    setSavingStorageCfg(false);
-                  }
-                }}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-60"
-              >
-                {savingStorageCfg
-                  ? t(lang, 'සුරකිමින්...', 'Saving...', 'சேமிக்கிறது...')
-                  : t(lang, 'සැකසුම් සුරකින්න', 'Save Config', 'அமைப்பை சேமி')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -2539,6 +2388,11 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
           if (!deleteTarget) return;
           setBusy(true);
           try {
+            if (isFirestoreTempScanUrl(deleteTarget.fields?.scanFileUrl)) {
+              await deleteFirestoreTempScan(
+                deleteTarget.fields?.scanFileId || deleteTarget.fields?.scanFileUrl
+              );
+            }
             await deleteGovernancePlan(deleteTarget.id);
             setDeleteTarget(null);
             await onRefresh();
@@ -2660,6 +2514,23 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             />
           </div>
         </div>
+      )}
+
+      {onUpdateStaff && (
+        <ModuleAccessModal
+          open={showAccessModal}
+          onClose={() => setShowAccessModal(false)}
+          scope="post_mail"
+          moduleTitle={t(
+            lang,
+            'තැපැල් සහ ලිපි කළමනාකරණ පද්ධතිය (Post & Mail Control)',
+            'Post & Mail Management Access Control',
+            'தபால் & கடித மேலாண்மை அணுகல் கட்டுப்பாடு'
+          )}
+          staffMembers={staffMembers}
+          lang={lang}
+          onUpdateStaff={onUpdateStaff}
+        />
       )}
     </div>
   );

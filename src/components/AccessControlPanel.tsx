@@ -538,6 +538,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
       | 'canEditResourceProfile'
       | 'canCompileAdminReport'
       | 'canEditHrPlan'
+      | 'canEnterPostMail'
       | 'canManageOfficeOps'
       | 'canHandleMaintenancePayments'
       | 'canApproveMaintenancePayments'
@@ -2653,6 +2654,10 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                         [
                           'canEditHrPlan',
                           t(lang, 'මානව සම්පත් සැලැස්ම (HR)', 'Edit Division HR Plan', 'மனிதவளத் திட்டம்'),
+                        ],
+                        [
+                          'canEnterPostMail',
+                          t(lang, 'තැපැල් ඇතුළත් කිරීම (Post Entry)', 'Post Mail Entry Officer', 'தபால் பதிவு அதிகாரி'),
                         ],
                         [
                           'canManageOfficeOps',
