@@ -53,12 +53,22 @@ interface DashboardActionAlertsPanelProps {
   onOpenMaintenance?: () => void;
 }
 
-type PostModeKey = 'Post' | 'Registered Post' | 'Email' | 'Fax' | 'By Hand' | 'Courier';
+type PostModeKey =
+  | 'Post (With Envelope)'
+  | 'Post (Without Envelope)'
+  | 'Post'
+  | 'Registered Post'
+  | 'Email'
+  | 'Fax'
+  | 'By Hand'
+  | 'Courier';
 type AlertViewScope = 'all_staff' | 'by_branch' | 'my_alerts';
 type AlertModuleFilter = 'ALL' | 'leave' | 'post' | 'inventory' | 'maintenance';
 
 const POST_MODES: PostModeKey[] = [
   'Registered Post',
+  'Post (With Envelope)',
+  'Post (Without Envelope)',
   'Post',
   'Email',
   'Fax',
@@ -76,6 +86,20 @@ const POST_MODE_META: Record<
     ta: 'பதிவுத் தபால்',
     badgeCls:
       'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/70 dark:text-rose-200 dark:border-rose-700',
+  },
+  'Post (With Envelope)': {
+    si: 'තැපැල් (කවර සහිත)',
+    en: 'Post (With Envelope)',
+    ta: 'தபால் (உறையுடன்)',
+    badgeCls:
+      'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/70 dark:text-sky-200 dark:border-sky-700',
+  },
+  'Post (Without Envelope)': {
+    si: 'තැපැල් (කවර රහිත)',
+    en: 'Post (Without Envelope)',
+    ta: 'தபால் (உறையின்றி)',
+    badgeCls:
+      'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950/70 dark:text-cyan-200 dark:border-cyan-700',
   },
   Post: {
     si: 'සාමාන්‍ය තැපැල්',
@@ -119,6 +143,8 @@ function normalizePostMode(raw?: string): PostModeKey {
   if (POST_MODES.includes(v as PostModeKey)) return v as PostModeKey;
   const low = v.toLowerCase();
   if (low.includes('register')) return 'Registered Post';
+  if (low.includes('without envelope') || low.includes('කවර රහිත')) return 'Post (Without Envelope)';
+  if (low.includes('with envelope') || low.includes('කවර සහිත')) return 'Post (With Envelope)';
   if (low.includes('email') || low.includes('mail')) return 'Email';
   if (low.includes('fax')) return 'Fax';
   if (low.includes('hand')) return 'By Hand';
@@ -133,11 +159,13 @@ function getPostStatusValue(r: GovernancePlanRecord): string {
     raw === 'Assigned' ||
     raw === 'Action Taken' ||
     raw === 'Processed' ||
-    raw === 'For Signature'
+    raw === 'For Signature' ||
+    raw === 'Returned to AO'
   ) {
     return raw;
   }
   if (r.status === 'final' || r.status === 'approved') return 'Processed';
+  if (r.fields?.returnedToAo === 'true') return 'Returned to AO';
   if (r.fields?.routedOfficerUid || r.fields?.routedBranch) return 'Assigned';
   return 'Pending Receipt';
 }
@@ -146,6 +174,7 @@ function localizePostStatus(st: string, lang: AppLanguage): string {
   if (st === 'Pending Receipt') return t(lang, 'ලැබීමට නියමිත', 'Pending Receipt', 'நிலுவையில்');
   if (st === 'Assigned') return t(lang, 'පවරා ඇත', 'Assigned', 'ஒதுக்கப்பட்டது');
   if (st === 'For Signature') return t(lang, 'අත්සන සඳහා', 'For Signature', 'கையொப்பத்திற்கு');
+  if (st === 'Returned to AO') return t(lang, 'AO වෙත ආපසු එවූ', 'Returned to AO', 'AO க்கு திருப்பப்பட்டது');
   if (st === 'Action Taken') return t(lang, 'ක්‍රියාමාර්ග ගත්', 'Action Taken', 'நடவடிக்கை எடுக்கப்பட்டது');
   if (st === 'Processed') return t(lang, 'සැකසූ', 'Processed', 'செயல்படுத்தப்பட்டது');
   return st;
@@ -195,6 +224,10 @@ interface PostAlertRow {
   receivedDate: string;
   callUpDate: string;
   submittedByUid: string;
+  returnedToAo?: boolean;
+  returnedFromBranch?: string;
+  returnedReason?: string;
+  returnedByName?: string;
 }
 
 interface InventoryAlertRow {
@@ -356,6 +389,11 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
           receivedDate: r.fields?.receivedDate || r.fields?.letterDate || '',
           callUpDate: r.fields?.callUpDate || '',
           submittedByUid: r.submittedByUid || '',
+          returnedToAo:
+            r.fields?.returnedToAo === 'true' || getPostStatusValue(r) === 'Returned to AO',
+          returnedFromBranch: r.fields?.returnedFromBranch || '',
+          returnedReason: r.fields?.returnedReason || '',
+          returnedByName: r.fields?.returnedByName || '',
         };
       })
       .sort((a, b) => {
@@ -634,6 +672,15 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
     scopedData.maintenanceAlerts.length;
 
   const getLeaveActionRoleLabel = (l: DashboardLeaveAlertItem): string => {
+    if (l.recordKind === 'field_duty') {
+      if (l.approveOfficerId === currentUserUid && l.status === 'PENDING') {
+        return t(lang, 'ක්ෂේත්‍ර රාජකාරි අනුමැතිය', 'Field Duty Approval', 'களக்கடமை ஒப்புதல்');
+      }
+      if (l.userId === currentUserUid) {
+        return t(lang, 'ඔබගේ පොරොත්තු ක්ෂේත්‍ර රාජකාරිය', 'Your Pending Field Duty', 'உங்கள் நிலுவை களக்கடமை');
+      }
+      return t(lang, 'ක්ෂේත්‍ර රාජකාරි පොරොත්තු', 'Field Duty Pending', 'களக்கடமை நிலுவை');
+    }
     if (l.coveringOfficerId === currentUserUid && !l.coveringDone) {
       return t(lang, 'ආවරණ අනුමැතිය', 'Covering Approval', 'பதிலி ஒப்புதல்');
     }
@@ -648,6 +695,35 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
     }
     return l.status;
   };
+
+  // Immediate priority personal & AO banners
+  const myFieldDutyToApprove = useMemo(
+    () =>
+      leaveAlerts.filter(
+        (l) =>
+          l.recordKind === 'field_duty' &&
+          l.status === 'PENDING' &&
+          l.approveOfficerId === currentUserUid
+      ),
+    [leaveAlerts, currentUserUid]
+  );
+
+  const myOwnPendingFieldDuties = useMemo(
+    () =>
+      leaveAlerts.filter(
+        (l) =>
+          l.recordKind === 'field_duty' &&
+          l.status === 'PENDING' &&
+          l.userId === currentUserUid
+      ),
+    [leaveAlerts, currentUserUid]
+  );
+
+  const aoReturnedMailAlerts = useMemo(
+    () =>
+      isExecutiveView ? unactionedPosts.filter((p) => Boolean(p.returnedToAo)) : [],
+    [isExecutiveView, unactionedPosts]
+  );
 
   return (
     <div className="rounded-2xl border border-amber-300/80 dark:border-amber-700/60 bg-white/95 dark:bg-slate-900/90 shadow-sm overflow-hidden">
@@ -875,6 +951,104 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
         </div>
       )}
 
+      {/* Immediate Action Priority Alerts: Field Duty Approval / Own Pending Field Duty / Returned Mail to AO */}
+      {(myFieldDutyToApprove.length > 0 ||
+        myOwnPendingFieldDuties.length > 0 ||
+        aoReturnedMailAlerts.length > 0) && (
+        <div className="px-4 py-3 bg-gradient-to-r from-indigo-50/90 via-amber-50/70 to-rose-50/80 dark:from-indigo-950/50 dark:via-slate-900 dark:to-rose-950/40 border-b border-amber-200/80 dark:border-slate-700 grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+          {myFieldDutyToApprove.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenLeave}
+              className="text-left rounded-xl border-2 border-indigo-400 dark:border-indigo-500 bg-white dark:bg-slate-900 p-3 shadow-xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-indigo-900 dark:text-indigo-200">
+                  {t(
+                    lang,
+                    'ක්ෂේත්‍ර රාජකාරි අනුමැති ඉල්ලීම් (Field Duty Approve)',
+                    'Field Duty Approvals Awaiting You',
+                    'களக்கடமை ஒப்புதல் கோரிக்கைகள்'
+                  )}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold font-mono-tabular">
+                  {myFieldDutyToApprove.length}
+                </span>
+              </div>
+              <div className="mt-1.5 space-y-1">
+                {myFieldDutyToApprove.slice(0, 3).map((fd) => (
+                  <p key={fd.id} className="text-[11px] text-slate-700 dark:text-slate-200 truncate">
+                    • <strong>{fd.employeeName}</strong> · {fd.startDate}
+                    {fd.outTime ? ` (${fd.outTime})` : ''}
+                    {fd.location ? ` · ${fd.location}` : ''}
+                  </p>
+                ))}
+              </div>
+            </button>
+          )}
+
+          {myOwnPendingFieldDuties.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenLeave}
+              className="text-left rounded-xl border-2 border-amber-400 dark:border-amber-500 bg-white dark:bg-slate-900 p-3 shadow-xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-amber-950 dark:text-amber-200">
+                  {t(
+                    lang,
+                    'ඔබගේ පොරොත්තු ක්ෂේත්‍ර රාජකාරි (Pending Field Duty)',
+                    'Your Pending Field Duty Requests',
+                    'உங்கள் நிலுவை களக்கடமைகள்'
+                  )}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold font-mono-tabular">
+                  {myOwnPendingFieldDuties.length}
+                </span>
+              </div>
+              <div className="mt-1.5 space-y-1">
+                {myOwnPendingFieldDuties.slice(0, 3).map((fd) => (
+                  <p key={fd.id} className="text-[11px] text-slate-700 dark:text-slate-200 truncate">
+                    • {fd.startDate} · {fd.location || fd.refNumber}
+                    {fd.purpose ? ` (${fd.purpose})` : ''}
+                  </p>
+                ))}
+              </div>
+            </button>
+          )}
+
+          {aoReturnedMailAlerts.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenPostMail}
+              className="text-left rounded-xl border-2 border-rose-400 dark:border-rose-500 bg-white dark:bg-slate-900 p-3 shadow-xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-rose-900 dark:text-rose-200">
+                  {t(
+                    lang,
+                    'අංශ වලින් AO වෙත ආපසු එවූ ලිපි (Returned Mail)',
+                    'Letters Returned by Branches to AO',
+                    'AO க்கு திருப்பப்பட்ட கடிதங்கள்'
+                  )}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold font-mono-tabular">
+                  {aoReturnedMailAlerts.length}
+                </span>
+              </div>
+              <div className="mt-1.5 space-y-1">
+                {aoReturnedMailAlerts.slice(0, 3).map((pm) => (
+                  <p key={pm.id} className="text-[11px] text-slate-700 dark:text-slate-200 truncate">
+                    • <strong>{pm.inwardNo}</strong> · {pm.title}
+                    {pm.returnedReason ? ` (${pm.returnedReason})` : ''}
+                  </p>
+                ))}
+              </div>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Body */}
       <div className="p-4 space-y-3">
         {totalAlerts === 0 ? (
@@ -915,6 +1089,11 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {l.recordKind === 'field_duty' && (
+                              <span className="mr-1.5 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 text-[9px] font-bold">
+                                {t(lang, 'ක්ෂේත්‍ර රාජකාරි', 'Field Duty', 'களக்கடமை')}
+                              </span>
+                            )}
                             {l.employeeName}
                           </span>
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200 shrink-0">
@@ -922,8 +1101,9 @@ export const DashboardActionAlertsPanel: React.FC<DashboardActionAlertsPanelProp
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                          {l.leaveType} · {l.startDate}
-                          {l.endDate && l.endDate !== l.startDate ? ` → ${l.endDate}` : ''} ({l.workingDays}d)
+                          {l.recordKind === 'field_duty'
+                            ? `${l.startDate}${l.outTime ? ` · Out ${l.outTime}` : ''}${l.location ? ` · ${l.location}` : ''}`
+                            : `${l.leaveType} · ${l.startDate}${l.endDate && l.endDate !== l.startDate ? ` → ${l.endDate}` : ''} (${l.workingDays}d)`}
                         </p>
                       </button>
                     ))}

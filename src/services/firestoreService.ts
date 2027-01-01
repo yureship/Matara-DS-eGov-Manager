@@ -2852,6 +2852,10 @@ export interface DashboardLeaveAlertItem {
   coveringDone?: boolean;
   recommendOfficerId?: string;
   approveOfficerId?: string;
+  recordKind?: 'leave' | 'field_duty';
+  location?: string;
+  outTime?: string;
+  purpose?: string;
 }
 
 export async function listOfficeLeaveRequestsForAlerts(
@@ -2867,7 +2871,7 @@ export async function listOfficeLeaveRequestsForAlerts(
       where('officeId', '==', safeOfficeId),
       limit(300)
     );
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, `leave_alerts_${safeOfficeId}`, 35_000);
     const items: DashboardLeaveAlertItem[] = [];
     for (const d of snap.docs) {
       const raw = d.data() as {
@@ -2919,6 +2923,75 @@ export async function listOfficeLeaveRequestsForAlerts(
         coveringDone,
         recommendOfficerId: raw.recommendOfficerId || undefined,
         approveOfficerId: raw.approveOfficerId || undefined,
+        recordKind: 'leave',
+      });
+    }
+    return items.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+  } catch {
+    return [];
+  }
+}
+
+export async function listOfficeFieldDutiesForAlerts(
+  identity: ResolvedIdentity
+): Promise<DashboardLeaveAlertItem[]> {
+  try {
+    const safeOfficeId = clip(identity.officeId || DEFAULT_OFFICE_ID, 64).replace(
+      /[^a-zA-Z0-9_-]/g,
+      '_'
+    );
+    const q = query(
+      collection(db, 'leave_field_duties'),
+      where('officeId', '==', safeOfficeId),
+      limit(300)
+    );
+    const snap = await getDocsSmart(q, `fd_alerts_${safeOfficeId}`, 35_000);
+    const items: DashboardLeaveAlertItem[] = [];
+    for (const d of snap.docs) {
+      const raw = d.data() as {
+        officeId?: string;
+        userId?: string;
+        refNumber?: string;
+        dutyDate?: string;
+        status?: string;
+        approveOfficerId?: string;
+        details?: {
+          refNumber?: string;
+          employeeName?: string;
+          designation?: string;
+          division?: string;
+          outTime?: string;
+          purpose?: string;
+          location?: string;
+          fieldHours?: number;
+          approveOfficerId?: string;
+        };
+      };
+      const st = String(raw.status || '').toUpperCase();
+      if (st !== 'PENDING') continue;
+      const dutyIso = String(raw.dutyDate || '').slice(0, 10);
+      if (new Date().toISOString().slice(0, 10) >= '2027-01-01' && dutyIso && dutyIso < '2027-01-01') {
+        continue;
+      }
+      const details = raw.details || {};
+      items.push({
+        id: d.id,
+        officeId: String(raw.officeId || safeOfficeId),
+        userId: String(raw.userId || ''),
+        refNumber: String(details.refNumber || raw.refNumber || d.id.slice(0, 10)),
+        employeeName: String(details.employeeName || 'Officer'),
+        designation: String(details.designation || 'Officer'),
+        division: String(details.division || 'General'),
+        leaveType: 'FIELD_DUTY',
+        startDate: dutyIso,
+        endDate: dutyIso,
+        workingDays: Number(details.fieldHours || 0),
+        status: st,
+        approveOfficerId: raw.approveOfficerId || details.approveOfficerId || undefined,
+        recordKind: 'field_duty',
+        location: details.location || undefined,
+        outTime: details.outTime || undefined,
+        purpose: details.purpose || undefined,
       });
     }
     return items.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));

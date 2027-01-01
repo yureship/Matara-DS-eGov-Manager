@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlarmClock,
   ArrowLeftRight,
+  ArrowRight,
   Building2,
   CalendarDays,
   Camera,
@@ -28,12 +30,14 @@ import {
   Printer,
   QrCode,
   RotateCcw,
+  Scale,
   ScanLine,
   Search,
   Send,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Undo2,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -87,10 +91,24 @@ type PostTab =
   | 'outward_reports'
   | 'search';
 
-type DeliveryMode = 'Post' | 'Email' | 'Fax' | 'Registered Post' | 'By Hand' | 'Courier';
+type DeliveryMode =
+  | 'Post (With Envelope)'
+  | 'Post (Without Envelope)'
+  | 'Registered Post'
+  | 'Email'
+  | 'Fax'
+  | 'By Hand'
+  | 'Courier'
+  | 'Post';
 type LetterPriority = 'Normal' | 'Urgent' | 'Top Urgent' | 'Confidential';
 type LetterType = 'Official' | 'Public / Citizen' | 'Circular' | 'RTI Request' | 'Memo' | 'Audit / Legal';
-type MailStatusLabel = 'Pending Receipt' | 'Assigned' | 'Action Taken' | 'Processed' | 'For Signature';
+type MailStatusLabel =
+  | 'Pending Receipt'
+  | 'Assigned'
+  | 'Action Taken'
+  | 'Processed'
+  | 'For Signature'
+  | 'Returned to AO';
 
 interface PostMailDashboardProps {
   records: GovernancePlanRecord[];
@@ -106,10 +124,12 @@ interface PostMailDashboardProps {
 }
 
 const DELIVERY_MODES: { value: DeliveryMode; si: string; en: string; ta: string }[] = [
-  { value: 'Post', si: '📮 තැපැල් (Post)', en: '📮 Post', ta: '📮 தபால்' },
-  { value: 'Email', si: '✉️ විද්‍යුත් තැපෑල (Email)', en: '✉️ Email', ta: '✉️ மின்னஞ்சல்' },
-  { value: 'Fax', si: '📠 ෆැක්ස් (Fax)', en: '📠 Fax', ta: '📠 தொலைநகல்' },
+  { value: 'Post (With Envelope)', si: '📮 තැපැල් (කවර සහිත)', en: '📮 Post (With Envelope)', ta: '📮 தபால் (உறையுடன்)' },
+  { value: 'Post (Without Envelope)', si: '📄 තැපැල් (කවර රහිත)', en: '📄 Post (Without Envelope)', ta: '📄 தபால் (உறையின்றி)' },
   { value: 'Registered Post', si: '📬 ලියාපදිංචි තැපැල්', en: '📬 Registered Post', ta: '📬 பதிவுத் தபால்' },
+  { value: 'Post', si: '✉️ තැපැල් (සාමාන්‍ය / පැරණි)', en: '✉️ Post (General)', ta: '✉️ தபால் (பொது)' },
+  { value: 'Email', si: '📧 විද්‍යුත් තැපෑල (Email)', en: '📧 Email', ta: '📧 மின்னஞ்சல்' },
+  { value: 'Fax', si: '📠 ෆැක්ස් (Fax)', en: '📠 Fax', ta: '📠 தொலைநகல்' },
   { value: 'By Hand', si: '✋ අතින් භාරදුන්', en: '✋ By Hand', ta: '✋ நேரில்' },
   { value: 'Courier', si: '🚚 කුරියර් (Courier)', en: '🚚 Courier', ta: '🚚 கூரியர்' },
 ];
@@ -134,6 +154,7 @@ const MAIL_STATUS_CATALOG: { value: MailStatusLabel; si: string; en: string; ta:
   { value: 'Pending Receipt', si: 'භාරගැනීමට පොරොත්තු', en: 'Pending Receipt', ta: 'பெற நிலுவை' },
   { value: 'Assigned', si: 'අංශයට / නිලධාරීට පවරා ඇත', en: 'Assigned', ta: 'ஒதுக்கப்பட்டது' },
   { value: 'For Signature', si: 'අත්සන් සඳහා', en: 'For Signature', ta: 'கையொப்பத்திற்கு' },
+  { value: 'Returned to AO', si: 'AO වෙත ආපසු යවන ලදී', en: 'Returned to AO', ta: 'AO க்கு திருப்பப்பட்டது' },
   { value: 'Action Taken', si: 'ක්‍රියාමාර්ග ගෙන ඇත', en: 'Action Taken', ta: 'நடவடிக்கை எடுக்கப்பட்டது' },
   { value: 'Processed', si: 'අවසන් කළා', en: 'Processed', ta: 'முடிக்கப்பட்டது' },
 ];
@@ -169,13 +190,15 @@ function getMailDirection(r: GovernancePlanRecord): 'inward' | 'inward_internal'
 }
 
 function getMailStatus(r: GovernancePlanRecord): MailStatusLabel {
+  if (r.fields?.returnedToAo === 'true') return 'Returned to AO';
   const raw = (r.fields?.mailStatus || r.fields?.officerActionStatus || '').trim();
   if (
     raw === 'Pending Receipt' ||
     raw === 'Assigned' ||
     raw === 'Action Taken' ||
     raw === 'Processed' ||
-    raw === 'For Signature'
+    raw === 'For Signature' ||
+    raw === 'Returned to AO'
   ) {
     return raw;
   }
@@ -194,9 +217,21 @@ function priorityBadgeClass(p: string): string {
 function statusBadgeClass(st: MailStatusLabel): string {
   if (st === 'Processed') return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700';
   if (st === 'Action Taken') return 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/70 dark:text-sky-200 dark:border-sky-700';
+  if (st === 'Returned to AO') return 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/70 dark:text-rose-200 dark:border-rose-700';
   if (st === 'Assigned') return 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/70 dark:text-blue-200 dark:border-blue-700';
   if (st === 'For Signature') return 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-200 dark:border-indigo-700';
   return 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700';
+}
+
+function getEffectiveBranchKey(r: GovernancePlanRecord): string {
+  const rb = (r.fields?.routedBranch || '').trim();
+  if (rb) return rb;
+  const div = (r.divisionName || '').trim();
+  if (!div) return '';
+  const opt = DS_BRANCH_AND_SOCIAL_OPTIONS.find(
+    (b) => b.divisionName === div || div.includes(b.key)
+  );
+  return opt?.key || '';
 }
 
 export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
@@ -256,6 +291,41 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   const [slaDays, setSlaDays] = useState('7');
   const [mailStatus, setMailStatus] = useState<MailStatusLabel>('Assigned');
   const [remarks, setRemarks] = useState('');
+  const [dispatchAddress, setDispatchAddress] = useState('');
+  const [weightGrams, setWeightGrams] = useState('');
+  const [postageFeeRs, setPostageFeeRs] = useState('');
+  const [regPostNo, setRegPostNo] = useState('');
+
+  // Outward Branch Filter & Post Officer Acceptance
+  const [outwardBranchFilter, setOutwardBranchFilter] = useState<string>('all');
+  const [acceptOutwardTarget, setAcceptOutwardTarget] = useState<GovernancePlanRecord | null>(null);
+  const [acceptMode, setAcceptMode] = useState<DeliveryMode>('Post (With Envelope)');
+  const [acceptWeight, setAcceptWeight] = useState('');
+  const [acceptFee, setAcceptFee] = useState('');
+  const [acceptRegNo, setAcceptRegNo] = useState('');
+
+  // Branch Head Forward-to-Officer & AO Re-route / Return-to-AO Modals
+  const [forwardTarget, setForwardTarget] = useState<GovernancePlanRecord | null>(null);
+  const [forwardMode, setForwardMode] = useState<'branch_forward' | 'ao_reroute'>('branch_forward');
+  const [forwardBranchKey, setForwardBranchKey] = useState<string>('B01');
+  const [forwardOfficerUid, setForwardOfficerUid] = useState<string>('');
+  const [forwardNote, setForwardNote] = useState<string>('');
+
+  const [returnAoTarget, setReturnAoTarget] = useState<GovernancePlanRecord | null>(null);
+  const [returnAoReason, setReturnAoReason] = useState<string>('');
+
+  // Printable Post Office Summary & Registered Post Register Modals
+  const [showDailyPostSummaryModal, setShowDailyPostSummaryModal] = useState(false);
+  const [summaryPrintDate, setSummaryPrintDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [summaryIncludePendingAccept, setSummaryIncludePendingAccept] = useState(true);
+  const [rateWithEnvelope, setRateWithEnvelope] = useState('50');
+  const [rateWithoutEnvelope, setRateWithoutEnvelope] = useState('50');
+  const [overrideRegTotalRs, setOverrideRegTotalRs] = useState('');
+
+  const [showRegPostTableModal, setShowRegPostTableModal] = useState(false);
+  const [regPrintDate, setRegPrintDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [regShowAllDates, setRegShowAllDates] = useState(false);
+  const [regEdits, setRegEdits] = useState<Record<string, { weight: string; fee: string; regNo: string }>>({});
 
   // Scan OCR & Built-in Firebase Firestore Storage State (auto-deleted when letter is Processed)
   const scanFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -321,10 +391,21 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     };
   }, [viewScanTarget]);
 
+  const isExecOrAdmin =
+    identity.isSuperAdmin || identity.isSystemAdmin || identity.isExecutiveOversight;
+
+  const isAoOrExec =
+    isExecOrAdmin ||
+    identity.effectiveRole === 'administrative_officer' ||
+    identity.effectiveRole === 'divisional_secretary' ||
+    identity.effectiveRole === 'assistant_ds';
+
+  const isBranchHead =
+    identity.effectiveRole === 'section_head' ||
+    identity.effectiveRole === 'branch_staff_officer';
+
   const canEnterMail =
-    identity.isSuperAdmin ||
-    identity.isSystemAdmin ||
-    identity.isExecutiveOversight ||
+    isExecOrAdmin ||
     Boolean(identity.staffProfile?.canEnterPostMail) ||
     Boolean(identity.staffProfile?.canManageOfficeOps);
 
@@ -333,41 +414,64 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
       (identity.isSuperAdmin || identity.isSystemAdmin || identity.isExecutiveOversight)
   );
 
-
-
-  const canSeeAllMail =
-    canEnterMail ||
-    identity.staffProfile?.role === 'section_head' ||
-    identity.staffProfile?.role === 'branch_staff_officer';
+  const canSeeAllMail = canEnterMail || isAoOrExec;
 
   const canSignAsAo =
-    identity.isSuperAdmin ||
-    identity.isSystemAdmin ||
-    identity.isExecutiveOversight ||
-    identity.effectiveRole === 'administrative_officer' ||
-    identity.effectiveRole === 'divisional_secretary' ||
-    identity.effectiveRole === 'assistant_ds' ||
-    identity.effectiveRole === 'section_head';
+    isAoOrExec || isBranchHead;
+
+  const isRecordInMyBranch = (rec: GovernancePlanRecord): boolean => {
+    const myBranches = identity.assignedBranches || [];
+    const hasSocial = (identity.assignedSections || []).length > 0;
+    const effKey = getEffectiveBranchKey(rec);
+    if (effKey) {
+      if (myBranches.includes(effKey as never)) return true;
+      if (effKey === 'SOCIAL' && hasSocial) return true;
+    }
+    if (
+      identity.staffProfile?.staffDivision &&
+      rec.divisionName &&
+      rec.divisionName.trim() === identity.staffProfile.staffDivision.trim()
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   const postRecords = useMemo(
     () => records.filter((r) => r.moduleId === 'post_mail'),
     [records]
   );
 
-  // Scoped records based on role & branch routing
+  // Strict scoped records:
+  // - Post Officer / AO / DS / Admin sees all mail.
+  // - Branch Head sees all mail in their own branch (branch queue + routed to branch officers + branch outward).
+  // - Regular Officer sees ONLY inward letters routed directly to them (NOT branch queue, NOT other officers) + outward mail from them/their branch.
   const accessibleRecords = useMemo(() => {
     if (canSeeAllMail) return postRecords;
-    const myBranches = identity.assignedBranches || [];
-    const hasSocial = (identity.assignedSections || []).length > 0;
     return postRecords.filter((r) => {
-      if (r.submittedByUid === user.uid) return true;
-      if (r.fields?.routedOfficerUid === user.uid) return true;
-      const rb = r.fields?.routedBranch || '';
-      if (rb && myBranches.includes(rb as never)) return true;
-      if (rb === 'SOCIAL' && hasSocial) return true;
-      return false;
+      const dir = getMailDirection(r);
+      if (isBranchHead) {
+        return (
+          r.submittedByUid === user.uid ||
+          r.fields?.routedOfficerUid === user.uid ||
+          isRecordInMyBranch(r)
+        );
+      }
+      if (dir === 'outward') {
+        return (
+          r.submittedByUid === user.uid ||
+          r.fields?.routedOfficerUid === user.uid ||
+          isRecordInMyBranch(r)
+        );
+      }
+      return r.fields?.routedOfficerUid === user.uid || r.submittedByUid === user.uid;
     });
-  }, [postRecords, canSeeAllMail, identity, user.uid]);
+  }, [postRecords, canSeeAllMail, isBranchHead, identity, user.uid]);
+
+  const returnedToAoCount = useMemo(
+    () => accessibleRecords.filter((r) => r.fields?.returnedToAo === 'true').length,
+    [accessibleRecords]
+  );
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -381,7 +485,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
       const recDate = r.fields?.receivedDate || '';
       if (recDate === todayIso) today++;
       const st = getMailStatus(r);
-      if (st === 'Pending Receipt') pendingReceipt++;
+      if (st === 'Pending Receipt' || st === 'Returned to AO') pendingReceipt++;
       else if (st === 'Assigned' || st === 'For Signature') assignedAction++;
       else if (st === 'Processed' || st === 'Action Taken') processed++;
       const bf = r.fields?.callUpDate || '';
@@ -399,8 +503,29 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     if (applied.mode !== 'all') c++;
     if (applied.dateFrom) c++;
     if (applied.dateTo) c++;
+    if (activeTab === 'outward' && outwardBranchFilter !== 'all') c++;
     return c;
-  }, [applied]);
+  }, [applied, activeTab, outwardBranchFilter]);
+
+  const outwardBranchGroups = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; total: number; pendingAccept: number }>();
+    for (const r of accessibleRecords) {
+      if (getMailDirection(r) !== 'outward') continue;
+      const key = getEffectiveBranchKey(r) || r.divisionName || 'UNASSIGNED';
+      const cur = map.get(key) || {
+        key,
+        label: r.divisionName || key,
+        total: 0,
+        pendingAccept: 0,
+      };
+      cur.total++;
+      if (r.fields?.dispatchAcceptStatus !== 'accepted' && getMailStatus(r) !== 'Processed') {
+        cur.pendingAccept++;
+      }
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.pendingAccept - a.pendingAccept || b.total - a.total);
+  }, [accessibleRecords]);
 
   const filteredRecords = useMemo(() => {
     const q = applied.search.trim().toLowerCase();
@@ -411,6 +536,11 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
       if (activeTab === 'outward' && dir !== 'outward') return false;
       if (activeTab === 'signature' && getMailStatus(r) !== 'For Signature') return false;
       if (activeTab === 'files' && !(r.fields?.fileNo || '').trim()) return false;
+
+      if (activeTab === 'outward' && outwardBranchFilter !== 'all') {
+        const effKey = getEffectiveBranchKey(r) || r.divisionName || 'UNASSIGNED';
+        if (effKey !== outwardBranchFilter) return false;
+      }
 
       const st = getMailStatus(r);
       if (applied.status !== 'all' && st !== applied.status) return false;
@@ -425,12 +555,14 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         (r.titleOrItem || '').toLowerCase().includes(q) ||
         (r.fields?.inwardNo || '').toLowerCase().includes(q) ||
         (r.fields?.senderOrRecipient || '').toLowerCase().includes(q) ||
+        (r.fields?.dispatchAddress || '').toLowerCase().includes(q) ||
+        (r.fields?.regPostNo || '').toLowerCase().includes(q) ||
         (r.fields?.fileNo || '').toLowerCase().includes(q) ||
         (r.fields?.routedOfficerName || '').toLowerCase().includes(q) ||
         (r.divisionName || '').toLowerCase().includes(q)
       );
     });
-  }, [accessibleRecords, activeTab, applied]);
+  }, [accessibleRecords, activeTab, applied, outwardBranchFilter]);
 
   const bfItems = useMemo(() => {
     return accessibleRecords
@@ -455,15 +587,96 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total);
   }, [accessibleRecords, activeTab]);
 
-  const branchOfficers = useMemo(() => {
-    return staffMembers.filter((m) => {
+  const getBranchOfficersForKey = (branchKey: string) =>
+    staffMembers.filter((m) => {
       if (m.status !== 'active') return false;
-      if (routedBranch === 'SOCIAL') {
+      if (branchKey === 'SOCIAL') {
         return (m.assignedSections || []).length > 0 || (m.staffDivision || '').toLowerCase().includes('social');
       }
-      return (m.assignedBranches || []).includes(routedBranch as never);
+      return (m.assignedBranches || []).includes(branchKey as never);
     });
-  }, [staffMembers, routedBranch]);
+
+  const branchOfficers = useMemo(
+    () => getBranchOfficersForKey(routedBranch),
+    [staffMembers, routedBranch]
+  );
+
+  const forwardBranchOfficers = useMemo(
+    () => getBranchOfficersForKey(forwardBranchKey),
+    [staffMembers, forwardBranchKey]
+  );
+
+  // Daily Post Office Summary Rows
+  const dailySummaryData = useMemo(() => {
+    const outwardForDay = postRecords.filter((r) => {
+      if (getMailDirection(r) !== 'outward') return false;
+      const d = (r.fields?.receivedDate || r.fields?.letterDate || '').slice(0, 10);
+      if (summaryPrintDate && d !== summaryPrintDate) return false;
+      if (!summaryIncludePendingAccept && r.fields?.dispatchAcceptStatus !== 'accepted') return false;
+      return true;
+    });
+    let countWithEnv = 0;
+    let countWithoutEnv = 0;
+    let countRegistered = 0;
+    let feeWithEnvExisting = 0;
+    let feeWithoutEnvExisting = 0;
+    let feeRegExisting = 0;
+
+    for (const r of outwardForDay) {
+      const m = r.fields?.deliveryMode || '';
+      const fee = Number(r.fields?.postageFeeRs || 0) || 0;
+      if (m === 'Registered Post') {
+        countRegistered++;
+        feeRegExisting += fee;
+      } else if (m === 'Post (Without Envelope)') {
+        countWithoutEnv++;
+        feeWithoutEnvExisting += fee;
+      } else if (m === 'Post (With Envelope)' || m === 'Post') {
+        countWithEnv++;
+        feeWithEnvExisting += fee;
+      }
+    }
+    const unitWith = Number(rateWithEnvelope) || 0;
+    const unitWithout = Number(rateWithoutEnvelope) || 0;
+    const totalWithRs = countWithEnv * unitWith > 0 ? countWithEnv * unitWith : feeWithEnvExisting;
+    const totalWithoutRs = countWithoutEnv * unitWithout > 0 ? countWithoutEnv * unitWithout : feeWithoutEnvExisting;
+    const totalRegRs =
+      overrideRegTotalRs.trim() !== '' ? Number(overrideRegTotalRs) || 0 : feeRegExisting;
+    const grandCount = countWithEnv + countWithoutEnv + countRegistered;
+    const grandTotalRs = totalWithRs + totalWithoutRs + totalRegRs;
+    return {
+      totalRecords: outwardForDay.length,
+      countWithEnv,
+      countWithoutEnv,
+      countRegistered,
+      totalWithRs,
+      totalWithoutRs,
+      totalRegRs,
+      grandCount,
+      grandTotalRs,
+    };
+  }, [
+    postRecords,
+    summaryPrintDate,
+    summaryIncludePendingAccept,
+    rateWithEnvelope,
+    rateWithoutEnvelope,
+    overrideRegTotalRs,
+  ]);
+
+  const registeredOutwardRows = useMemo(() => {
+    return postRecords
+      .filter((r) => {
+        if (getMailDirection(r) !== 'outward') return false;
+        if (r.fields?.deliveryMode !== 'Registered Post') return false;
+        if (!regShowAllDates && regPrintDate) {
+          const d = (r.fields?.receivedDate || r.fields?.letterDate || '').slice(0, 10);
+          if (d !== regPrintDate) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.fields?.inwardNo || '').localeCompare(b.fields?.inwardNo || ''));
+  }, [postRecords, regPrintDate, regShowAllDates]);
 
   const applyFilters = () => {
     setApplied({
@@ -485,6 +698,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     setDraftMode('all');
     setDraftDateFrom('');
     setDraftDateTo('');
+    setOutwardBranchFilter('all');
     setApplied({
       search: '',
       status: 'all',
@@ -497,13 +711,14 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   };
 
   const openCreateLetter = (defaultDir?: 'inward' | 'inward_internal' | 'outward') => {
-    const dir =
-      defaultDir ||
-      (activeTab === 'outward'
-        ? 'outward'
-        : activeTab === 'inward_internal'
-        ? 'inward_internal'
-        : 'inward');
+    const dir = !canEnterMail
+      ? 'outward'
+      : defaultDir ||
+        (activeTab === 'outward'
+          ? 'outward'
+          : activeTab === 'inward_internal'
+          ? 'inward_internal'
+          : 'inward');
     setEditingLetter(null);
     setDirection(dir);
     const prefix = dir === 'outward' ? 'OUT' : dir === 'inward_internal' ? 'INT' : 'INW';
@@ -511,17 +726,24 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     setInwardNo(`${officeConfig.officeCode}/${prefix}/${yr}/${String(postRecords.length + 1).padStart(4, '0')}`);
     setLetterType('Official');
     setPriority('Normal');
-    setDeliveryMode('Post');
+    setDeliveryMode(dir === 'outward' ? 'Post (With Envelope)' : 'Post (With Envelope)');
     setSenderOrRecipient('');
+    setDispatchAddress('');
+    setWeightGrams('');
+    setPostageFeeRs('');
+    setRegPostNo('');
     setSubject('');
     setLetterDate(todayIso);
     setReceivedDate(todayIso);
     setFileNo('');
-    setRoutedBranch('B01');
+    const myPrimaryBranch =
+      (identity.assignedBranches && identity.assignedBranches[0]) ||
+      ((identity.assignedSections || []).length > 0 ? 'SOCIAL' : 'B01');
+    setRoutedBranch(dir === 'outward' ? myPrimaryBranch : 'B01');
     setRoutedOfficerUid('');
     setCallUpDate('');
     setSlaDays('7');
-    setMailStatus('Assigned');
+    setMailStatus(dir === 'outward' && !canEnterMail ? 'Pending Receipt' : 'Assigned');
     setRemarks('');
     setPendingScanLocal(null);
     setScanBanner(null);
@@ -541,13 +763,17 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     setInwardNo(rec.fields?.inwardNo || '');
     setLetterType((rec.fields?.letterType as LetterType) || 'Official');
     setPriority((rec.fields?.priority as LetterPriority) || 'Normal');
-    setDeliveryMode((rec.fields?.deliveryMode as DeliveryMode) || 'Post');
+    setDeliveryMode((rec.fields?.deliveryMode as DeliveryMode) || 'Post (With Envelope)');
     setSenderOrRecipient(rec.fields?.senderOrRecipient || '');
+    setDispatchAddress(rec.fields?.dispatchAddress || '');
+    setWeightGrams(rec.fields?.weightGrams || '');
+    setPostageFeeRs(rec.fields?.postageFeeRs || '');
+    setRegPostNo(rec.fields?.regPostNo || '');
     setSubject(rec.titleOrItem || '');
     setLetterDate(rec.fields?.letterDate || todayIso);
     setReceivedDate(rec.fields?.receivedDate || todayIso);
     setFileNo(rec.fields?.fileNo || '');
-    setRoutedBranch(rec.fields?.routedBranch || 'B01');
+    setRoutedBranch(getEffectiveBranchKey(rec) || 'B01');
     setRoutedOfficerUid(rec.fields?.routedOfficerUid || '');
     setCallUpDate(rec.fields?.callUpDate || '');
     setSlaDays(rec.fields?.slaDays || '7');
@@ -753,6 +979,21 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         slaDays: slaDays.trim() || '7',
         mailStatus,
         remarks: remarks.trim(),
+        returnedToAo: mailStatus === 'Returned to AO' ? 'true' : 'false',
+        ...(direction === 'outward'
+          ? {
+              dispatchAddress: (dispatchAddress || senderOrRecipient).trim(),
+              weightGrams: weightGrams.trim(),
+              postageFeeRs: postageFeeRs.trim(),
+              regPostNo: regPostNo.trim(),
+              dispatchAcceptStatus:
+                editingLetter?.fields?.dispatchAcceptStatus ||
+                (canEnterMail ? 'accepted' : 'pending_post_accept'),
+              acceptedByName:
+                editingLetter?.fields?.acceptedByName ||
+                (canEnterMail ? currentOfficerName : ''),
+            }
+          : {}),
         scanFileUrl: cleanScanUrl,
         scanPreviewUrl: shouldAutoDeleteTemp ? '' : (scanPreviewUrl.trim() || cleanScanUrl),
         scanDownloadUrl: shouldAutoDeleteTemp ? '' : (scanDownloadUrl.trim() || cleanScanUrl),
@@ -804,12 +1045,20 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         );
         setToast({
           type: 'ok',
-          text: t(
-            lang,
-            'ලිපිය ලියාපදිංචි කර අදාළ අංශය/නිලධාරියා වෙත යොමු කරන ලදී.',
-            'Letter registered & routed successfully.',
-            'கடிதம் பதிவு செய்யப்பட்டு அனுப்பப்பட்டது.'
-          ),
+          text:
+            direction === 'outward' && !canEnterMail
+              ? t(
+                  lang,
+                  'යවන ලිපිය Post Officer වෙත සාර්ථකව යොමු කරන ලදී.',
+                  'Outward letter submitted to Post Officer for acceptance.',
+                  'வெளிச்செல்லும் கடிதம் தபால் அதிகாரிக்கு அனுப்பப்பட்டது.'
+                )
+              : t(
+                  lang,
+                  'ලිපිය ලියාපදිංචි කර අදාළ අංශය/නිලධාරියා වෙත යොමු කරන ලදී.',
+                  'Letter registered & routed successfully.',
+                  'கடிதம் பதிவு செய்யப்பட்டு அனுப்பப்பட்டது.'
+                ),
         });
       }
       setShowLetterModal(false);
@@ -828,6 +1077,18 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
   const handleRecordOfficerAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inspectTarget) return;
+    if (!actionNote.trim()) {
+      setToast({
+        type: 'err',
+        text: t(
+          lang,
+          'ක්‍රියා කිරීමේදී අදාළ ක්‍රියාමාර්ගය අනිවාර්යයෙන් සටහන් කළ යුතුය.',
+          'Action note / steps taken is mandatory before saving.',
+          'நடவடிக்கைக் குறிப்பு கட்டாயம்.'
+        ),
+      });
+      return;
+    }
     setBusy(true);
     setToast(null);
     try {
@@ -858,6 +1119,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             officerActionNote: actionNote.trim(),
             officerActionBy: currentOfficerName,
             officerActionDate: todayIso,
+            returnedToAo: 'false',
             ...(autoDeleteOnDone
               ? {
                   scanFileUrl: '',
@@ -888,6 +1150,212 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
     } finally {
       setBusy(false);
     }
+  };
+
+  // Branch Head forward to officer OR AO re-route returned letter to new branch/officer
+  const handleSubmitForwardOrReroute = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forwardTarget) return;
+    if (forwardMode === 'branch_forward' && !forwardOfficerUid) {
+      setToast({
+        type: 'err',
+        text: t(lang, 'කරුණාකර අංශයේ නිලධාරියෙකු තෝරන්න.', 'Please select a branch officer.', 'அதிகாரியைத் தேர்ந்தெடுக்கவும்.'),
+      });
+      return;
+    }
+    setBusy(true);
+    setToast(null);
+    try {
+      const targetBranchDef = DS_BRANCH_AND_SOCIAL_OPTIONS.find((b) => b.key === forwardBranchKey);
+      const targetOfficer = staffMembers.find((m) => m.uid === forwardOfficerUid);
+      const divName = targetBranchDef?.divisionName || forwardTarget.divisionName || 'පාලන අංශය (Administration Division)';
+      await updateGovernancePlan(
+        forwardTarget.id,
+        {
+          divisionName: divName,
+          status: 'submitted',
+          fields: {
+            ...(forwardTarget.fields || {}),
+            routedBranch: forwardBranchKey,
+            routedOfficerUid: forwardOfficerUid || '',
+            routedOfficerName: targetOfficer?.displayName || '',
+            mailStatus: 'Assigned',
+            returnedToAo: 'false',
+            forwardedByName: currentOfficerName,
+            forwardedAt: todayIso,
+            ...(forwardNote.trim()
+              ? {
+                  remarks: `${forwardTarget.fields?.remarks ? forwardTarget.fields.remarks + ' | ' : ''}[${
+                    forwardMode === 'ao_reroute' ? 'AO Re-route' : 'Branch Head'
+                  } - ${currentOfficerName}]: ${forwardNote.trim()}`,
+                }
+              : {}),
+          },
+        },
+        user
+      );
+      setForwardTarget(null);
+      setForwardOfficerUid('');
+      setForwardNote('');
+      setToast({
+        type: 'ok',
+        text:
+          forwardMode === 'ao_reroute'
+            ? t(lang, 'ලිපිය නැවත අදාළ අංශය වෙත යොමු කරන ලදී.', 'Returned letter re-routed to selected branch.', 'கடிதம் புதிய பிரிவுக்கு அனுப்பப்பட்டது.')
+            : t(lang, 'ලිපිය අංශයේ නිලධාරියා වෙත යොමු කරන ලදී.', 'Letter assigned to branch officer.', 'அதிகாரிக்கு ஒதுக்கப்பட்டது.'),
+      });
+      await onRefresh();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to route letter.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Branch Head Return Irrelevant Letter to AO
+  const handleSubmitReturnToAo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnAoTarget) return;
+    if (!returnAoReason.trim()) {
+      setToast({
+        type: 'err',
+        text: t(lang, 'AO වෙත ආපසු යැවීමට හේතුව සටහන් කරන්න.', 'Please enter reason for returning to AO.', 'காரணத்தை உள்ளிடவும்.'),
+      });
+      return;
+    }
+    setBusy(true);
+    setToast(null);
+    try {
+      await updateGovernancePlan(
+        returnAoTarget.id,
+        {
+          status: 'submitted',
+          fields: {
+            ...(returnAoTarget.fields || {}),
+            returnedToAo: 'true',
+            returnedFromBranch: returnAoTarget.divisionName || '',
+            returnedReason: returnAoReason.trim(),
+            returnedByName: currentOfficerName,
+            returnedAt: new Date().toISOString().slice(0, 10),
+            mailStatus: 'Returned to AO',
+            routedOfficerUid: '',
+            routedOfficerName: '',
+          },
+        },
+        user
+      );
+      setReturnAoTarget(null);
+      setReturnAoReason('');
+      setToast({
+        type: 'ok',
+        text: t(
+          lang,
+          'ලිපිය නැවත AO වෙත යවන ලදී. AO Dashboard හි දැනුම්දීම දිස්වේ.',
+          'Letter returned to AO. An alert will appear on the AO Dashboard.',
+          'AO க்கு திருப்பி அனுப்பப்பட்டது.'
+        ),
+      });
+      await onRefresh();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to return letter to AO.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Post Officer Accepts Branch Outward Mail
+  const handleConfirmAcceptOutward = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!acceptOutwardTarget) return;
+    setBusy(true);
+    setToast(null);
+    try {
+      await updateGovernancePlan(
+        acceptOutwardTarget.id,
+        {
+          status: 'submitted',
+          fields: {
+            ...(acceptOutwardTarget.fields || {}),
+            deliveryMode: acceptMode,
+            weightGrams: acceptWeight.trim(),
+            postageFeeRs: acceptFee.trim(),
+            regPostNo: acceptRegNo.trim(),
+            dispatchAcceptStatus: 'accepted',
+            acceptedByName: currentOfficerName,
+            acceptedAt: new Date().toISOString().slice(0, 10),
+            mailStatus: 'Assigned',
+          },
+        },
+        user
+      );
+      setAcceptOutwardTarget(null);
+      setToast({
+        type: 'ok',
+        text: t(lang, 'යවන ලිපිය Post Officer විසින් භාරගන්නා ලදී.', 'Outward mail accepted by Post Officer.', 'தபால் அதிகாரி பெற்றுக்கொண்டார்.'),
+      });
+      await onRefresh();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Accept failed.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveRegWeights = async () => {
+    const dirtyIds = Object.keys(regEdits);
+    if (dirtyIds.length === 0) return;
+    setBusy(true);
+    try {
+      for (const id of dirtyIds) {
+        const rec = postRecords.find((r) => r.id === id);
+        if (!rec) continue;
+        const edit = regEdits[id];
+        await updateGovernancePlan(
+          id,
+          {
+            fields: {
+              ...(rec.fields || {}),
+              weightGrams: edit.weight.trim(),
+              postageFeeRs: edit.fee.trim(),
+              regPostNo: edit.regNo.trim(),
+            },
+          },
+          user
+        );
+      }
+      setRegEdits({});
+      setToast({
+        type: 'ok',
+        text: t(lang, 'ලියාපදිංචි තැපැල් බර හා ගාස්තු සුරකින ලදී.', 'Registered post weights & fees saved.', 'எடை மற்றும் கட்டணம் சேமிக்கப்பட்டது.'),
+      });
+      await onRefresh();
+    } catch (err) {
+      setToast({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed saving weights.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const triggerPortalPrint = () => {
+    document.body.classList.add('printing-podu190');
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove('printing-podu190');
+      }, 300);
+    }, 80);
   };
 
   const handleExportExcel = () => {
@@ -1091,7 +1559,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             )}
           </button>
 
-          {canEnterMail && (
+          {canEnterMail ? (
             <button
               type="button"
               onClick={() => openCreateLetter()}
@@ -1099,6 +1567,15 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
             >
               <Plus className="w-4 h-4" />
               <span>{t(lang, 'නව ලිපියක් ඇතුළත් කරන්න', 'New Letter / Scan', 'புதிய கடிதம் / ஸ்கேன்')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openCreateLetter('outward')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <Send className="w-4 h-4" />
+              <span>{t(lang, 'යවන ලිපියක් Post Officer වෙත යොමු කරන්න', 'Submit Outward Letter to Post', 'வெளிச்செல்லும் கடிதம் அனுப்பு')}</span>
             </button>
           )}
         </div>
@@ -1163,30 +1640,62 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
         </div>
       </div>
 
-      {/* Role Info Strip */}
-      <div className="rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-4 py-2.5 flex items-center gap-2 text-xs text-indigo-900 dark:text-indigo-200">
-        <Info className="w-4 h-4 text-indigo-600 shrink-0" />
-        <span>
-          <strong>
+      {/* Role Info Strip & AO Returned Mail Quick Banner */}
+      <div className="rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200">
+        <div className="flex items-center gap-2">
+          <Info className="w-4 h-4 text-indigo-600 shrink-0" />
+          <span>
+            <strong>
+              {canEnterMail
+                ? t(lang, 'විෂය නිලධාරී / පරිපාලක', 'Post / Subject Officer / Admin', 'தபால் உத்தியோகத்தர் / நிர்வாகி')
+                : isBranchHead
+                ? t(lang, 'අංශ ප්‍රධානී', 'Branch Head', 'பிரிவுத் தலைவர்')
+                : t(lang, 'කාර්ය මණ්ඩල නිලධාරී', 'Staff Officer', 'பணியாளர்')}
+            </strong>{' '}
+            —{' '}
             {canEnterMail
-              ? t(lang, 'විෂය නිලධාරී / පරිපාලක', 'Subject Officer / Admin', 'விடய உத்தியோகத்தர் / நிர்வாகி')
-              : t(lang, 'කාර්ය මණ්ඩල නිලධාරී', 'Staff Member', 'பணியாளர்')}
-          </strong>{' '}
-          —{' '}
-          {canEnterMail
-            ? t(
+              ? t(
+                  lang,
+                  'සියලු ලිපි ඇතුළත් කර අංශයට/නිලධාරියාට යොමු කළ හැකි අතර, අංශ වලින් එවන යවන තැපැල් භාරගෙන Post Office ලේඛන මුද්‍රණය කළ හැක.',
+                  'Register mail, accept branch outward dispatch, and print Post Office fee & registered tables.',
+                  'கடிதங்களைப் பதிவு செய்து, வெளித்தபால் ஏற்று அஞ்சல் அட்டவணைகளை அச்சிடலாம்.'
+                )
+              : isBranchHead
+              ? t(
+                  lang,
+                  'ඔබගේ අංශයට යොමු කළ ලිපි බලා නිලධාරීන්ට පවරන්න, ක්‍රියාමාර්ග ගන්න, හෝ අදාළ නොවන ලිපි නැවත AO වෙත යවන්න.',
+                  'Review mail in your branch, forward to officers, take branch action, or return irrelevant mail to AO.',
+                  'உங்கள் பிரிவுக் கடிதங்களை அதிகாரிகளுக்குப் பகிர்ந்து நடவடிக்கை எடுங்கள் அல்லது AO க்கு திருப்புங்கள்.'
+                )
+              : t(
+                  lang,
+                  'ඔබට සෘජුව යොමු කළ ලැබෙන ලිපි වලට ක්‍රියාමාර්ග සටහන් කරන්න හෝ යවන ලිපි Post Officer වෙත යොමු කරන්න.',
+                  'Record action on letters assigned directly to you, or submit Outward letters to the Post Officer.',
+                  'உங்களுக்கு ஒதுக்கப்பட்ட கடிதங்களில் நடவடிக்கை பதிவு செய்யுங்கள் அல்லது வெளித்தபால் அனுப்புங்கள்.'
+                )}
+          </span>
+        </div>
+        {isAoOrExec && returnedToAoCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('inward');
+              setDraftStatus('Returned to AO');
+              setApplied((p) => ({ ...p, status: 'Returned to AO' }));
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-sm cursor-pointer"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+            <span>
+              {t(
                 lang,
-                'සියලු ලිපි ඇතුළත් කර අදාළ අංශයට සහ නිලධාරියාට යොමු කළ හැක.',
-                'Register incoming/outward letters and route them directly to branches and officers.',
-                'கடிதங்களைப் பதிவு செய்து பிரிவுகளுக்கு அனுப்பவும்.'
-              )
-            : t(
-                lang,
-                'ඔබට හෝ ඔබගේ අංශයට යොමු කළ ලිපි පරීක්ෂා කර ක්‍රියාමාර්ග සටහන් කරන්න.',
-                'View and record action taken on letters assigned to you or your branch.',
-                'உங்களுக்கு ஒதுக்கப்பட்ட கடிதங்களைப் பார்த்து நடவடிக்கை எடுக்கவும்.'
+                `AO වෙත ආපසු ලැබුණු ලිපි (${returnedToAoCount})`,
+                `Returned to AO (${returnedToAoCount})`,
+                `AO க்கு திரும்பியவை (${returnedToAoCount})`
               )}
-        </span>
+            </span>
+          </button>
+        )}
       </div>
 
       {toast && (
@@ -1271,7 +1780,27 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 ? t(lang, 'අංශ අනුව පිටතට යැවූ ලිපි සාරාංශය', 'Outward Letters Summary by Branch', 'பிரிவு வாரியான வெளிச்செல்லும் கடிதங்கள்')
                 : t(lang, 'අංශ අනුව ලැබුණු ලිපි සාරාංශය', 'Inward Letters Summary by Branch', 'பிரிவு வாரியான உள்வரும் கடிதங்கள்')}
             </h3>
-            <div className="no-print flex items-center gap-2">
+            <div className="no-print flex flex-wrap items-center gap-2">
+              {activeTab === 'outward_reports' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowDailyPostSummaryModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'දෛනික තැපැල් ගාස්තු සාරාංශය (Print)', 'Daily Post Office Fees Print', 'தினசரி தபால் கட்டண அட்டவணை')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRegPostTableModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Scale className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'ලියාපදිංචි තැපැල් ලේඛනය (Weight & Print)', 'Registered Post Table (Weight & Print)', 'பதிவுத் தபால் எடை & அச்சு')}</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleExportExcel}
@@ -1358,7 +1887,27 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
               <CalendarDays className="w-4 h-4 text-slate-600 dark:text-slate-300" />
               <span>{pageTitle}</span>
             </h3>
-            <div className="flex items-center gap-2 text-[11px] text-slate-500 no-print">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 no-print">
+              {activeTab === 'outward' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowDailyPostSummaryModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'දෛනික තැපැල් ගාස්තු සාරාංශය (Print)', 'Daily Post Office Fees Print', 'தினசரி தபால் கட்டண அட்டவணை')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRegPostTableModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold cursor-pointer"
+                  >
+                    <Scale className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'ලියාපදිංචි තැපැල් ලේඛනය (Weight & Print)', 'Registered Post Table (Weight & Print)', 'பதிவுத் தபால் எடை & அச்சு')}</span>
+                  </button>
+                </>
+              )}
               <button type="button" onClick={handleExportExcel} className="hover:text-emerald-700 font-semibold cursor-pointer">
                 Excel
               </button>
@@ -1374,6 +1923,46 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
               <span className="font-mono-tabular">{new Date().toLocaleDateString()}</span>
             </div>
           </div>
+
+          {/* Outward Branch Grouping Filter Strip for Post Officer / Branch Heads */}
+          {activeTab === 'outward' && outwardBranchGroups.length > 0 && (
+            <div className="no-print px-5 py-2.5 border-b border-slate-200 dark:border-slate-700 bg-indigo-50/50 dark:bg-indigo-950/25 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mr-1">
+                {t(lang, 'අංශ මට්ටමින්:', 'By Branch:', 'பிரிவு வாரியாக:')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOutwardBranchFilter('all')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer border ${
+                  outwardBranchFilter === 'all'
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {t(lang, 'සියලු අංශ', 'All Branches', 'அனைத்து பிரிவுகளும்')}
+              </button>
+              {outwardBranchGroups.map((bg) => (
+                <button
+                  key={bg.key}
+                  type="button"
+                  onClick={() => setOutwardBranchFilter(bg.key)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border ${
+                    outwardBranchFilter === bg.key
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-indigo-50'
+                  }`}
+                >
+                  <span>{getBranchLabel(bg.label, lang)}</span>
+                  <span className="font-mono-tabular opacity-80">({bg.total})</span>
+                  {bg.pendingAccept > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold">
+                      {bg.pendingAccept} {t(lang, 'නව', 'new', 'புதிய')}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Filter Toolbar (3 Languages) */}
           <div className="no-print px-5 py-4 border-b border-slate-200 dark:border-slate-700 space-y-3 bg-slate-50/40 dark:bg-slate-800/30">
@@ -1569,21 +2158,69 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                   </tr>
                 ) : (
                   filteredRecords.slice(0, perPage).map((rec) => {
+                    const dir = getMailDirection(rec);
                     const st = getMailStatus(rec);
                     const prio = rec.fields?.priority || 'Normal';
-                    const isRoutedToMe =
-                      rec.fields?.routedOfficerUid === user.uid ||
-                      (rec.fields?.routedBranch &&
-                        (identity.assignedBranches || []).includes(rec.fields.routedBranch as never)) ||
-                      (rec.fields?.routedBranch === 'SOCIAL' && (identity.assignedSections || []).length > 0);
+                    const inMyBranch = isRecordInMyBranch(rec);
+                    const isReturnedToAo = rec.fields?.returnedToAo === 'true';
+                    const hasSpecificOfficer = Boolean(rec.fields?.routedOfficerUid);
+                    const isAssignedToMe = rec.fields?.routedOfficerUid === user.uid;
+
+                    // Strict Action permissions:
+                    // - Returned to AO: only AO / Exec acts or re-routes.
+                    // - Inward assigned to officer: ONLY that assigned officer acts.
+                    // - Inward branch queue (!routedOfficerUid): ONLY that branch's Branch Head acts (or AO if unassigned).
+                    // - Outward: Post Officer, Branch Head, or assigned officer.
+                    const canRecordAction =
+                      dir === 'outward'
+                        ? canEnterMail || isAssignedToMe || (isBranchHead && inMyBranch)
+                        : isReturnedToAo
+                        ? isAoOrExec
+                        : hasSpecificOfficer
+                        ? isAssignedToMe
+                        : (isBranchHead && inMyBranch) || (isAoOrExec && !getEffectiveBranchKey(rec));
+
+                    const canBranchForward =
+                      dir !== 'outward' &&
+                      !isReturnedToAo &&
+                      st !== 'Processed' &&
+                      ((isBranchHead && inMyBranch) || isAoOrExec);
+
+                    const canBranchReturnAo =
+                      dir !== 'outward' &&
+                      !isReturnedToAo &&
+                      st !== 'Processed' &&
+                      isBranchHead &&
+                      inMyBranch;
+
+                    const canAoReroute = dir !== 'outward' && isReturnedToAo && isAoOrExec;
+
+                    const canPostOfficerAccept =
+                      dir === 'outward' &&
+                      canEnterMail &&
+                      rec.fields?.dispatchAcceptStatus !== 'accepted' &&
+                      st !== 'Processed';
+
                     return (
-                      <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 align-top">
+                      <tr
+                        key={rec.id}
+                        className={`align-top ${
+                          isReturnedToAo
+                            ? 'bg-rose-50/45 dark:bg-rose-950/20 hover:bg-rose-50/80'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/35'
+                        }`}
+                      >
                         <td className="py-3 px-4 font-mono-tabular font-bold text-blue-700 dark:text-blue-300 whitespace-nowrap">
                           <div>{rec.fields?.inwardNo || rec.id.slice(-6)}</div>
                           {rec.fields?.deliveryMode && (
                             <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
                               {getDeliveryModeLabel(rec.fields.deliveryMode, lang)}
                             </span>
+                          )}
+                          {dir === 'outward' && rec.fields?.regPostNo && (
+                            <div className="text-[10px] text-purple-700 dark:text-purple-300 mt-0.5">
+                              Reg: {rec.fields.regPostNo}
+                            </div>
                           )}
                         </td>
                         <td className="py-3 px-4 space-y-1">
@@ -1596,7 +2233,26 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                         </td>
                         <td className="py-3 px-4 max-w-[260px]">
                           <div className="font-bold text-slate-950 dark:text-white">{rec.titleOrItem}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">{rec.fields?.senderOrRecipient || '-'}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {rec.fields?.senderOrRecipient || '-'}
+                            {dir === 'outward' && rec.fields?.dispatchAddress && rec.fields.dispatchAddress !== rec.fields?.senderOrRecipient && (
+                              <span className="block text-[10px] text-slate-500">
+                                📮 {rec.fields.dispatchAddress}
+                              </span>
+                            )}
+                          </div>
+                          {dir === 'outward' && (rec.fields?.weightGrams || rec.fields?.postageFeeRs) && (
+                            <div className="text-[10px] font-mono-tabular text-slate-600 dark:text-slate-300 mt-0.5">
+                              {rec.fields?.weightGrams ? `${rec.fields.weightGrams}g` : ''}{' '}
+                              {rec.fields?.postageFeeRs ? `· Rs. ${rec.fields.postageFeeRs}` : ''}
+                            </div>
+                          )}
+                          {isReturnedToAo && (
+                            <div className="mt-1 px-2 py-1 rounded bg-rose-100/90 dark:bg-rose-950/60 text-[11px] text-rose-900 dark:text-rose-200 border border-rose-300 dark:border-rose-700 font-semibold">
+                              ↩ {t(lang, 'AO වෙත ආපසු:', 'Returned to AO:', 'AO க்கு திரும்பியது:')}{' '}
+                              {rec.fields?.returnedReason || '-'} ({rec.fields?.returnedByName || ''})
+                            </div>
+                          )}
                           {rec.fields?.officerActionNote && (
                             <div className="mt-1 px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/50 text-[11px] text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
                               {t(lang, 'ක්‍රියාමාර්ගය:', 'Action:', 'நடவடிக்கை:')} {rec.fields.officerActionNote}
@@ -1604,7 +2260,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                           )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap font-mono-tabular text-[11px] text-slate-600 dark:text-slate-300">
-                          <div>{t(lang, 'ලැබුණු:', 'Rec:', 'பெற்றது:')} {rec.fields?.receivedDate || '-'}</div>
+                          <div>{t(lang, 'ලැබුණු/යැවූ:', 'Date:', 'தேதி:')} {rec.fields?.receivedDate || '-'}</div>
                           <div>{t(lang, 'ලිපි දිනය:', 'Ltr:', 'கடிதம்:')} {rec.fields?.letterDate || '-'}</div>
                           <div className="font-sans text-slate-500 mt-0.5">{rec.fields?.receivedByName || rec.submittedByName}</div>
                         </td>
@@ -1626,11 +2282,24 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                             {getMailStatusDisplayLabel(st, lang)}
                           </span>
                           <div className="text-[11px] text-slate-600 dark:text-slate-300">
-                            {rec.fields?.routedOfficerName || t(lang, 'අංශයට යොමු කර ඇත', 'Branch Queue', 'பிரிவு வரிசை')}
+                            {rec.fields?.routedOfficerName || t(lang, 'අංශ ප්‍රධානී පෝලිම', 'Branch Head Queue', 'பிரிவுத் தலைவர்')}
                           </div>
+                          {dir === 'outward' && (
+                            <div>
+                              {rec.fields?.dispatchAcceptStatus === 'accepted' ? (
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold">
+                                  ✓ {t(lang, 'Post භාරගත්තා', 'Post Accepted', 'ஏற்கப்பட்டது')}
+                                </span>
+                              ) : (
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 text-[10px] font-bold">
+                                  ⏳ {t(lang, 'Post භාරගැනීමට', 'Pending Post Accept', 'தபால் ஏற்பு நிலுவை')}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap no-print">
-                          <div className="inline-flex items-center gap-1">
+                          <div className="inline-flex flex-wrap justify-end items-center gap-1">
                             {rec.fields?.scanFileUrl && (
                               <button
                                 type="button"
@@ -1640,6 +2309,73 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>{t(lang, 'ලිපිය', 'Scan', 'ஆவணம்')}</span>
+                              </button>
+                            )}
+                            {canPostOfficerAccept && (
+                              <button
+                                type="button"
+                                title={t(lang, 'Post Officer විසින් භාරගන්න', 'Accept Outward Letter', 'தபால் அதிகாரி ஏற்பு')}
+                                onClick={() => {
+                                  setAcceptOutwardTarget(rec);
+                                  setAcceptMode((rec.fields?.deliveryMode as DeliveryMode) || 'Post (With Envelope)');
+                                  setAcceptWeight(rec.fields?.weightGrams || '');
+                                  setAcceptFee(rec.fields?.postageFeeRs || '');
+                                  setAcceptRegNo(rec.fields?.regPostNo || '');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{t(lang, 'භාරගන්න (Accept)', 'Accept', 'ஏற்கவும்')}</span>
+                              </button>
+                            )}
+                            {canBranchForward && (
+                              <button
+                                type="button"
+                                title={t(lang, 'අංශයේ නිලධාරියෙකුට යොමු කරන්න', 'Assign / Forward to Branch Officer', 'அதிகாரிக்கு அனுப்பு')}
+                                onClick={() => {
+                                  const bKey = getEffectiveBranchKey(rec) || 'B01';
+                                  setForwardTarget(rec);
+                                  setForwardMode('branch_forward');
+                                  setForwardBranchKey(bKey);
+                                  setForwardOfficerUid(rec.fields?.routedOfficerUid || '');
+                                  setForwardNote('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/70 border border-sky-300 dark:border-sky-700 text-sky-800 dark:text-sky-200 text-[11px] font-bold hover:bg-sky-100 cursor-pointer"
+                              >
+                                <ArrowRight className="w-3.5 h-3.5" />
+                                <span>{t(lang, 'නිලධාරීට යොමු කරන්න', 'Assign Officer', 'அதிகாரிக்கு அனுப்பு')}</span>
+                              </button>
+                            )}
+                            {canBranchReturnAo && (
+                              <button
+                                type="button"
+                                title={t(lang, 'තමන්ට අදාළ නොවන ලිපි නැවත AO වෙත යවන්න', 'Return Irrelevant Letter to AO', 'AO க்கு திருப்பி அனுப்பு')}
+                                onClick={() => {
+                                  setReturnAoTarget(rec);
+                                  setReturnAoReason('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/70 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-[11px] font-bold hover:bg-rose-100 cursor-pointer"
+                              >
+                                <Undo2 className="w-3.5 h-3.5" />
+                                <span>{t(lang, 'AO වෙත ආපසු', 'Return to AO', 'AO திருப்பு')}</span>
+                              </button>
+                            )}
+                            {canAoReroute && (
+                              <button
+                                type="button"
+                                title={t(lang, 'වෙනත් අංශයකට නැවත යොමු කරන්න', 'Re-route Returned Letter to Branch', 'வேறு பிரிவுக்கு அனுப்பு')}
+                                onClick={() => {
+                                  const bKey = getEffectiveBranchKey(rec) || 'B01';
+                                  setForwardTarget(rec);
+                                  setForwardMode('ao_reroute');
+                                  setForwardBranchKey(bKey);
+                                  setForwardOfficerUid('');
+                                  setForwardNote('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                <ArrowRight className="w-3.5 h-3.5" />
+                                <span>{t(lang, 'අංශයට යොමු කරන්න', 'Re-route Branch', 'பிரிவுக்கு அனுப்பு')}</span>
                               </button>
                             )}
                             {(canSignAsAo || Boolean(rec.fields?.aoQrVerifyCode)) && (
@@ -1657,10 +2393,10 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                                 <span>{rec.fields?.aoQrVerifyCode ? 'AO QR' : t(lang, 'AO අත්සන', 'AO Sign', 'AO')}</span>
                               </button>
                             )}
-                            {(isRoutedToMe || canEnterMail) && (
+                            {canRecordAction && (
                               <button
                                 type="button"
-                                title={t(lang, 'පරීක්ෂා කර ක්‍රියාමාර්ග සටහන් කරන්න', 'Inspect & Record Action', 'பார்வையிட்டு நடவடிக்கை பதிவு செய்')}
+                                title={t(lang, 'පරීක්ෂා කර ක්‍රියාමාර්ග සටහන් කරන්න', 'Inspect & Record Mandatory Action', 'பார்வையிட்டு நடவடிக்கை பதிவு செய்')}
                                 onClick={() => {
                                   setInspectTarget(rec);
                                   setActionStatus(st === 'Processed' ? 'Processed' : 'Action Taken');
@@ -1703,7 +2439,7 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                                 mimeType: 'application/msword',
                               })}
                             />
-                            {canEnterMail && (
+                            {(canEnterMail || (dir === 'outward' && rec.submittedByUid === user.uid && rec.fields?.dispatchAcceptStatus !== 'accepted')) && (
                               <>
                                 <button
                                   type="button"
@@ -1713,14 +2449,16 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                                 >
                                   <Edit3 className="w-4 h-4" />
                                 </button>
-                                <button
-                                  type="button"
-                                  title={t(lang, 'මකන්න', 'Delete', 'நீக்கு')}
-                                  onClick={() => setDeleteTarget(rec)}
-                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
+                                {canEnterMail && (
+                                  <button
+                                    type="button"
+                                    title={t(lang, 'මකන්න', 'Delete', 'நீக்கு')}
+                                    onClick={() => setDeleteTarget(rec)}
+                                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -1932,8 +2670,9 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 <label className="block text-xs font-semibold mb-1">{t(lang, 'ලේඛනය', 'Register', 'பதிவேடு')}</label>
                 <select
                   value={direction}
+                  disabled={!canEnterMail && !editingLetter}
                   onChange={(e) => setDirection(e.target.value as 'inward' | 'inward_internal' | 'outward')}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs disabled:opacity-70"
                 >
                   <option value="inward">{t(lang, 'ලැබෙන තැපැල් (බාහිර)', 'Inward (External)', 'உள்வருகை (வெளி)')}</option>
                   <option value="inward_internal">{t(lang, 'අභ්‍යන්තර ලැබීම්', 'Inward Internal', 'உள் அலுவலகம்')}</option>
@@ -1953,7 +2692,11 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">{t(lang, 'ලැබුණු මාධ්‍යය', 'Delivery Mode', 'வந்த முறை')}</label>
+                <label className="block text-xs font-semibold mb-1">
+                  {direction === 'outward'
+                    ? t(lang, 'යවන මාධ්‍යය', 'Outward Delivery Mode', 'அனுப்பும் முறை')
+                    : t(lang, 'ලැබුණු මාධ්‍යය', 'Delivery Mode', 'வந்த முறை')}
+                </label>
                 <select
                   value={deliveryMode}
                   onChange={(e) => setDeliveryMode(e.target.value as DeliveryMode)}
@@ -2102,6 +2845,65 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
                 />
               </div>
+
+              {direction === 'outward' && (
+                <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/50 dark:bg-purple-950/25 p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold mb-1 text-purple-900 dark:text-purple-200">
+                      {t(lang, 'යවන ලිපිනය (Dispatch Postal Address)', 'Dispatch Postal Address', 'அஞ்சல் முகவரி')}
+                    </label>
+                    <input
+                      type="text"
+                      value={dispatchAddress}
+                      onChange={(e) => setDispatchAddress(e.target.value)}
+                      placeholder={t(lang, 'ලබන්නාගේ සම්පූර්ණ ලිපිනය...', 'Full recipient mailing address...', 'முகவரி...')}
+                      className="w-full px-3 py-2 rounded-xl border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-950 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-purple-900 dark:text-purple-200">
+                      {t(lang, 'බර (Weight - g)', 'Weight (g)', 'எடை (g)')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={weightGrams}
+                      onChange={(e) => setWeightGrams(e.target.value)}
+                      placeholder="e.g. 45"
+                      className="w-full px-3 py-2 rounded-xl border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1 text-purple-900 dark:text-purple-200">
+                      {t(lang, 'ගාස්තුව (Fee - Rs.)', 'Postage Fee (Rs.)', 'கட்டணம் (Rs.)')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={postageFeeRs}
+                      onChange={(e) => setPostageFeeRs(e.target.value)}
+                      placeholder="e.g. 110"
+                      className="w-full px-3 py-2 rounded-xl border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                    />
+                  </div>
+                  {deliveryMode === 'Registered Post' && (
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold mb-1 text-purple-900 dark:text-purple-200">
+                        {t(lang, 'ලියාපදිංචි තැපැල් අංකය (Reg. Post No.)', 'Registered Post No.', 'பதிவுத் தபால் எண்')}
+                      </label>
+                      <input
+                        type="text"
+                        value={regPostNo}
+                        onChange={(e) => setRegPostNo(e.target.value)}
+                        placeholder="e.g. R-00412"
+                        className="w-full px-3 py-2 rounded-xl border border-purple-300 dark:border-purple-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
@@ -2532,6 +3334,675 @@ export const PostMailDashboard: React.FC<PostMailDashboardProps> = ({
           onUpdateStaff={onUpdateStaff}
         />
       )}
+
+      {/* Branch Head Forward to Officer OR AO Re-Route Returned Mail Modal */}
+      {forwardTarget &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
+            <form
+              onSubmit={handleSubmitForwardOrReroute}
+              className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+                <h3 className="text-base font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                  <ArrowRight className="w-5 h-5 text-sky-600" />
+                  <span>
+                    {forwardMode === 'ao_reroute'
+                      ? t(lang, 'AO මගින් වෙනත් අංශයකට යොමු කරන්න', 'AO Re-route to Branch / Officer', 'AO மறு-அனுப்புதல்')
+                      : t(lang, 'අංශයේ නිලධාරියෙකුට යොමු කරන්න', 'Assign Letter to Branch Officer', 'பிரிவு அதிகாரிக்கு ஒதுக்கு')}
+                  </span>
+                </h3>
+                <button type="button" onClick={() => setForwardTarget(null)} className="cursor-pointer">
+                  <X className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 text-xs space-y-1">
+                <p className="font-mono-tabular font-bold text-blue-700 dark:text-blue-300">
+                  {forwardTarget.fields?.inwardNo}
+                </p>
+                <p className="font-bold text-slate-950 dark:text-white">{forwardTarget.titleOrItem}</p>
+                {forwardTarget.fields?.returnedReason && (
+                  <p className="text-rose-700 dark:text-rose-300 font-semibold">
+                    {t(lang, 'ආපසු එවූ හේතුව:', 'Return reason:', 'காரணம்:')} {forwardTarget.fields.returnedReason}
+                  </p>
+                )}
+              </div>
+
+              {forwardMode === 'ao_reroute' && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {t(lang, 'අදාළ අංශය තෝරන්න *', 'Target Branch *', 'இலக்குப் பிரிவு *')}
+                  </label>
+                  <select
+                    value={forwardBranchKey}
+                    onChange={(e) => {
+                      setForwardBranchKey(e.target.value);
+                      setForwardOfficerUid('');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  >
+                    {DS_BRANCH_AND_SOCIAL_OPTIONS.map((b) => (
+                      <option key={b.key} value={b.key}>{getBranchLabel(b.divisionName, lang)}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {forwardMode === 'ao_reroute'
+                    ? t(lang, 'නිශ්චිත නිලධාරියෙකු (විකල්ප)', 'Specific Officer (Optional)', 'குறிப்பிட்ட அதிகாரி')
+                    : t(lang, 'අංශයේ නිලධාරියා තෝරන්න *', 'Select Branch Officer *', 'பிரிவு அதிகாரியைத் தேர்ந்தெடுக்கவும் *')}
+                </label>
+                <select
+                  value={forwardOfficerUid}
+                  required={forwardMode === 'branch_forward'}
+                  onChange={(e) => setForwardOfficerUid(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                >
+                  <option value="">
+                    {forwardMode === 'ao_reroute'
+                      ? t(lang, '-- අංශ ප්‍රධානියා වෙත --', '-- To Branch Head Queue --', '-- பிரிவுத் தலைவருக்கு --')
+                      : t(lang, '-- නිලධාරියා තෝරන්න --', '-- Select Officer --', '-- தேர்ந்தெடுக்கவும் --')}
+                  </option>
+                  {forwardBranchOfficers.map((m) => (
+                    <option key={m.uid} value={m.uid}>
+                      {m.displayName} ({m.designation || m.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'උපදෙස් / සටහන', 'Routing Note / Instruction', 'அறிவுறுத்தல்')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={forwardNote}
+                  onChange={(e) => setForwardNote(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  placeholder={t(lang, 'අවශ්‍ය උපදෙස් සටහන් කරන්න...', 'Instruction note...', 'குறிப்பு...')}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForwardTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  {busy ? t(lang, 'යොමු කරමින්...', 'Routing...', 'அனுப்புகிறது...') : t(lang, 'යොමු කරන්න', 'Confirm Route', 'அனுப்பு')}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Branch Head Return Irrelevant Mail to AO Modal */}
+      {returnAoTarget &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
+            <form
+              onSubmit={handleSubmitReturnToAo}
+              className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-rose-300 dark:border-rose-700 shadow-2xl p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+                <h3 className="text-base font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2">
+                  <Undo2 className="w-5 h-5" />
+                  <span>{t(lang, 'අදාළ නොවන ලිපිය AO වෙත ආපසු යවන්න', 'Return Irrelevant Letter to AO', 'AO க்கு திருப்பி அனுப்பு')}</span>
+                </h3>
+                <button type="button" onClick={() => setReturnAoTarget(null)} className="cursor-pointer">
+                  <X className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+              <div className="rounded-xl bg-rose-50/60 dark:bg-rose-950/30 p-3 text-xs space-y-1">
+                <p className="font-mono-tabular font-bold text-rose-700 dark:text-rose-300">{returnAoTarget.fields?.inwardNo}</p>
+                <p className="font-bold text-slate-950 dark:text-white">{returnAoTarget.titleOrItem}</p>
+                <p className="text-slate-600 dark:text-slate-300">{getBranchLabel(returnAoTarget.divisionName, lang)}</p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {t(lang, 'ආපසු යැවීමට හේතුව (AO හට දැනුම්දීම) *', 'Reason for returning to AO *', 'திருப்புவதற்கான காரணம் *')}
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={returnAoReason}
+                  onChange={(e) => setReturnAoReason(e.target.value)}
+                  placeholder={t(
+                    lang,
+                    'උදා: මෙම විෂය අප අංශයට අදාළ නොවේ — පාලන / ඉඩම් අංශයට යොමු කළ යුතුය.',
+                    'e.g. Does not belong to this branch; please re-route to Lands/Admin branch.',
+                    'உதாரணம்: இக்கடிதம் எமது பிரிவுக்குரியதல்ல...'
+                  )}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReturnAoTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  {busy ? t(lang, 'යවමින්...', 'Returning...', 'அனுப்புகிறது...') : t(lang, 'AO වෙත යවන්න', 'Return to AO', 'AO க்கு அனுப்பு')}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Post Officer Accept Outward Mail Modal */}
+      {acceptOutwardTarget &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
+            <form
+              onSubmit={handleConfirmAcceptOutward}
+              className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-emerald-300 dark:border-emerald-700 shadow-2xl p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
+                <h3 className="text-base font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>{t(lang, 'යවන ලිපිය Post Officer භාරගැනීම', 'Post Officer Accept Outward Mail', 'தபால் அதிகாரி ஏற்பு')}</span>
+                </h3>
+                <button type="button" onClick={() => setAcceptOutwardTarget(null)} className="cursor-pointer">
+                  <X className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+              <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 p-3 text-xs space-y-1">
+                <p className="font-mono-tabular font-bold text-emerald-800 dark:text-emerald-200">
+                  {acceptOutwardTarget.fields?.inwardNo} · {getBranchLabel(acceptOutwardTarget.divisionName, lang)}
+                </p>
+                <p className="font-bold text-slate-950 dark:text-white">{acceptOutwardTarget.titleOrItem}</p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  {acceptOutwardTarget.fields?.dispatchAddress || acceptOutwardTarget.fields?.senderOrRecipient || '-'}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold mb-1">{t(lang, 'තැපැල් මාධ්‍යය', 'Postal Category', 'அனுப்பும் முறை')}</label>
+                  <select
+                    value={acceptMode}
+                    onChange={(e) => setAcceptMode(e.target.value as DeliveryMode)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                  >
+                    {DELIVERY_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>{m[lang] || m.en}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">{t(lang, 'බර (Weight - g)', 'Weight (g)', 'எடை (g)')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={acceptWeight}
+                    onChange={(e) => setAcceptWeight(e.target.value)}
+                    placeholder="e.g. 45"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">{t(lang, 'ගාස්තුව (Fee - Rs.)', 'Postage Fee (Rs.)', 'கட்டணம் (Rs.)')}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={acceptFee}
+                    onChange={(e) => setAcceptFee(e.target.value)}
+                    placeholder="e.g. 110"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                  />
+                </div>
+                {acceptMode === 'Registered Post' && (
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold mb-1">{t(lang, 'ලියාපදිංචි අංකය (Reg. No.)', 'Registered Post No.', 'பதிவு எண்')}</label>
+                    <input
+                      type="text"
+                      value={acceptRegNo}
+                      onChange={(e) => setAcceptRegNo(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono-tabular"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAcceptOutwardTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                >
+                  {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  {busy ? t(lang, 'භාරගනිමින්...', 'Accepting...', 'ஏற்கிறது...') : t(lang, 'තැපැල් භාරගන්න (Accept)', 'Confirm Accept', 'ஏற்று உறுதிப்படுத்து')}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Printable Table 1: Daily Outward Post Office Count & Charged Fees Summary */}
+      {showDailyPostSummaryModal &&
+        createPortal(
+          <div className="podu-print-portal fixed inset-0 z-[100] bg-slate-950/75 flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
+            <div className="w-full max-w-3xl bg-white text-slate-950 rounded-2xl shadow-2xl p-6 space-y-4 my-auto print:shadow-none print:rounded-none print:max-w-none print:p-4">
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <Printer className="w-5 h-5 text-emerald-700" />
+                  <span>{t(lang, 'දෛනික තැපැල් ගාස්තු සාරාංශය (Post Office Signature)', 'Daily Outward Post Summary & Fees', 'தினசரி தபால் கட்டண அட்டவணை')}</span>
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    value={summaryPrintDate}
+                    onChange={(e) => setSummaryPrintDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-tabular"
+                  />
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={summaryIncludePendingAccept}
+                      onChange={(e) => setSummaryIncludePendingAccept(e.target.checked)}
+                    />
+                    <span>{t(lang, 'සියලු යවන ලිපි ඇතුළත්', 'Include Pending Accept', 'அனைத்தையும் சேர்')}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={triggerPortalPrint}
+                    className="inline-flex items-center gap-1 px-4 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'මුද්‍රණය කරන්න', 'Print Table', 'அச்சிடு')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDailyPostSummaryModal(false)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-center space-y-1 border-b border-slate-300 pb-3">
+                <h2 className="text-base font-extrabold uppercase">
+                  {lang === 'si' ? officeConfig.officeNameSi : officeConfig.officeNameEn}
+                </h2>
+                <p className="text-sm font-bold">
+                  {t(
+                    lang,
+                    'දෛනික පිටතට යවන තැපැල් සංඛ්‍යා හා තැපැල් ගාස්තු ප්‍රකාශය (තැපැල් කාර්යාලයේ අත්සන සඳහා)',
+                    'Daily Outward Post Dispatch Count & Stamp Fee Summary (For Post Office Endorsement)',
+                    'தினசரி வெளித்தபால் எண்ணிக்கை & கட்டண அறிக்கை'
+                  )}
+                </p>
+                <p className="text-xs font-mono-tabular">
+                  {t(lang, 'දිනය:', 'Date:', 'தேதி:')} <strong>{summaryPrintDate}</strong> · {t(lang, 'කේතය:', 'Office Code:', 'குறியீடு:')} {officeConfig.officeCode}
+                </p>
+              </div>
+
+              <table className="w-full border-collapse border border-slate-800 text-xs">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-800 py-2 px-3 text-center w-12">අංකය / No</th>
+                    <th className="border border-slate-800 py-2 px-3 text-left">තැපැල් වර්ගය / Category</th>
+                    <th className="border border-slate-800 py-2 px-3 text-right">ලිපි සංඛ්‍යාව / Count</th>
+                    <th className="border border-slate-800 py-2 px-3 text-right">ඒකක ගාස්තුව (රු.) / Rate (Rs.)</th>
+                    <th className="border border-slate-800 py-2 px-3 text-right">අයකළ මුළු මුදල (රු.) / Charged (Rs.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-800 py-2.5 px-3 text-center font-mono-tabular">01</td>
+                    <td className="border border-slate-800 py-2.5 px-3 font-bold">තැපැල් (කවර සහිත) / Post (With Envelope)</td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular font-bold">{dailySummaryData.countWithEnv}</td>
+                    <td className="border border-slate-800 py-2 px-3 text-right font-mono-tabular">
+                      <span className="print:hidden">
+                        <input
+                          type="number"
+                          min="0"
+                          value={rateWithEnvelope}
+                          onChange={(e) => setRateWithEnvelope(e.target.value)}
+                          className="w-20 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono-tabular"
+                        />
+                      </span>
+                      <span className="hidden print:inline">{Number(rateWithEnvelope || 0).toFixed(2)}</span>
+                    </td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular font-bold">
+                      {dailySummaryData.totalWithRs.toFixed(2)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-800 py-2.5 px-3 text-center font-mono-tabular">02</td>
+                    <td className="border border-slate-800 py-2.5 px-3 font-bold">තැපැල් (කවර රහිත) / Post (Without Envelope)</td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular font-bold">{dailySummaryData.countWithoutEnv}</td>
+                    <td className="border border-slate-800 py-2 px-3 text-right font-mono-tabular">
+                      <span className="print:hidden">
+                        <input
+                          type="number"
+                          min="0"
+                          value={rateWithoutEnvelope}
+                          onChange={(e) => setRateWithoutEnvelope(e.target.value)}
+                          className="w-20 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono-tabular"
+                        />
+                      </span>
+                      <span className="hidden print:inline">{Number(rateWithoutEnvelope || 0).toFixed(2)}</span>
+                    </td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular font-bold">
+                      {dailySummaryData.totalWithoutRs.toFixed(2)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-800 py-2.5 px-3 text-center font-mono-tabular">03</td>
+                    <td className="border border-slate-800 py-2.5 px-3 font-bold">ලියාපදිංචි තැපැල් / Registered Post</td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular font-bold">{dailySummaryData.countRegistered}</td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular text-slate-600">බර අනුව / By Weight</td>
+                    <td className="border border-slate-800 py-2 px-3 text-right font-mono-tabular font-bold">
+                      <span className="print:hidden">
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder={dailySummaryData.totalRegRs.toFixed(2)}
+                          value={overrideRegTotalRs}
+                          onChange={(e) => setOverrideRegTotalRs(e.target.value)}
+                          className="w-24 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono-tabular"
+                        />
+                      </span>
+                      <span className="hidden print:inline">{dailySummaryData.totalRegRs.toFixed(2)}</span>
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-100 font-extrabold">
+                    <td className="border border-slate-800 py-2.5 px-3 text-center" colSpan={2}>
+                      මුළු එකතුව / GRAND TOTAL
+                    </td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular">{dailySummaryData.grandCount}</td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right">-</td>
+                    <td className="border border-slate-800 py-2.5 px-3 text-right font-mono-tabular">
+                      Rs. {dailySummaryData.grandTotalRs.toFixed(2)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div className="grid grid-cols-3 gap-6 pt-10 text-xs text-center">
+                <div>
+                  <div className="border-t border-slate-700 pt-1.5 font-semibold">
+                    සකස් කළේ / Prepared By (Post Officer)
+                    <div className="text-[11px] font-normal text-slate-600 mt-0.5">{currentOfficerName}</div>
+                  </div>
+                </div>
+                <div>
+                  <div className="border-t border-slate-700 pt-1.5 font-semibold">
+                    පරිපාලන නිලධාරී / Administrative Officer
+                  </div>
+                </div>
+                <div>
+                  <div className="border-t border-slate-700 pt-1.5 font-semibold">
+                    තැපැල් කාර්යාල නිලධාරී අත්සන සහ මුද්‍රාව
+                    <div className="text-[11px] font-normal text-slate-600 mt-0.5">Post Office Receiving Officer Signature & Stamp</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Printable Table 2: Registered Post Register with Weight (g) for Post Office Signature */}
+      {showRegPostTableModal &&
+        createPortal(
+          <div className="podu-print-portal fixed inset-0 z-[100] bg-slate-950/75 flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
+            <div className="w-full max-w-5xl bg-white text-slate-950 rounded-2xl shadow-2xl p-6 space-y-4 my-auto print:shadow-none print:rounded-none print:max-w-none print:p-4">
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                  <Scale className="w-5 h-5 text-purple-700" />
+                  <span>{t(lang, 'ලියාපදිංචි තැපැල් ලේඛනය — බර (Weight) සහ තැපැල් කාර්යාල අත්සන', 'Registered Post Dispatch Table — Weights & Post Office Sign', 'பதிவுத் தபால் எடை அட்டவணை')}</span>
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    value={regPrintDate}
+                    disabled={regShowAllDates}
+                    onChange={(e) => setRegPrintDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-tabular disabled:opacity-50"
+                  />
+                  <label className="inline-flex items-center gap-1 text-xs font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={regShowAllDates}
+                      onChange={(e) => setRegShowAllDates(e.target.checked)}
+                    />
+                    <span>{t(lang, 'සියලු දින', 'All Dates', 'அனைத்து தேதிகளும்')}</span>
+                  </label>
+                  {Object.keys(regEdits).length > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleSaveRegWeights()}
+                      className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {t(lang, 'බර / ගාස්තු සුරකින්න', 'Save Weights & Fees', 'எடை சேமி')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={triggerPortalPrint}
+                    className="inline-flex items-center gap-1 px-4 py-1.5 rounded-xl bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'මුද්‍රණය කරන්න', 'Print Register', 'அச்சிடு')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRegPostTableModal(false)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-center space-y-1 border-b border-slate-300 pb-3">
+                <h2 className="text-base font-extrabold uppercase">
+                  {lang === 'si' ? officeConfig.officeNameSi : officeConfig.officeNameEn}
+                </h2>
+                <p className="text-sm font-bold">
+                  {t(
+                    lang,
+                    'ලියාපදිංචි තැපැල් ලිපි යැවීමේ ලේඛනය (තැපැල් කාර්යාලයේ භාරගැනීම සහ අත්සන සඳහා)',
+                    'Registered Post Dispatch List (For Post Office Endorsement & Signature)',
+                    'பதிவுத் தபால் அனுப்புகைப் பட்டியல்'
+                  )}
+                </p>
+                <p className="text-xs font-mono-tabular">
+                  {regShowAllDates ? t(lang, 'සියලු දින', 'All Dates', 'அனைத்து தேதிகளும்') : `${t(lang, 'දිනය:', 'Date:', 'தேதி:')} ${regPrintDate}`} ·{' '}
+                  {t(lang, 'මුළු ලිපි:', 'Total Items:', 'மொத்தம்:')} {registeredOutwardRows.length}
+                </p>
+              </div>
+
+              <table className="w-full border-collapse border border-slate-800 text-xs">
+                <thead>
+                  <tr className="bg-slate-100">
+                    <th className="border border-slate-800 py-2 px-2 text-center w-12">අනු අංකය<br />S.No</th>
+                    <th className="border border-slate-800 py-2 px-2 text-left">ගොනු අංකය / යැවීම් අංකය<br />File No. / Ref</th>
+                    <th className="border border-slate-800 py-2 px-2 text-left">යවන ලිපිනය<br />Recipient Address</th>
+                    <th className="border border-slate-800 py-2 px-2 text-right w-24">බර (g)<br />Weight (g)</th>
+                    <th className="border border-slate-800 py-2 px-2 text-right w-24">ගාස්තුව (රු.)<br />Fee (Rs.)</th>
+                    <th className="border border-slate-800 py-2 px-2 text-left w-28">ලියාපදිංචි අංකය<br />Reg. Post No.</th>
+                    <th className="border border-slate-800 py-2 px-2 text-center w-28">තැපැල් කාර්යාල අත්සන<br />Post Office Ack.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {registeredOutwardRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="border border-slate-800 py-8 text-center text-slate-500">
+                        {t(lang, 'තෝරාගත් දිනයට ලියාපදිංචි තැපැල් ලිපි නොමැත.', 'No Registered Post outward letters for this date.', 'பதிவுத் தபால் இல்லை.')}
+                      </td>
+                    </tr>
+                  ) : (
+                    registeredOutwardRows.map((rec, idx) => {
+                      const edit = regEdits[rec.id];
+                      const wVal = edit ? edit.weight : (rec.fields?.weightGrams || '');
+                      const fVal = edit ? edit.fee : (rec.fields?.postageFeeRs || '');
+                      const rVal = edit ? edit.regNo : (rec.fields?.regPostNo || '');
+                      return (
+                        <tr key={rec.id}>
+                          <td className="border border-slate-800 py-2 px-2 text-center font-mono-tabular font-bold">
+                            {idx + 1}
+                          </td>
+                          <td className="border border-slate-800 py-2 px-2 font-mono-tabular">
+                            <div className="font-bold">{rec.fields?.fileNo || '-'}</div>
+                            <div className="text-[10px] text-slate-600">{rec.fields?.inwardNo || ''}</div>
+                          </td>
+                          <td className="border border-slate-800 py-2 px-2">
+                            <div className="font-semibold">{rec.fields?.dispatchAddress || rec.fields?.senderOrRecipient || '-'}</div>
+                            <div className="text-[10px] text-slate-600">{rec.titleOrItem}</div>
+                          </td>
+                          <td className="border border-slate-800 py-1.5 px-2 text-right font-mono-tabular">
+                            <span className="print:hidden">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={wVal}
+                                onChange={(e) =>
+                                  setRegEdits((prev) => ({
+                                    ...prev,
+                                    [rec.id]: {
+                                      weight: e.target.value,
+                                      fee: prev[rec.id]?.fee ?? (rec.fields?.postageFeeRs || ''),
+                                      regNo: prev[rec.id]?.regNo ?? (rec.fields?.regPostNo || ''),
+                                    },
+                                  }))
+                                }
+                                placeholder="g"
+                                className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono-tabular"
+                              />
+                            </span>
+                            <span className="hidden print:inline font-bold">{wVal ? `${wVal} g` : '-'}</span>
+                          </td>
+                          <td className="border border-slate-800 py-1.5 px-2 text-right font-mono-tabular">
+                            <span className="print:hidden">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={fVal}
+                                onChange={(e) =>
+                                  setRegEdits((prev) => ({
+                                    ...prev,
+                                    [rec.id]: {
+                                      weight: prev[rec.id]?.weight ?? (rec.fields?.weightGrams || ''),
+                                      fee: e.target.value,
+                                      regNo: prev[rec.id]?.regNo ?? (rec.fields?.regPostNo || ''),
+                                    },
+                                  }))
+                                }
+                                placeholder="Rs."
+                                className="w-20 px-1.5 py-0.5 border border-slate-300 rounded text-right font-mono-tabular"
+                              />
+                            </span>
+                            <span className="hidden print:inline font-bold">{fVal ? Number(fVal).toFixed(2) : '-'}</span>
+                          </td>
+                          <td className="border border-slate-800 py-1.5 px-2 font-mono-tabular">
+                            <span className="print:hidden">
+                              <input
+                                type="text"
+                                value={rVal}
+                                onChange={(e) =>
+                                  setRegEdits((prev) => ({
+                                    ...prev,
+                                    [rec.id]: {
+                                      weight: prev[rec.id]?.weight ?? (rec.fields?.weightGrams || ''),
+                                      fee: prev[rec.id]?.fee ?? (rec.fields?.postageFeeRs || ''),
+                                      regNo: e.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="R-..."
+                                className="w-24 px-1.5 py-0.5 border border-slate-300 rounded font-mono-tabular"
+                              />
+                            </span>
+                            <span className="hidden print:inline">{rVal || ''}</span>
+                          </td>
+                          <td className="border border-slate-800 py-2 px-2"></td>
+                        </tr>
+                      );
+                    })
+                  )}
+                  {registeredOutwardRows.length > 0 && (
+                    <tr className="bg-slate-100 font-extrabold">
+                      <td className="border border-slate-800 py-2 px-2 text-center" colSpan={3}>
+                        මුළු එකතුව / TOTAL ({registeredOutwardRows.length})
+                      </td>
+                      <td className="border border-slate-800 py-2 px-2 text-right font-mono-tabular">
+                        {registeredOutwardRows.reduce((s, r) => {
+                          const v = regEdits[r.id]?.weight ?? r.fields?.weightGrams ?? '0';
+                          return s + (Number(v) || 0);
+                        }, 0)}{' '}
+                        g
+                      </td>
+                      <td className="border border-slate-800 py-2 px-2 text-right font-mono-tabular">
+                        Rs.{' '}
+                        {registeredOutwardRows
+                          .reduce((s, r) => {
+                            const v = regEdits[r.id]?.fee ?? r.fields?.postageFeeRs ?? '0';
+                            return s + (Number(v) || 0);
+                          }, 0)
+                          .toFixed(2)}
+                      </td>
+                      <td className="border border-slate-800 py-2 px-2" colSpan={2}></td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+
+              <div className="grid grid-cols-3 gap-6 pt-10 text-xs text-center">
+                <div>
+                  <div className="border-t border-slate-700 pt-1.5 font-semibold">
+                    භාරදුන් නිලධාරී / Dispatching Post Officer
+                    <div className="text-[11px] font-normal text-slate-600 mt-0.5">{currentOfficerName}</div>
+                  </div>
+                </div>
+                <div>
+                  <div className="border-t border-slate-700 pt-1.5 font-semibold">
+                    පරීක්ෂා කළේ / Checked By (AO)
+                  </div>
+                </div>
+                <div>
+                  <div className="border-t border-slate-700 pt-1.5 font-semibold">
+                    තැපැල් කාර්යාලයේ භාරගත් නිලධාරී අත්සන සහ මුද්‍රාව
+                    <div className="text-[11px] font-normal text-slate-600 mt-0.5">Post Office Receiving Officer Signature & Official Stamp</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

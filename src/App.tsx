@@ -143,6 +143,7 @@ import {
   listLeaveEscalations,
   DashboardLeaveAlertItem,
   listOfficeDirectory,
+  listOfficeFieldDutiesForAlerts,
   listOfficeLeaveRequestsForAlerts,
   listOfficerProgress,
   listSectionSchemas,
@@ -214,6 +215,7 @@ import {
   StaffUpdatePayload,
 } from './components/BranchAccessManager';
 import { AccessibilityToolbar } from './components/AccessibilityToolbar';
+import { VoiceInputAssistant } from './components/VoiceInputAssistant';
 import { BirthdayWishCard } from './components/BirthdayWishCard';
 import { AnnualMeetingScheduleCard } from './components/AnnualMeetingScheduleCard';
 import {
@@ -708,29 +710,32 @@ function WorkspaceApp() {
         // Release initial shell immediately while Phase 2 syncs operational records in parallel
         setLoadingData(false);
 
-        // Non-blocking leave alerts fetch
-        fetchLiveGoogleSheetLeaveAlerts({
-          officeId: resolved.officeId,
-          scriptUrl: resolvedLeaveUrl,
-          portalUid: activeUid,
-          portalNic: resolved.staffProfile?.nic || '',
-          portalEmail: activeEmail,
-          isPortalSuperAdmin: resolved.isSuperAdmin || resolved.effectiveRole === 'super_admin',
-          getFirebaseIdToken: () =>
-            auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
-        })
-          .then(async (sheetAlerts) => {
+        // Non-blocking leave + field duty alerts fetch
+        Promise.all([
+          fetchLiveGoogleSheetLeaveAlerts({
+            officeId: resolved.officeId,
+            scriptUrl: resolvedLeaveUrl,
+            portalUid: activeUid,
+            portalNic: resolved.staffProfile?.nic || '',
+            portalEmail: activeEmail,
+            isPortalSuperAdmin: resolved.isSuperAdmin || resolved.effectiveRole === 'super_admin',
+            getFirebaseIdToken: () =>
+              auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
+          }).catch(() => ({ source: 'none' as const, items: [] as DashboardLeaveAlertItem[] })),
+          listOfficeFieldDutiesForAlerts(resolved).catch(() => [] as DashboardLeaveAlertItem[]),
+        ])
+          .then(async ([sheetAlerts, fdAlerts]) => {
             if (activeUid && auth.currentUser?.uid !== activeUid) return;
+            let baseItems: DashboardLeaveAlertItem[] = [];
             if (sheetAlerts.source === 'google_sheet') {
-              setLeaveAlertItems(sheetAlerts.items);
+              baseItems = sheetAlerts.items;
             } else if (sheetAlerts.source === 'none') {
-              const fsAlerts = await listOfficeLeaveRequestsForAlerts(resolved).catch(() => []);
-              if (!activeUid || auth.currentUser?.uid === activeUid) {
-                setLeaveAlertItems(fsAlerts);
-              }
-            } else {
-              setLeaveAlertItems([]);
+              baseItems = await listOfficeLeaveRequestsForAlerts(resolved).catch(() => []);
             }
+            if (activeUid && auth.currentUser?.uid !== activeUid) return;
+            const seen = new Set(baseItems.map((i) => i.id));
+            const merged = [...baseItems, ...fdAlerts.filter((fd) => !seen.has(fd.id))];
+            setLeaveAlertItems(merged);
           })
           .catch(() => {
             if (!activeUid || auth.currentUser?.uid === activeUid) {
@@ -984,31 +989,38 @@ function WorkspaceApp() {
     lastLeaveAlertsSyncRef.current = { key, ts: now };
     let cancelled = false;
     if (!resolvedLeaveUrl) {
-      listOfficeLeaveRequestsForAlerts(identity)
-        .then((fsAlerts) => {
+      Promise.all([
+        listOfficeLeaveRequestsForAlerts(identity).catch(() => [] as DashboardLeaveAlertItem[]),
+        listOfficeFieldDutiesForAlerts(identity).catch(() => [] as DashboardLeaveAlertItem[]),
+      ])
+        .then(([fsAlerts, fdAlerts]) => {
           if (cancelled || auth.currentUser?.uid !== user.uid) return;
-          setLeaveAlertItems(fsAlerts);
+          const seen = new Set(fsAlerts.map((i) => i.id));
+          setLeaveAlertItems([...fsAlerts, ...fdAlerts.filter((fd) => !seen.has(fd.id))]);
         })
         .catch(() => undefined);
       return () => {
         cancelled = true;
       };
     }
-    fetchLiveGoogleSheetLeaveAlerts({
-      officeId: identity.officeId,
-      scriptUrl: resolvedLeaveUrl,
-      portalUid: user.uid,
-      portalNic: identity.staffProfile?.nic || '',
-      portalEmail: user.email || identity.staffProfile?.email || '',
-      isPortalSuperAdmin: identity.isSuperAdmin || identity.effectiveRole === 'super_admin',
-      getFirebaseIdToken: () =>
-        auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
-    })
-      .then((res) => {
+    Promise.all([
+      fetchLiveGoogleSheetLeaveAlerts({
+        officeId: identity.officeId,
+        scriptUrl: resolvedLeaveUrl,
+        portalUid: user.uid,
+        portalNic: identity.staffProfile?.nic || '',
+        portalEmail: user.email || identity.staffProfile?.email || '',
+        isPortalSuperAdmin: identity.isSuperAdmin || identity.effectiveRole === 'super_admin',
+        getFirebaseIdToken: () =>
+          auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
+      }).catch(() => ({ source: 'none' as const, items: [] as DashboardLeaveAlertItem[] })),
+      listOfficeFieldDutiesForAlerts(identity).catch(() => [] as DashboardLeaveAlertItem[]),
+    ])
+      .then(([res, fdAlerts]) => {
         if (cancelled || auth.currentUser?.uid !== user.uid) return;
-        if (res.source === 'google_sheet') {
-          setLeaveAlertItems(res.items);
-        }
+        const base = res.source === 'google_sheet' ? res.items : [];
+        const seen = new Set(base.map((i) => i.id));
+        setLeaveAlertItems([...base, ...fdAlerts.filter((fd) => !seen.has(fd.id))]);
       })
       .catch(() => undefined);
     return () => {
@@ -1361,6 +1373,7 @@ function WorkspaceApp() {
         </main>
         <PWAInstallButton lang={lang} variant="floating" />
         <OfflineIndicator lang={lang} />
+        <VoiceInputAssistant lang={lang} />
       </div>
     );
   }
@@ -1395,6 +1408,7 @@ function WorkspaceApp() {
           </Suspense>
           <PWAInstallButton lang={lang} variant="floating" />
           <OfflineIndicator lang={lang} />
+          <VoiceInputAssistant lang={lang} />
           <Suspense fallback={null}>
             <HelpChatbotWidget
               lang={lang}
@@ -1443,6 +1457,7 @@ function WorkspaceApp() {
         />
         <PWAInstallButton lang={lang} variant="floating" />
         <OfflineIndicator lang={lang} />
+        <VoiceInputAssistant lang={lang} />
         <Suspense fallback={null}>
           <HelpChatbotWidget
             lang={lang}
@@ -2476,6 +2491,7 @@ function WorkspaceApp() {
     return (
       <div className="relative min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950">
         <OfflineIndicator lang={lang} />
+        <VoiceInputAssistant lang={lang} />
         <div className="no-print h-10 px-4 bg-purple-950 dark:bg-slate-900 border-b border-white/10 flex items-center justify-between text-xs text-white shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <a
@@ -4735,6 +4751,7 @@ function WorkspaceApp() {
         </div>
       )}
       <OfflineIndicator lang={lang} />
+      <VoiceInputAssistant lang={lang} />
     </div>
   );
 }
