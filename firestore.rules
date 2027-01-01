@@ -137,8 +137,13 @@ service cloud.firestore {
       return isActiveStaff() &&
         data.moduleId == 'post_mail' && (
           data.fields.get('routedOfficerUid', '') == request.auth.uid ||
-          (data.fields.get('routedBranch', '') in staffDoc().get('assignedBranches', [])) ||
-          (data.fields.get('routedBranch', '') == 'SOCIAL' && staffDoc().get('assignedSections', []).size() > 0)
+          (
+            data.fields.get('routedOfficerUid', '') == '' &&
+            staffDoc().role in ['section_head', 'branch_staff_officer'] && (
+              (data.fields.get('routedBranch', '') in staffDoc().get('assignedBranches', [])) ||
+              (data.fields.get('routedBranch', '') == 'SOCIAL' && staffDoc().get('assignedSections', []).size() > 0)
+            )
+          )
         );
     }
 
@@ -611,7 +616,7 @@ service cloud.firestore {
         optStr(data, 'linkedSourceTitle', 200) &&
         reqStr(data, 'divisionName', 1, 120) &&
         reqStr(data, 'titleOrItem', 1, 200) &&
-        data.fields is map && data.fields.keys().size() <= 40 &&
+        data.fields is map && data.fields.keys().size() <= 60 &&
         data.status in ['draft', 'submitted', 'approved', 'final'] &&
         optStr(data, 'officeId', 64) &&
         optStr(data, 'districtId', 64) &&
@@ -2086,7 +2091,11 @@ service cloud.firestore {
 
       allow create: if isValidId(planId) &&
         isValidGovernancePlan(incoming()) &&
-        (canWriteGovernanceModule(incoming().moduleId) || (incoming().moduleId == 'maintenance' && isActiveStaff())) &&
+        (
+          canWriteGovernanceModule(incoming().moduleId) ||
+          (incoming().moduleId == 'maintenance' && isActiveStaff()) ||
+          (incoming().moduleId == 'post_mail' && incoming().subCategory == 'outward' && isActiveStaff())
+        ) &&
         incoming().submittedByUid == request.auth.uid &&
         incoming().updatedByUid == request.auth.uid &&
         incoming().createdAt == request.time &&

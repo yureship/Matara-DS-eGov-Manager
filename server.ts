@@ -601,6 +601,85 @@ Rules:
     }
   });
 
+  app.post('/api/ai/transcribe', express.json({ limit: '10mb' }), async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        return res.status(503).json({
+          error: 'Voice transcription service is not configured on the server.',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        audioBase64?: string;
+        mimeType?: string;
+        speechLang?: 'si-LK' | 'en-US' | 'ta-LK';
+      };
+
+      const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+      const cleanBase64 = rawBase64.replace(/^data:audio\/[a-zA-Z0-9.+-]+;base64,/, '');
+      if (!cleanBase64 || cleanBase64.length < 32) {
+        return res.status(400).json({ error: 'Audio recording payload is required.' });
+      }
+      if (cleanBase64.length > 9_000_000) {
+        return res.status(413).json({ error: 'Audio clip is too large. Please keep recordings short.' });
+      }
+
+      const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+      const allowedMime = /^audio\/(webm|ogg|mp4|mpeg|mp3|wav|aac|flac)(;.*)?$/.test(rawMime)
+        ? rawMime.split(';')[0]
+        : 'audio/webm';
+
+      const speechLang =
+        body.speechLang === 'en-US' || body.speechLang === 'ta-LK' ? body.speechLang : 'si-LK';
+      const langHint =
+        speechLang === 'si-LK'
+          ? 'Sinhala (Sri Lanka, Unicode Sinhala script; keep English official codes, numbers, and proper nouns intact if spoken)'
+          : speechLang === 'ta-LK'
+            ? 'Tamil (Sri Lanka, Unicode Tamil script; keep English official codes and numbers intact if spoken)'
+            : 'English';
+
+      const audioAi = getAudioAiClient(apiKey);
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            data: cleanBase64,
+            mime_type: allowedMime,
+          },
+          {
+            type: 'text',
+            text:
+              `Transcribe this spoken dictation accurately into ${langHint}. ` +
+              'Return ONLY the transcribed text ready to type into a form field, with no commentary, quotes, or timestamps. ' +
+              'If no clear speech is audible, return an empty string.',
+          },
+        ],
+        store: false,
+      });
+
+      const text = (interaction.output_text || '').trim();
+      return res.json({ text, language: speechLang });
+    } catch (err) {
+      console.error('[AI Transcribe Error]', err);
+      const errMsg = err instanceof Error ? err.message : String(err || '');
+      const status =
+        typeof (err as { status?: number })?.status === 'number'
+          ? (err as { status?: number }).status
+          : 0;
+      const busy =
+        status === 503 ||
+        status === 429 ||
+        /high demand|overloaded|unavailable|try again later|temporarily|503|429/i.test(errMsg);
+      return res.status(busy ? 503 : 500).json({
+        error: busy
+          ? 'Voice transcription service is busy right now. Please try again.'
+          : errMsg || 'Unexpected server error during audio transcription.',
+      });
+    }
+  });
+
   app.post('/api/post-mail/scan', express.json({ limit: '16mb' }), async (req, res) => {
     try {
       const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -792,6 +871,128 @@ Extract the following structured fields accurately:
       const message = err instanceof Error ? err.message : 'Failed to scan correspondence.';
       return res.status(500).json({ error: message });
     }
+  });
+
+  app.post('/api/diary/parse-advance-pdf', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (!apiKey) {
+        return res.status(503).json({
+          error: 'GEMINI_API_KEY is not configured on the server.',
+        });
+      }
+
+      const body = (req.body || {}) as {
+        extractedText?: string;
+        monthKey?: string;
+        defaultLocation?: string;
+      };
+      const extractedText = sanitizeText(body.extractedText, 35000);
+      const monthKey = sanitizeText(body.monthKey, 10) || new Date().toISOString().slice(0, 7);
+      const defaultLocation = sanitizeText(body.defaultLocation, 140) || 'Matara Divisional Secretariat';
+
+      if (!extractedText) {
+        return res.status(400).json({ error: 'No PDF text supplied for parsing.' });
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: { 'User-Agent': 'aistudio-build' },
+        },
+      });
+
+      const schema = {
+        type: 'object',
+        properties: {
+          rows: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                date: { type: 'string', description: 'ISO YYYY-MM-DD inside the month or best matching date' },
+                plannedDuty: { type: 'string', description: 'Planned work or field duty description' },
+                plannedLocation: { type: 'string', description: 'GN Division / venue / site' },
+                estimatedKm: { type: 'number', description: 'Estimated distance in KM (0 if not mentioned)' },
+              },
+              required: ['date', 'plannedDuty', 'plannedLocation', 'estimatedKm'],
+            },
+          },
+        },
+        required: ['rows'],
+      };
+
+      const prompt = [
+        `Extract the Monthly Advance Program schedule rows for month ${monthKey} from the following extracted PDF text.`,
+        `Default location if missing: "${defaultLocation}".`,
+        `Convert any dates (e.g. DD/MM/YYYY, YYYY.MM.DD, day numbers like 05 or 12th) into YYYY-MM-DD within ${monthKey} where possible.`,
+        `Keep original language (Sinhala/English/Tamil) of plannedDuty and plannedLocation. Skip blank or header rows.`,
+        `\nExtracted PDF Text:\n${extractedText}`,
+      ].join('\n');
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        input: prompt,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema,
+        },
+        generation_config: {
+          thinking_level: 'low',
+        },
+      });
+
+      const out = interaction.output_text?.trim() || '';
+      if (!out) {
+        return res.status(502).json({ error: 'Empty response from AI parser.' });
+      }
+      const parsed = JSON.parse(out) as {
+        rows?: Array<{
+          date?: string;
+          plannedDuty?: string;
+          plannedLocation?: string;
+          estimatedKm?: number;
+        }>;
+      };
+      const rows = (Array.isArray(parsed.rows) ? parsed.rows : [])
+        .slice(0, 80)
+        .map((r) => ({
+          date: /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '').trim())
+            ? String(r.date).trim()
+            : `${monthKey}-01`,
+          plannedDuty: sanitizeText(r.plannedDuty, 240),
+          plannedLocation: sanitizeText(r.plannedLocation, 140) || defaultLocation,
+          estimatedKm: Math.max(0, Number(r.estimatedKm || 0)),
+        }))
+        .filter((r) => r.plannedDuty.length > 0);
+
+      return res.json({ rows });
+    } catch (err) {
+      console.error('[Advance PDF Parse Error]', err);
+      const message = err instanceof Error ? err.message : 'Failed to parse advance program PDF.';
+      return res.status(500).json({ error: message });
+    }
+  });
+
+  app.get('/MATARA_DS_eGov_Launch_Presentation_SI.pptx', (_req, res) => {
+    const publicPath = path.resolve(__dirname, 'public', 'MATARA_DS_eGov_Launch_Presentation_SI.pptx');
+    const distFilePath = path.resolve(__dirname, 'dist', 'MATARA_DS_eGov_Launch_Presentation_SI.pptx');
+    const targetPath = process.env.NODE_ENV === 'production' ? distFilePath : publicPath;
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="MATARA_DS_eGov_Launch_Presentation_SI.pptx"'
+    );
+    res.sendFile(targetPath, (err) => {
+      if (err && !res.headersSent) {
+        res.status(404).send('Presentation file not found.');
+      }
+    });
   });
 
   if (process.env.NODE_ENV !== 'production') {
