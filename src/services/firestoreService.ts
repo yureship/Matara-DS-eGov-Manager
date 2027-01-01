@@ -1274,6 +1274,7 @@ export async function updateStaffMember(
       | 'displayName'
       | 'designation'
       | 'staffDivision'
+      | 'email'
       | 'officeId'
       | 'districtId'
       | 'officeType'
@@ -1305,6 +1306,7 @@ export async function updateStaffMember(
       | 'canApproveMaintenancePayments'
       | 'canManageHalls'
       | 'canManageHallPayments'
+      | 'canManageTraining'
     >
   >
 ): Promise<void> {
@@ -1323,6 +1325,14 @@ export async function updateStaffMember(
     if (typeof updates.designation === 'string') cleanUpdates.designation = clip(updates.designation, 120);
     if (typeof updates.staffDivision === 'string') {
       cleanUpdates.staffDivision = clip(updates.staffDivision, 120);
+    }
+    if (typeof updates.email === 'string') {
+      const trimmedEmail = updates.email.trim().toLowerCase();
+      if (trimmedEmail.length >= 3) {
+        cleanUpdates.email = clip(trimmedEmail, 200);
+      } else {
+        delete cleanUpdates.email;
+      }
     }
     if (typeof updates.nic === 'string') cleanUpdates.nic = normalizeNic(updates.nic).slice(0, 20);
     if (typeof updates.photoURL === 'string') cleanUpdates.photoURL = clip(updates.photoURL, 15000);

@@ -1,33 +1,38 @@
 import React, { useState } from 'react';
 import {
+  Camera,
   Check,
-  CheckCircle2,
   FolderPlus,
   KeyRound,
   Layers,
-  Plus,
   Shield,
   ShieldCheck,
   Trash2,
+  Upload,
   UserCheck,
   X,
 } from 'lucide-react';
-import { AppLanguage, BranchId, SectionId, StaffMember, StaffRole } from '../types';
+import { AppLanguage, BranchId, SectionId, StaffMember, StaffRole, StaffStatus } from '../types';
 import { StaffUpdatePayload } from './BranchAccessManager';
 import {
   ALL_BRANCH_IDS,
   ALL_SECTION_IDS,
   DS_BRANCHES_8,
+  DS_DIVISIONS,
   isExecutiveRole,
+  isSyntheticNicEmail,
+  normalizeNic,
   SERVICE_SECTIONS_16,
   STAFF_ROLE_LABELS,
 } from '../utils/sriLankaUtils';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
 import { INVENTORY_CATEGORY_CATALOG } from '../utils/officeOpsCatalog';
+import { compressProfileImageToDataUrl } from '../utils/exportAndExcelUtils';
 import { t } from '../utils/i18n';
 
 interface OfficerAccessEditModalProps {
   officer: StaffMember;
+  currentUserUid?: string;
   lang: AppLanguage;
   onClose: () => void;
   onSave: (
@@ -38,14 +43,21 @@ interface OfficerAccessEditModalProps {
 
 export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
   officer,
+  currentUserUid,
   lang,
   onClose,
   onSave,
 }) => {
+  const isSelf = Boolean(currentUserUid && officer.uid === currentUserUid);
+
   const [displayName, setDisplayName] = useState(officer.displayName || '');
+  const [nic, setNic] = useState(officer.nic || '');
   const [designation, setDesignation] = useState(officer.designation || '');
   const [staffDivision, setStaffDivision] = useState(officer.staffDivision || '');
+  const [email, setEmail] = useState(officer.email || '');
+  const [photoURL, setPhotoURL] = useState(officer.photoURL || '');
   const [role, setRole] = useState<StaffRole>(officer.role || 'subject_officer');
+  const [status, setStatus] = useState<StaffStatus>(officer.status || 'active');
   const [assignedBranches, setAssignedBranches] = useState<BranchId[]>([
     ...(officer.assignedBranches || []),
   ]);
@@ -59,7 +71,7 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
   const [adminReportChapters, setAdminReportChapters] = useState<string[]>([
     ...(officer.adminReportChapters || []),
   ]);
-  const [hrPlanBranches, setHrPlanBranches] = useState<string[]>([
+  const [hrPlanBranches] = useState<string[]>([
     ...(officer.hrPlanBranches || []),
   ]);
 
@@ -109,10 +121,16 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
     );
   };
 
-  const toggleHrBranch = (bKey: string) => {
-    setHrPlanBranches((prev) =>
-      prev.includes(bKey) ? prev.filter((b) => b !== bKey) : [...prev, bKey]
-    );
+  const handlePhotoUpload = async (file: File) => {
+    try {
+      const compressed = await compressProfileImageToDataUrl(file);
+      setPhotoURL(compressed);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to process photo.',
+      });
+    }
   };
 
   const handleAddCustomSubject = (e: React.FormEvent) => {
@@ -136,12 +154,39 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
     setBusy(true);
     setFeedback(null);
     try {
+      const cleanName = displayName.trim();
+      const cleanDesig = designation.trim();
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanName || !cleanDesig) {
+        throw new Error(
+          t(
+            lang,
+            'නිලධාරියාගේ නම සහ තනතුර අනිවාර්ය වේ.',
+            'Officer Name and Designation are required.',
+            'பெயர் மற்றும் பதவி தேவை.'
+          )
+        );
+      }
+      if (cleanEmail && cleanEmail.length < 3) {
+        throw new Error(
+          t(
+            lang,
+            'වලංගු Email ලිපිනයක් ඇතුළත් කරන්න.',
+            'Please enter a valid email address.',
+            'சரியான மின்னஞ்சலை உள்ளிடவும்.'
+          )
+        );
+      }
+
       const isExec = isExecutiveRole(role);
       const updates: StaffUpdatePayload & { adminReportChapters?: string[] } = {
-        displayName: displayName.trim() || officer.displayName,
-        designation: designation.trim() || officer.designation,
-        staffDivision: staffDivision.trim() || officer.staffDivision,
-        role,
+        displayName: cleanName,
+        nic: normalizeNic(nic),
+        designation: cleanDesig,
+        staffDivision: staffDivision.trim(),
+        ...(cleanEmail && cleanEmail !== (officer.email || '').toLowerCase() ? { email: cleanEmail } : {}),
+        photoURL: photoURL.trim(),
+        ...(isSelf ? {} : { role, status }),
         assignedBranches: isExec ? ALL_BRANCH_IDS : assignedBranches,
         assignedSections: isExec ? ALL_SECTION_IDS : assignedSections,
         customOfficerSubjects: customSubjects,
@@ -169,14 +214,14 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
         type: 'ok',
         text: t(
           lang,
-          'නිලධාරී විෂයයන් හා ප්‍රවේශ සාර්ථකව යාවත්කාලීන කරන ලදී.',
-          'Officer subjects and access permissions updated successfully.',
-          'உத்தியோகத்தர் அணுகல் புதுப்பிக்கப்பட்டது.'
+          'නිලධාරී පැතිකඩ තොරතුරු හා ප්‍රවේශ අවසර සාර්ථකව යාවත්කාලීන කරන ලදී.',
+          'Officer profile and access permissions updated successfully.',
+          'உத்தியோகத்தர் விவரம் மற்றும் அணுகல் புதுப்பிக்கப்பட்டது.'
         ),
       });
       setTimeout(() => {
         onClose();
-      }, 1000);
+      }, 900);
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -187,16 +232,20 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
     }
   };
 
+  const divisionListId = `edit-modal-divisions-${officer.uid}`;
+  const isSyntheticAuth = isSyntheticNicEmail(officer.email);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm no-print">
       <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[92vh] overflow-y-auto space-y-5">
         {/* Modal Header */}
         <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-3">
-            {officer.photoURL ? (
+            {photoURL ? (
               <img
-                src={officer.photoURL}
-                alt={officer.displayName}
+                src={photoURL}
+                alt={displayName || officer.displayName}
+                referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
               />
             ) : (
@@ -205,14 +254,15 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
               </div>
             )}
             <div>
-              <h3 className="text-base font-extrabold text-slate-950 dark:text-white flex items-center gap-2">
-                <span>{officer.displayName}</span>
+              <h3 className="text-base font-extrabold text-slate-950 dark:text-white flex flex-wrap items-center gap-2">
+                <span>{displayName || officer.displayName}</span>
                 <span className="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-900/60 text-purple-900 dark:text-purple-200 text-[11px] font-bold">
-                  {STAFF_ROLE_LABELS[officer.role]?.[lang] || officer.role}
+                  {STAFF_ROLE_LABELS[role]?.[lang] || role}
                 </span>
               </h3>
               <p className="text-xs text-slate-500">
-                NIC: <span className="font-mono-tabular font-bold">{officer.nic || 'N/A'}</span> · {officer.email}
+                NIC: <span className="font-mono-tabular font-bold">{nic || 'N/A'}</span> ·{' '}
+                {isSyntheticNicEmail(email) ? 'NIC Password Account' : email || officer.email}
               </p>
             </div>
           </div>
@@ -238,74 +288,187 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* Section 1: Designation, Division, Role */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                {t(lang, 'පෙන්වන නම (Display Name)', 'Display Name', 'பெயர்')}
-              </label>
-              <input
-                type="text"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white"
-              />
+          {/* Section 1: Officer Profile Details (Name, NIC, Designation, Division, Email, Photo, Role, Status) */}
+          <div className="space-y-3 p-3.5 rounded-2xl bg-purple-50/60 dark:bg-purple-950/25 border border-purple-200 dark:border-purple-800/60">
+            <span className="font-extrabold text-xs text-purple-950 dark:text-purple-100 flex items-center gap-1.5">
+              <Camera className="w-4 h-4 text-purple-600 dark:text-purple-300" />
+              {t(
+                lang,
+                'නිලධාරී පැතිකඩ තොරතුරු (Name, NIC, Designation, Division & Photo)',
+                'Officer Profile Details (Name, NIC, Designation, Division & Photo)',
+                'உத்தியோகத்தர் சுயவிவர விவரங்கள்'
+              )}
+            </span>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="sm:col-span-2 lg:col-span-2">
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'නිලධාරියාගේ සම්පූර්ණ නම *', 'Officer Full Name *', 'முழுப் பெயர் *')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'ජා.හැ. අංකය (NIC No.)', 'NIC Number', 'தேசிய அடையாள அட்டை எண்')}
+                </label>
+                <input
+                  type="text"
+                  value={nic}
+                  onChange={(e) => setNic(e.target.value)}
+                  placeholder="199012345678 / 901234567V"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono-tabular font-semibold text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'තනතුර (Designation) *', 'Designation *', 'பதவி *')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={designation}
+                  onChange={(e) => setDesignation(e.target.value)}
+                  placeholder="උදා: සංවර්ධන නිලධාරී"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'අයත් කාර්යාල අංශය (Staff Division)', 'Staff Division / Branch', 'பிரிவு')}
+                </label>
+                <input
+                  type="text"
+                  list={divisionListId}
+                  value={staffDivision}
+                  onChange={(e) => setStaffDivision(e.target.value)}
+                  placeholder="උදා: ආයතන අංශය (Establishments)"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                />
+                <datalist id={divisionListId}>
+                  {DS_DIVISIONS.map((div) => (
+                    <option key={div} value={div} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'විද්‍යුත් තැපෑල (Email)', 'Email Address', 'மின்னஞ்சல்')}
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="officer@gov.lk"
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'පද්ධති භූමිකාව (System Role)', 'System Role', 'பங்கு')}
+                </label>
+                <select
+                  value={role === 'officer' ? 'subject_officer' : role}
+                  disabled={isSelf}
+                  onChange={(e) => setRole(e.target.value as StaffRole)}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-purple-700 dark:text-purple-300 disabled:opacity-60"
+                >
+                  <option value="subject_officer">Subject Officer (විෂය නිලධාරී)</option>
+                  <option value="records_officer">Records Officer (ලේඛන නිලධාරී)</option>
+                  <option value="branch_staff_officer">Branch Staff Officer (මණ්ඩලික නිලධාරී)</option>
+                  <option value="section_head">Section Head (අංශ ප්‍රධානී)</option>
+                  <option value="administrative_officer">Administrative Officer (පරිපාලන නිලධාරී)</option>
+                  <option value="assistant_ds">Assistant DS (සහකාර ප්‍රාදේශීය ලේකම්)</option>
+                  <option value="divisional_secretary">Divisional Secretary (ප්‍රාදේශීය ලේකම්)</option>
+                  <option value="district_admin">District Admin (දිස්ත්‍රික් පරිපාලක)</option>
+                  <option value="district_secretary">District Secretary (දිස්ත්‍රික් ලේකම්)</option>
+                  <option value="system_admin">System Admin (පද්ධති පරිපාලක)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'ගිණුම් තත්ත්වය (Account Status)', 'Account Status', 'கணக்கு நிலை')}
+                </label>
+                <select
+                  value={status}
+                  disabled={isSelf}
+                  onChange={(e) => setStatus(e.target.value as StaffStatus)}
+                  className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white disabled:opacity-60"
+                >
+                  <option value="active">Active (සක්‍රීය)</option>
+                  <option value="pending">Pending (පොරොත්තු)</option>
+                  <option value="suspended">Suspended (අත්හිටුවා ඇත)</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
+                  {t(lang, 'පැතිකඩ ඡායාරූපය (Profile Photo)', 'Profile Photo Upload / URL', 'சுயவிவரப் படம்')}
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'ඡායාරූපය තෝරන්න', 'Upload Photo', 'படம் பதிவேற்று')}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handlePhotoUpload(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={photoURL}
+                    onChange={(e) => setPhotoURL(e.target.value)}
+                    placeholder="https://... (විකල්ප ඡායාරූප සබැඳිය)"
+                    className="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                  />
+                  {photoURL && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoURL('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'ඉවත් කරන්න', 'Clear', 'நீக்கு')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
-            <div>
-              <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                {t(lang, 'තනතුර (Designation) *', 'Designation *', 'பதவி *')}
-              </label>
-              <input
-                type="text"
-                required
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
-                placeholder="උදා: සංවර්ධන නිලධාරී"
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-                {t(lang, 'භූමිකාව (System Role)', 'System Role', 'பங்கு')}
-              </label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as StaffRole)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-purple-700 dark:text-purple-300"
-              >
-                <option value="subject_officer">Subject Officer (විෂය නිලධාරී)</option>
-                <option value="records_officer">Records Officer (ලේඛන නිලධාරී)</option>
-                <option value="section_head">Section Head (අංශ ප්‍රධානී)</option>
-                <option value="branch_staff_officer">Branch Staff Officer (මණ්ඩලික නිලධාරී)</option>
-                <option value="administrative_officer">Administrative Officer (පරිපාලන නිලධාරී)</option>
-                <option value="assistant_ds">Assistant DS (සහකාර ප්‍රාදේශීය ලේකම්)</option>
-                <option value="divisional_secretary">Divisional Secretary (ප්‍රාදේශීය ලේකම්)</option>
-                <option value="system_admin">System Admin (පද්ධති පරිපාලක)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-bold text-slate-800 dark:text-slate-200 mb-1">
-              {t(lang, 'අයත් කාර්යාල අංශය (Staff Division)', 'Staff Division', 'பிரிவு')}
-            </label>
-            <input
-              type="text"
-              value={staffDivision}
-              onChange={(e) => setStaffDivision(e.target.value)}
-              placeholder="උදා: 06. ඉඩම් අංශය (Land Division) / සමාජ සේවා අංශය"
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
-            />
+            {isSyntheticAuth && (
+              <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3 py-2">
+                {t(
+                  lang,
+                  'සටහන: මෙහි NIC අංකය වෙනස් කළ විට නිලධාරි ලේඛන, හැඳුනුම්පත් සහ නිවාඩු/රාජකාරි වාර්තා සියල්ලේම NIC යාවත්කාලීන වේ. (Login පිවිසුම සඳහා මුලින් ගිණුම සෑදූ NIC අංකයම වලංගු වේ.)',
+                  'Note: Updating NIC here updates all officer records, QR IDs, and reports. Initial Firebase Auth login credential remains tied to the provisioned login ID.',
+                  'குறிப்பு: NIC எண் அனைத்து அறிக்கைகளிலும் புதுப்பிக்கப்படும்.'
+                )}
+              </p>
+            )}
           </div>
 
           {/* Section 2: Core Branches (B01 - B08) */}
           <div className="space-y-2 p-3 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
             <span className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
               <Layers className="w-4 h-4 text-purple-600" />
-              {t(lang, 'ප්‍රධාන කාර්යාල අංශ ප්‍රවේශය (Core DS Branches 01–08)', 'Core DS Branches (01–08)', 'பிரதான பிரிவுகள்')}
+              {t(lang, 'ප්‍රධාන කාර්යාල අංශ ප්‍රවේශය (Core DS Branches 01–09)', 'Core DS Branches (01–09)', 'பிரதான பிரிவுகள்')}
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {DS_BRANCHES_8.map((b) => {
@@ -374,6 +537,12 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
                 type="text"
                 value={newCustomSubject}
                 onChange={(e) => setNewCustomSubject(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomSubject(e);
+                  }
+                }}
                 placeholder="උදා: ජ්‍යෙෂ්ඨ පුරවැසි දීමනා, ළමා සුරැකුම්, පරිසර නියාමන..."
                 className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs"
               />

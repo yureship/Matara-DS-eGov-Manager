@@ -395,7 +395,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
   // Comparative Performance Matrix across Officers (Subject Officers vs Records Officers)
   const visibleOfficers = useMemo(() => {
     const active = staffMembers.filter((m) => m.status === 'active');
-    const scoped = isExecutiveOversight
+    const scoped = (isExecutiveOversight || canManageStaff)
       ? active
       : active.filter(
           (m) =>
@@ -1083,7 +1083,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
                   {canManageStaff && (
                     <div className="flex items-center justify-between pt-1 border-t border-emerald-900/10 dark:border-emerald-400/15">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white text-[10px] font-bold shadow-xs transition-colors">
-                        ⚙️ {t(lang, 'ප්‍රවේශ හා විෂය සංස්කරණය', 'Edit Access & Subjects', 'அணுகல்/விடய திருத்தம்')}
+                        ✏️ {t(lang, 'පැතිකඩ / ප්‍රවේශ සංස්කරණය', 'Edit Profile & Access', 'சுயவிவரம்/அணுகல் திருத்தம்')}
                       </span>
                       {officer.nic && (
                         <span className="text-[10px] font-mono font-medium text-emerald-900/70 dark:text-emerald-300">
@@ -2140,6 +2140,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
       {editingOfficer && canManageStaff && onUpdateStaff && (
         <OfficerAccessEditModal
           officer={editingOfficer}
+          currentUserUid={currentUserUid}
           lang={lang}
           onClose={() => setEditingOfficer(null)}
           onSave={async (uid, updates) => {

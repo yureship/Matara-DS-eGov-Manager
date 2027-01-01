@@ -48,6 +48,8 @@ export type StaffUpdatePayload = Partial<
     | 'displayName'
     | 'designation'
     | 'nic'
+    | 'email'
+    | 'photoURL'
     | 'role'
     | 'officeId'
     | 'districtId'

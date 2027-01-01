@@ -1618,13 +1618,29 @@ function WorkspaceApp() {
     updates: StaffUpdatePayload & { adminReportChapters?: string[] }
   ) => {
     await updateStaffMember(uid, updates);
+    if (uid === user?.uid) {
+      setIdentity((prev) =>
+        prev && prev.staffProfile
+          ? { ...prev, staffProfile: { ...prev.staffProfile, ...updates } }
+          : prev
+      );
+    }
+    const profileFields = [
+      updates.displayName ? `name=${updates.displayName}` : '',
+      updates.nic !== undefined ? `nic=${updates.nic || '-'}` : '',
+      updates.designation ? `designation=${updates.designation}` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
     await logAuditAction({
       user,
       identity,
       action: 'UPDATE_OFFICER_ACCESS',
       targetType: 'staff',
       targetId: uid,
-      details: `Updated officer permissions/sections`,
+      details: profileFields
+        ? `Updated officer profile/access (${profileFields})`
+        : `Updated officer permissions/sections`,
     });
     await refreshStaffOnly();
   };

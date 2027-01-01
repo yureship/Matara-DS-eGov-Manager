@@ -15,6 +15,7 @@ import {
   Filter,
   KeyRound,
   Mail,
+  Pencil,
   Save,
   Search,
   Settings,
@@ -68,6 +69,7 @@ import {
 import { t } from '../utils/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
 import { OfficeOnboardingPanel } from './OfficeOnboardingPanel';
+import { OfficerAccessEditModal } from './OfficerAccessEditModal';
 
 interface AccessControlPanelProps {
   currentUserUid: string;
@@ -84,6 +86,7 @@ interface AccessControlPanelProps {
         | 'displayName'
         | 'designation'
         | 'staffDivision'
+        | 'email'
         | 'nic'
         | 'photoURL'
         | 'role'
@@ -110,6 +113,7 @@ interface AccessControlPanelProps {
         | 'canEnterPostMail'
         | 'canHandleMaintenancePayments'
         | 'canApproveMaintenancePayments'
+        | 'canManageTraining'
       >
     >
   ) => Promise<void>;
@@ -246,13 +250,15 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   // Section Head nomination search per branch
   const [headSearchByBranch, setHeadSearchByBranch] = useState<Record<string, string>>({});
 
-  // Edit officer profile (Name, Designation, Division, NIC, Photo)
+  // Edit officer profile (Name, Designation, Division, NIC, Email, Photo)
   const [editingProfileUid, setEditingProfileUid] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editDesignation, setEditDesignation] = useState('');
   const [editDivision, setEditDivision] = useState<string>(DS_DIVISIONS[0]);
   const [editNic, setEditNic] = useState('');
+  const [editEmail, setEditEmail] = useState('');
   const [editPhoto, setEditPhoto] = useState('');
+  const [modalEditOfficer, setModalEditOfficer] = useState<StaffMember | null>(null);
 
   // Expand sections & Admin Report chapters matrix per officer
   const [expandedStaffSections, setExpandedStaffSections] = useState<Record<string, SectionId | null>>({});
@@ -764,27 +770,33 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
 
   const startEditProfile = (staff: StaffMember) => {
     setEditingProfileUid(staff.uid);
-    setEditName(staff.displayName);
-    setEditDesignation(staff.designation);
+    setEditName(staff.displayName || '');
+    setEditDesignation(staff.designation || '');
     setEditDivision(staff.staffDivision || DS_DIVISIONS[0]);
     setEditNic(staff.nic || '');
+    setEditEmail(staff.email || '');
     setEditPhoto(staff.photoURL || '');
   };
 
-  const saveEditProfile = async (uid: string) => {
+  const saveEditProfile = async (staff: StaffMember) => {
+    const uid = staff.uid;
     setBusyId(uid);
     try {
+      const trimmedEmail = editEmail.trim().toLowerCase();
       await onUpdateStaff(uid, {
-        displayName: editName.trim() || 'Officer',
-        designation: editDesignation.trim() || 'Subject Officer',
+        displayName: editName.trim() || staff.displayName || 'Officer',
+        designation: editDesignation.trim() || staff.designation || 'Subject Officer',
         staffDivision: editDivision.trim() || DS_DIVISIONS[0],
-        nic: editNic.trim(),
+        nic: normalizeNic(editNic),
+        ...(trimmedEmail.length >= 3 && trimmedEmail !== (staff.email || '').toLowerCase()
+          ? { email: trimmedEmail }
+          : {}),
         photoURL: editPhoto.trim(),
       });
       setEditingProfileUid(null);
       setToast({
         type: 'ok',
-        text: t(lang, 'නිලධාරී තොරතුරු යාවත්කාලීන කරන ලදී.', 'Officer profile updated.', 'உத்தியோகத்தர் விவரம் புதுப்பிக்கப்பட்டது.'),
+        text: t(lang, 'නිලධාරී පැතිකඩ තොරතුරු යාවත්කාලීන කරන ලදී.', 'Officer profile updated.', 'உத்தியோகத்தர் விவரம் புதுப்பிக்கப்பட்டது.'),
       });
     } catch (err) {
       setToast({
@@ -2205,10 +2217,19 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => (isEditingProf ? setEditingProfileUid(null) : startEditProfile(staff))}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-emerald-950/80 border border-emerald-900/15 dark:border-emerald-400/20 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/70 border border-purple-300 dark:border-purple-700 text-xs font-bold text-purple-900 dark:text-purple-100 hover:bg-purple-100 cursor-pointer"
                     >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>{t(lang, 'ඡායාරූප/NIC', 'Photo/NIC', 'படம்/NIC')}</span>
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'පැතිකඩ සංස්කරණය', 'Edit Profile', 'சுயவிவரம் திருத்து')}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalEditOfficer(staff)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-emerald-950/80 border border-emerald-900/15 dark:border-emerald-400/20 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-50 cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'සම්පූර්ණ', 'Full Edit', 'முழு திருத்தம்')}</span>
                     </button>
 
                     {canResetViaEmail && (
@@ -2290,80 +2311,118 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Inline Edit Name / Designation / Division / NIC / Photo */}
+                {/* Inline Edit Name / Designation / Division / NIC / Email / Photo */}
                 {isEditingProf && (
-                  <div className="rounded-xl bg-white/80 dark:bg-emerald-950/60 border border-emerald-900/12 dark:border-emerald-400/20 p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-emerald-900/75 dark:text-emerald-200 mb-1">
-                        {t(lang, 'නම', 'Name', 'பெயர்')}
-                      </label>
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-emerald-900/75 dark:text-emerald-200 mb-1">
-                        {t(lang, 'තනතුර', 'Designation', 'பதவி')}
-                      </label>
-                      <input
-                        type="text"
-                        value={editDesignation}
-                        onChange={(e) => setEditDesignation(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-emerald-900/75 dark:text-emerald-200 mb-1">
-                        {t(lang, 'කාර්යාල අංශය', 'Division', 'பிரிவு')}
-                      </label>
-                      <select
-                        value={editDivision}
-                        onChange={(e) => setEditDivision(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50"
-                      >
-                        {DS_DIVISIONS.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-emerald-900/75 dark:text-emerald-200 mb-1">
-                        {t(lang, 'ජා.හැ.අංකය (NIC)', 'NIC Number', 'NIC எண்')}
-                      </label>
-                      <input
-                        type="text"
-                        value={editNic}
-                        onChange={(e) => setEditNic(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50 font-mono-tabular"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900/10 dark:bg-emerald-800/50 text-emerald-950 dark:text-emerald-100 text-[11px] font-semibold cursor-pointer shrink-0">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{t(lang, 'Photo', 'Photo', 'படம்')}</span>
+                  <div className="rounded-xl bg-white/90 dark:bg-emerald-950/70 border border-purple-300 dark:border-purple-700 p-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                          {t(lang, 'නිලධාරියාගේ නම *', 'Full Name *', 'பெயர் *')}
+                        </label>
                         <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            if (f) handlePhotoFileUpload(f, setEditPhoto);
-                          }}
+                          type="text"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/20 dark:border-emerald-400/25 bg-white dark:bg-emerald-950 text-xs font-semibold text-emerald-950 dark:text-emerald-50"
                         />
-                      </label>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                          {t(lang, 'ජා.හැ.අංකය (NIC)', 'NIC Number', 'NIC எண்')}
+                        </label>
+                        <input
+                          type="text"
+                          value={editNic}
+                          onChange={(e) => setEditNic(e.target.value)}
+                          placeholder="199012345678 / 901234567V"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/20 dark:border-emerald-400/25 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50 font-mono-tabular"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                          {t(lang, 'තනතුර (Designation) *', 'Designation *', 'பதவி *')}
+                        </label>
+                        <input
+                          type="text"
+                          value={editDesignation}
+                          onChange={(e) => setEditDesignation(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/20 dark:border-emerald-400/25 bg-white dark:bg-emerald-950 text-xs font-semibold text-emerald-950 dark:text-emerald-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                          {t(lang, 'කාර්යාල අංශය (Division)', 'Staff Division', 'பிரிவு')}
+                        </label>
+                        <input
+                          type="text"
+                          list={`inline-divisions-${staff.uid}`}
+                          value={editDivision}
+                          onChange={(e) => setEditDivision(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/20 dark:border-emerald-400/25 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50"
+                        />
+                        <datalist id={`inline-divisions-${staff.uid}`}>
+                          {DS_DIVISIONS.map((d) => (
+                            <option key={d} value={d} />
+                          ))}
+                        </datalist>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                          {t(lang, 'විද්‍යුත් තැපෑල (Email)', 'Email Address', 'மின்னஞ்சல்')}
+                        </label>
+                        <input
+                          type="email"
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-900/20 dark:border-emerald-400/25 bg-white dark:bg-emerald-950 text-xs text-emerald-950 dark:text-emerald-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                          {t(lang, 'ඡායාරූපය / URL', 'Photo Upload / URL', 'படம் / URL')}
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900/10 dark:bg-emerald-800/50 text-emerald-950 dark:text-emerald-100 text-[11px] font-semibold cursor-pointer shrink-0">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{t(lang, 'Photo', 'Photo', 'படம்')}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handlePhotoFileUpload(f, setEditPhoto);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <input
+                            type="text"
+                            value={editPhoto}
+                            onChange={(e) => setEditPhoto(e.target.value)}
+                            placeholder="https://..."
+                            className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-emerald-900/20 dark:border-emerald-400/25 bg-white dark:bg-emerald-950 text-[11px] text-emerald-950 dark:text-emerald-50"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfileUid(null)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        {t(lang, 'අවලංගු කරන්න', 'Cancel', 'ரத்து')}
+                      </button>
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => saveEditProfile(staff.uid)}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-800"
+                        onClick={() => saveEditProfile(staff)}
+                        className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer disabled:opacity-60"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>{t(lang, 'සුරකින්න', 'Save', 'சேமி')}</span>
+                        <span>{t(lang, 'වෙනස්කම් සුරකින්න', 'Save Profile', 'சேமி')}</span>
                       </button>
                     </div>
                   </div>
@@ -3527,13 +3586,25 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                   {execs.map((m) => (
                     <div
                       key={m.uid}
-                      className="rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 p-4 space-y-1.5"
+                      className="rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 p-4 space-y-2"
                     >
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-100 text-[10px] font-bold">
-                        {STAFF_ROLE_LABELS[m.role]?.[lang]}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-100 text-[10px] font-bold">
+                          {STAFF_ROLE_LABELS[m.role]?.[lang]}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setModalEditOfficer(m)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700 text-[10px] font-bold hover:bg-indigo-100 cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>{t(lang, 'සංස්කරණය', 'Edit', 'திருத்து')}</span>
+                        </button>
+                      </div>
                       <p className="text-sm font-bold text-slate-950 dark:text-white">{m.displayName}</p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">{m.nic || m.email}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        {m.designation} {m.nic ? `· NIC: ${m.nic}` : ''}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -3761,6 +3832,23 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
             })}
           </div>
         </div>
+      )}
+
+      {modalEditOfficer && (
+        <OfficerAccessEditModal
+          officer={modalEditOfficer}
+          currentUserUid={currentUserUid}
+          lang={lang}
+          onClose={() => setModalEditOfficer(null)}
+          onSave={async (uid, updates) => {
+            await onUpdateStaff(uid, updates);
+            setModalEditOfficer(null);
+            setToast({
+              type: 'ok',
+              text: t(lang, 'නිලධාරී පැතිකඩ සහ ප්‍රවේශ සාර්ථකව යාවත්කාලීන කරන ලදී.', 'Officer profile & access updated.', 'உத்தியோகத்தர் விவரம் புதுப்பிக்கப்பட்டது.'),
+            });
+          }}
+        />
       )}
 
       <ConfirmDialog
