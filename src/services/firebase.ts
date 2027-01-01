@@ -23,6 +23,8 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { firebaseConfig } from './firebaseConfig';
 import { isSyntheticNicEmail, nicToAuthEmail } from '../utils/sriLankaUtils';
@@ -33,12 +35,25 @@ function createDb() {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+        experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    try {
+      return initializeFirestore(
+        app,
+        {
+          experimentalAutoDetectLongPolling: true,
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
   }
 }
 export const db = createDb();
@@ -328,7 +343,7 @@ async function testConnection() {
 if (typeof window !== 'undefined') {
   window.setTimeout(() => {
     void testConnection();
-  }, 1500);
+  }, 3000);
 }
 
 export enum OperationType {

@@ -8,8 +8,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import { getSheetSetting, listAllSheetSettings, saveSheetSetting } from './firestoreService';
-import { SystemSetting } from '../types';
+import { saveSheetSetting } from './firestoreService';
 
 export const POST_SCAN_BLOBS_COLLECTION = 'post_scan_blobs';
 export const FS_BLOB_PREFIX = 'fsblob://';
@@ -64,61 +63,14 @@ export interface UploadedScanMetadata {
 const LOCAL_STORAGE_KEY = 'matara_ds_post_scan_storage_cfg_v1';
 
 export async function loadPostScanStorageConfig(): Promise<PostScanStorageConfig> {
-  let localCfg: Partial<PostScanStorageConfig> = {};
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (raw) localCfg = JSON.parse(raw) as Partial<PostScanStorageConfig>;
-  } catch {
-    // ignore storage access issues
-  }
-
-  let b02: SystemSetting | null = null;
-  let mainSheet: SystemSetting | null = null;
-  try {
-    const all = await listAllSheetSettings();
-    b02 = all['section_B02'] || all['section_02'] || null;
-    mainSheet = all['sheet_config'] || null;
-  } catch {
-    b02 = await getSheetSetting('section_B02').catch(() => null);
-    mainSheet = await getSheetSetting('sheet_config').catch(() => null);
-  }
-
-  const sheetTitle = (b02?.sheetTitle || '').trim();
-  const ssId = (b02?.spreadsheetId || '').trim();
-  const endpoint = (b02?.appsScriptUrl || mainSheet?.appsScriptUrl || localCfg.endpointUrl || '').trim();
-
-  if (sheetTitle === 'cloudinary' && ssId.includes('|')) {
-    const [cloud, preset] = ssId.split('|');
-    return {
-      provider: 'cloudinary',
-      endpointUrl: endpoint,
-      cloudinaryCloudName: (cloud || '').trim(),
-      cloudinaryUploadPreset: (preset || '').trim(),
-      driveFolderHint: localCfg.driveFolderHint || 'Matara_DS_Post_Mail_Scans',
-    };
-  }
-
-  const provider: ExternalStorageProvider =
-    sheetTitle === 'firestore_temp'
-      ? 'firestore_temp'
-      : sheetTitle === 'cloudflare_r2'
-        ? 'cloudflare_r2'
-        : sheetTitle === 'apps_script_drive'
-          ? 'apps_script_drive'
-          : sheetTitle === 'manual_link'
-            ? 'manual_link'
-            : endpoint
-              ? endpoint.includes('workers.dev')
-                ? 'cloudflare_r2'
-                : 'apps_script_drive'
-              : localCfg.provider || 'firestore_temp';
-
+  // Always use built-in Firebase Firestore (post_scan_blobs) with automatic deletion
+  // when letter action is marked Processed — never let stale Apps Script URLs trigger Unauthorized errors.
   return {
-    provider,
-    endpointUrl: endpoint,
-    cloudinaryCloudName: localCfg.cloudinaryCloudName || '',
-    cloudinaryUploadPreset: localCfg.cloudinaryUploadPreset || '',
-    driveFolderHint: ssId || localCfg.driveFolderHint || 'Matara_DS_Post_Mail_Scans',
+    provider: 'firestore_temp',
+    endpointUrl: '',
+    cloudinaryCloudName: '',
+    cloudinaryUploadPreset: '',
+    driveFolderHint: 'Matara_DS_Post_Mail_Scans',
   };
 }
 
@@ -219,7 +171,7 @@ export async function analyzeScannedLetterWithAi(params: {
     json = JSON.parse(text) as Record<string, unknown>;
   } catch {
     throw new Error(
-      'AI OCR endpoint (/api/post-mail/scan) is unavailable on static hosting. You can fill fields manually and still upload the scan to external storage.'
+      'AI OCR සේවාව මෙම hosting පරිසරයේ සක්‍රීය නැත — විස්තර අතින් පුරවන්න. Scan ගොනුව Firebase Firestore හි සුරකින ලදී.'
     );
   }
   if (!res.ok) {
@@ -239,19 +191,19 @@ async function ensureUnderFirestoreLimit(
   }
   if (!mimeType.startsWith('image/')) {
     throw new Error(
-      'This PDF is larger than ~550 KB for temporary Firestore storage. Please switch Storage Provider to Google Drive or compress the PDF.'
+      'PDF ගොනුව Firebase සඳහා විශාල වැඩිය (~550 KB ට අඩු විය යුතුය). කරුණාකර PDF එක compress කරන්න හෝ JPG/PNG ඡායාරූපයක් ලෙස Scan කරන්න.'
     );
   }
   const img = new Image();
   const srcUrl = `data:${mimeType};base64,${fileBase64}`;
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
-    img.onerror = () => reject(new Error('Could not compress image for Firestore storage.'));
+    img.onerror = () => reject(new Error('ඡායාරූපය Firebase සඳහා සැකසීමට (compress) නොහැකි විය.'));
     img.src = srcUrl;
   });
 
-  const scales = [1600, 1280, 1024, 800];
-  const qualities = [0.76, 0.62, 0.48];
+  const scales = [1600, 1280, 1024, 800, 640];
+  const qualities = [0.76, 0.62, 0.48, 0.38];
   for (const maxDim of scales) {
     const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas');
@@ -269,7 +221,7 @@ async function ensureUnderFirestoreLimit(
     }
   }
   throw new Error(
-    'Image could not be compressed under Firestore 1MB limit. Use Google Drive storage for large high-resolution scans.'
+    'ඡායාරූපය Firebase 1MB සීමාවට අඩු කිරීමට නොහැකි විය. කරුණාකර අඩු resolution එකකින් නැවත Scan කරන්න.'
   );
 }
 
@@ -310,10 +262,11 @@ export async function uploadScanToExternalStorage(params: {
 }): Promise<UploadedScanMetadata> {
   const { config, fileBase64, mimeType, fileName, inwardNo, direction, officeId, uploadedByUid } = params;
 
-  if (config.provider === 'firestore_temp') {
+  if (config.provider === 'firestore_temp' || !config.provider) {
+    // Keep compression/size validation errors outside handleFirestoreError so users get friendly guidance.
+    const compact = await ensureUnderFirestoreLimit(fileBase64, mimeType);
+    const dataUrl = `data:${compact.mimeType};base64,${compact.base64}`;
     try {
-      const compact = await ensureUnderFirestoreLimit(fileBase64, mimeType);
-      const dataUrl = `data:${compact.mimeType};base64,${compact.base64}`;
       const ref = await addDoc(collection(db, POST_SCAN_BLOBS_COLLECTION), {
         officeId: String(officeId || 'MATARA_KS').trim().slice(0, 64),
         inwardNo: String(inwardNo || 'MAIL').trim().slice(0, 80),

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   BarChart3,
@@ -126,6 +126,7 @@ import {
   generateStampVerifyCode,
   getExternalAppsConfig,
   getOfficeConfig,
+  getOfficeDirectoryEntry,
   GovernancePlanInput,
   handoverSystemAdminRole,
   issueQrVerification,
@@ -189,7 +190,11 @@ import {
   STAFF_ROLE_LABELS,
   SUPER_ADMIN_DISPLAY_NAME,
 } from './utils/sriLankaUtils';
-import { compressProfileImageToDataUrl } from './utils/exportAndExcelUtils';
+import { compressProfileImageToDataUrl } from './utils/imageCompress';
+import {
+  downloadFullOfficeExcelBackup,
+  downloadFullOfficeJsonBackup,
+} from './utils/officeBackupExport';
 import { APP_STRINGS, t } from './utils/i18n';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -200,63 +205,78 @@ import {
   SignedOutPortal,
   UnverifiedEmailScreen,
 } from './components/SignedOutPortal';
-import { DashboardAnalytics, DashboardGovernanceView } from './components/DashboardAnalytics';
-import { SubjectSectionWorkspace } from './components/SubjectSectionWorkspace';
-import { GovernancePlansWorkspace } from './components/GovernancePlansWorkspace';
-import { StructuredPlanningWorkspace } from './components/StructuredPlanningWorkspace';
-import { AdminReportWorkspace } from './components/AdminReportWorkspace';
-import { BeneficiaryRegistry } from './components/BeneficiaryRegistry';
-import { WelfareActivities } from './components/WelfareActivities';
-import { VoluntaryOrgsPanel } from './components/VoluntaryOrgsPanel';
-import { SheetsAndServerlessHub } from './components/SheetsAndServerlessHub';
-import { AccessControlPanel } from './components/AccessControlPanel';
-import { ConnectedAppsWorkspace } from './components/ConnectedAppsWorkspace';
-import { SheetsToFirestoreMigrationPanel } from './components/SheetsToFirestoreMigrationPanel';
-import { SocialServicesBranchView } from './components/SocialServicesBranchView';
-import { InventoryDashboard } from './components/InventoryDashboard';
-import { PostMailDashboard } from './components/PostMailDashboard';
-import { MaintenanceDashboard } from './components/MaintenanceDashboard';
-import { InstitutionalProgressWorkspace } from './components/InstitutionalProgressWorkspace';
-import { LeaveModuleWorkspace } from './modules/leave/LeaveModuleWorkspace';
-import {
-  fetchLiveGoogleSheetLeaveAlerts,
-  setAuthToken as clearLeaveAuthToken,
-} from './modules/leave/lib/api';
-import { PersonalFilesModuleWorkspace } from './modules/personal-files/PersonalFilesModuleWorkspace';
-import { OfficialFilesModuleWorkspace } from './modules/official-files/OfficialFilesModuleWorkspace';
+import type { DashboardGovernanceView } from './components/DashboardAnalytics';
+import { fetchLiveGoogleSheetLeaveAlerts, setAuthToken as clearLeaveAuthToken } from './modules/leave/lib/api';
 import {
   ProvisionOfficerPayload,
   StaffUpdatePayload,
 } from './components/BranchAccessManager';
-import { DistrictConsolidationWorkspace } from './components/DistrictConsolidationWorkspace';
-import { QrVerifyPortalModal } from './components/DigitalQrApprovalStamp';
-import { HelpChatbotWidget } from './components/HelpChatbotWidget';
 import { AccessibilityToolbar } from './components/AccessibilityToolbar';
-import { PublicCitizenPortal } from './components/PublicCitizenPortal';
-import { CustomerFeedbackWorkspace } from './components/CustomerFeedbackWorkspace';
-import { DynamicFormsWorkspace } from './components/DynamicFormsWorkspace';
-import { ItHelpdeskWorkspace } from './components/ItHelpdeskWorkspace';
-import { MyGoogleDriveHub } from './components/MyGoogleDriveHub';
 import { BirthdayWishCard } from './components/BirthdayWishCard';
 import { AnnualMeetingScheduleCard } from './components/AnnualMeetingScheduleCard';
-import { StaffTrainingWorkspace } from './components/StaffTrainingWorkspace';
 import {
   buildBranchAssignmentFields,
   type CanonicalBranchKey,
 } from './utils/canonicalBranches';
-import { DigitalPaymentsHub } from './components/DigitalPaymentsHub';
-import { DtuDashboardWorkspace } from './components/DtuDashboardWorkspace';
-import { HallReservationDashboard } from './components/HallReservationDashboard';
-import { MonthlyDiaryWorkspace } from './components/MonthlyDiaryWorkspace';
-import { DutyTrackingWorkspace } from './components/DutyTrackingWorkspace';
-import {
-  OfficerNameBoardAndIdCardModal,
-  PublicOfficerRatingPage,
-} from './components/OfficerNameBoardAndIdCard';
-import {
-  downloadFullOfficeExcelBackup,
-  downloadFullOfficeJsonBackup,
-} from './components/OfficeOnboardingPanel';
+
+function lazyNamed<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
+  loader: () => Promise<T>,
+  exportName: K
+): React.LazyExoticComponent<T[K]> {
+  return lazy(async () => {
+    const mod = await loader();
+    return { default: mod[exportName] };
+  });
+}
+
+const DashboardAnalytics = lazyNamed(() => import('./components/DashboardAnalytics'), 'DashboardAnalytics');
+const SubjectSectionWorkspace = lazyNamed(() => import('./components/SubjectSectionWorkspace'), 'SubjectSectionWorkspace');
+const GovernancePlansWorkspace = lazyNamed(() => import('./components/GovernancePlansWorkspace'), 'GovernancePlansWorkspace');
+const StructuredPlanningWorkspace = lazyNamed(() => import('./components/StructuredPlanningWorkspace'), 'StructuredPlanningWorkspace');
+const AdminReportWorkspace = lazyNamed(() => import('./components/AdminReportWorkspace'), 'AdminReportWorkspace');
+const BeneficiaryRegistry = lazyNamed(() => import('./components/BeneficiaryRegistry'), 'BeneficiaryRegistry');
+const WelfareActivities = lazyNamed(() => import('./components/WelfareActivities'), 'WelfareActivities');
+const VoluntaryOrgsPanel = lazyNamed(() => import('./components/VoluntaryOrgsPanel'), 'VoluntaryOrgsPanel');
+const SheetsAndServerlessHub = lazyNamed(() => import('./components/SheetsAndServerlessHub'), 'SheetsAndServerlessHub');
+const AccessControlPanel = lazyNamed(() => import('./components/AccessControlPanel'), 'AccessControlPanel');
+const ConnectedAppsWorkspace = lazyNamed(() => import('./components/ConnectedAppsWorkspace'), 'ConnectedAppsWorkspace');
+const SheetsToFirestoreMigrationPanel = lazyNamed(() => import('./components/SheetsToFirestoreMigrationPanel'), 'SheetsToFirestoreMigrationPanel');
+const SocialServicesBranchView = lazyNamed(() => import('./components/SocialServicesBranchView'), 'SocialServicesBranchView');
+const InventoryDashboard = lazyNamed(() => import('./components/InventoryDashboard'), 'InventoryDashboard');
+const PostMailDashboard = lazyNamed(() => import('./components/PostMailDashboard'), 'PostMailDashboard');
+const MaintenanceDashboard = lazyNamed(() => import('./components/MaintenanceDashboard'), 'MaintenanceDashboard');
+const InstitutionalProgressWorkspace = lazyNamed(() => import('./components/InstitutionalProgressWorkspace'), 'InstitutionalProgressWorkspace');
+const LeaveModuleWorkspace = lazyNamed(() => import('./modules/leave/LeaveModuleWorkspace'), 'LeaveModuleWorkspace');
+const PersonalFilesModuleWorkspace = lazyNamed(() => import('./modules/personal-files/PersonalFilesModuleWorkspace'), 'PersonalFilesModuleWorkspace');
+const OfficialFilesModuleWorkspace = lazyNamed(() => import('./modules/official-files/OfficialFilesModuleWorkspace'), 'OfficialFilesModuleWorkspace');
+const DistrictConsolidationWorkspace = lazyNamed(() => import('./components/DistrictConsolidationWorkspace'), 'DistrictConsolidationWorkspace');
+const QrVerifyPortalModal = lazyNamed(() => import('./components/DigitalQrApprovalStamp'), 'QrVerifyPortalModal');
+const HelpChatbotWidget = lazyNamed(() => import('./components/HelpChatbotWidget'), 'HelpChatbotWidget');
+const PublicCitizenPortal = lazyNamed(() => import('./components/PublicCitizenPortal'), 'PublicCitizenPortal');
+const CustomerFeedbackWorkspace = lazyNamed(() => import('./components/CustomerFeedbackWorkspace'), 'CustomerFeedbackWorkspace');
+const DynamicFormsWorkspace = lazyNamed(() => import('./components/DynamicFormsWorkspace'), 'DynamicFormsWorkspace');
+const ItHelpdeskWorkspace = lazyNamed(() => import('./components/ItHelpdeskWorkspace'), 'ItHelpdeskWorkspace');
+const MyGoogleDriveHub = lazyNamed(() => import('./components/MyGoogleDriveHub'), 'MyGoogleDriveHub');
+const StaffTrainingWorkspace = lazyNamed(() => import('./components/StaffTrainingWorkspace'), 'StaffTrainingWorkspace');
+const DigitalPaymentsHub = lazyNamed(() => import('./components/DigitalPaymentsHub'), 'DigitalPaymentsHub');
+const DtuDashboardWorkspace = lazyNamed(() => import('./components/DtuDashboardWorkspace'), 'DtuDashboardWorkspace');
+const HallReservationDashboard = lazyNamed(() => import('./components/HallReservationDashboard'), 'HallReservationDashboard');
+const MonthlyDiaryWorkspace = lazyNamed(() => import('./components/MonthlyDiaryWorkspace'), 'MonthlyDiaryWorkspace');
+const DutyTrackingWorkspace = lazyNamed(() => import('./components/DutyTrackingWorkspace'), 'DutyTrackingWorkspace');
+const OfficerNameBoardAndIdCardModal = lazyNamed(() => import('./components/OfficerNameBoardAndIdCard'), 'OfficerNameBoardAndIdCardModal');
+const PublicOfficerRatingPage = lazyNamed(() => import('./components/OfficerNameBoardAndIdCard'), 'PublicOfficerRatingPage');
+
+const WorkspaceLoadingFallback: React.FC<{ label?: string }> = ({ label }) => (
+  <div className="glass-surface rounded-2xl p-8 space-y-4">
+    <div className="h-5 w-48 rounded-lg bg-slate-900/10 dark:bg-white/10 animate-pulse" />
+    {label && <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{label}</p>}
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="h-24 rounded-2xl bg-slate-900/8 dark:bg-white/8 animate-pulse" />
+      ))}
+    </div>
+  </div>
+);
 
 type ActiveView =
   | 'dashboard'
@@ -439,9 +459,17 @@ function WorkspaceApp() {
   const [superAdmins, setSuperAdmins] = useState<SuperAdminRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [officeDirectory, setOfficeDirectory] = useState<OfficeDirectoryEntry[]>([]);
+  const [activeOfficeSelfEntry, setActiveOfficeSelfEntry] = useState<OfficeDirectoryEntry | null>(null);
   const [districtSubmissions, setDistrictSubmissions] = useState<DistrictSubmissionRecord[]>([]);
   const [leaveEscalations, setLeaveEscalations] = useState<LeaveEscalationRecord[]>([]);
   const [interOfficeTransfers, setInterOfficeTransfers] = useState<InterOfficeTransferRecord[]>([]);
+  const loadedScopesRef = useRef<{
+    uid: string;
+    registry: boolean;
+    chapters: boolean;
+    district: boolean;
+    access: boolean;
+  }>({ uid: '', registry: false, chapters: false, district: false, access: false });
   const [appNotifications, setAppNotifications] = useState<AppNotificationRecord[]>([]);
   const [leaveAlertItems, setLeaveAlertItems] = useState<DashboardLeaveAlertItem[]>([]);
   const lastLeaveAlertsSyncRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
@@ -617,113 +645,305 @@ function WorkspaceApp() {
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
-  const loadWorkspaceData = useCallback(async (resolved: ResolvedIdentity) => {
-    if (!resolved.isActive && !resolved.isSuperAdmin) return;
-    setLoadingData(true);
-    try {
-      const [schemas, records, progress, govPlans, reportChapters, bens, welfare, orgs, settingsMap, staff] =
-        await Promise.all([
-          listSectionSchemas(),
-          listSubjectRecords(),
-          listOfficerProgress(),
-          listGovernancePlans(),
-          listAdminReportChapters(),
-          listBeneficiaries(),
-          listWelfareActivities(),
-          listVoluntaryOrgs(),
-          listAllSheetSettings(),
-          listStaffMembers(),
-        ]);
+  const loadWorkspaceData = useCallback(
+    async (resolved: ResolvedIdentity, options?: { forceFull?: boolean }) => {
+      if (!resolved.isActive && !resolved.isSuperAdmin) return;
+      const forceFull = Boolean(options?.forceFull);
+      const activeUid = auth.currentUser?.uid || resolved.staffProfile?.uid || '';
+      if (loadedScopesRef.current.uid !== activeUid || forceFull) {
+        loadedScopesRef.current = {
+          uid: activeUid,
+          registry: false,
+          chapters: false,
+          district: false,
+          access: false,
+        };
+      }
 
-      setSectionSchemas(schemas);
-      setSubjectRecords(records);
-      setOfficerProgress(progress);
-      setGovernancePlans(govPlans);
-      setAdminReportChapters(reportChapters);
-      setBeneficiaries(bens);
-      setWelfareActivities(welfare);
-      setVoluntaryOrgs(orgs);
-      setAllSheetSettings(settingsMap);
-      setStaffMembers(staff);
-
-      let resolvedLeaveUrl = '';
+      setLoadingData(true);
       try {
-        const [extCfg, offCfg] = await Promise.all([
-          getExternalAppsConfig(resolved.officeId),
-          getOfficeConfig(),
-        ]);
-        setExternalAppsConfig(extCfg);
-        setOfficeConfig(offCfg);
-        resolvedLeaveUrl = validGasUrlOnly(extCfg.leaveAppUrl);
-      } catch {
-        // Keep safe defaults until system_settings docs exist
+        // Phase 1: Lightweight critical shell & identity metadata — renders UI right away
+        const [extCfgRes, offCfgRes, selfOfficeEntry, settingsMap, schemas, staff, notifs] =
+          await Promise.all([
+            getExternalAppsConfig(resolved.officeId).catch(() => null),
+            getOfficeConfig().catch(() => DEFAULT_OFFICE_CONFIG),
+            getOfficeDirectoryEntry(resolved.officeId),
+            listAllSheetSettings().catch(() => ({})),
+            listSectionSchemas().catch(() => ({})),
+            listStaffMembers().catch(() => []),
+            listAppNotifications(resolved).catch(() => []),
+          ]);
+
+        if (extCfgRes) setExternalAppsConfig(extCfgRes);
+        setOfficeConfig(offCfgRes);
+        setActiveOfficeSelfEntry(selfOfficeEntry);
+        setAllSheetSettings(settingsMap);
+        setSectionSchemas(schemas);
+        setStaffMembers(staff);
+        setAppNotifications(notifs);
+        setExternalAppsLoaded(true);
+
+        const resolvedLeaveUrl = validGasUrlOnly(extCfgRes?.leaveAppUrl);
+        const activeEmail = auth.currentUser?.email || resolved.staffProfile?.email || '';
+        const alertScopeKey = `${activeUid}::${resolved.officeId}::${resolvedLeaveUrl}`;
+        lastLeaveAlertsSyncRef.current = { key: alertScopeKey, ts: Date.now() };
+
+        // Standalone Leave / PFMS tabs do not need other office registries
+        if (isStandaloneTab && !forceFull) {
+          return;
+        }
+
+        // Release initial shell immediately while Phase 2 syncs operational records in parallel
+        setLoadingData(false);
+
+        // Non-blocking leave alerts fetch
+        fetchLiveGoogleSheetLeaveAlerts({
+          officeId: resolved.officeId,
+          scriptUrl: resolvedLeaveUrl,
+          portalUid: activeUid,
+          portalNic: resolved.staffProfile?.nic || '',
+          portalEmail: activeEmail,
+          isPortalSuperAdmin: resolved.isSuperAdmin || resolved.effectiveRole === 'super_admin',
+          getFirebaseIdToken: () =>
+            auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
+        })
+          .then(async (sheetAlerts) => {
+            if (activeUid && auth.currentUser?.uid !== activeUid) return;
+            if (sheetAlerts.source === 'google_sheet') {
+              setLeaveAlertItems(sheetAlerts.items);
+            } else if (sheetAlerts.source === 'none') {
+              const fsAlerts = await listOfficeLeaveRequestsForAlerts(resolved).catch(() => []);
+              if (!activeUid || auth.currentUser?.uid === activeUid) {
+                setLeaveAlertItems(fsAlerts);
+              }
+            } else {
+              setLeaveAlertItems([]);
+            }
+          })
+          .catch(() => {
+            if (!activeUid || auth.currentUser?.uid === activeUid) {
+              setLeaveAlertItems([]);
+            }
+          });
+
+        // Phase 2: Role-scoped operational data (runs concurrently without blocking dashboard render)
+        const secIds = resolved.assignedSections || [];
+        const subIds = resolved.assignedSubSections || [];
+        const hasRegistryOrOrgAccess =
+          resolved.isExecutiveOversight ||
+          secIds.includes('14') ||
+          secIds.includes('15') ||
+          secIds.includes('01') ||
+          secIds.includes('02') ||
+          secIds.includes('09') ||
+          subIds.includes('14c');
+        const hasReportAccess =
+          resolved.isExecutiveOversight || Boolean(resolved.staffProfile?.canCompileAdminReport);
+
+        const bgTasks: Promise<void>[] = [
+          Promise.all([
+            listSubjectRecords().catch(() => []),
+            listOfficerProgress().catch(() => []),
+            listGovernancePlans().catch(() => []),
+          ]).then(([records, progress, govPlans]) => {
+            if (activeUid && auth.currentUser?.uid !== activeUid) return;
+            setSubjectRecords(records);
+            setOfficerProgress(progress);
+            setGovernancePlans(govPlans);
+          }),
+        ];
+
+        if (hasRegistryOrOrgAccess || forceFull) {
+          loadedScopesRef.current.registry = true;
+          bgTasks.push(
+            Promise.all([
+              listBeneficiaries().catch(() => []),
+              listWelfareActivities().catch(() => []),
+              listVoluntaryOrgs().catch(() => []),
+            ]).then(([bens, welfare, orgs]) => {
+              if (activeUid && auth.currentUser?.uid !== activeUid) return;
+              setBeneficiaries(bens);
+              setWelfareActivities(welfare);
+              setVoluntaryOrgs(orgs);
+            })
+          );
+        }
+
+        if (hasReportAccess || forceFull) {
+          loadedScopesRef.current.chapters = true;
+          bgTasks.push(
+            listAdminReportChapters()
+              .then((chapters) => {
+                if (activeUid && auth.currentUser?.uid !== activeUid) return;
+                setAdminReportChapters(chapters);
+              })
+              .catch(() => undefined)
+          );
+        }
+
+        if (forceFull) {
+          loadedScopesRef.current.district = true;
+          bgTasks.push(
+            Promise.all([
+              listOfficeDirectory().catch(() => []),
+              listDistrictSubmissions(resolved).catch(() => []),
+              listLeaveEscalations(resolved).catch(() => []),
+              listInterOfficeTransfers(resolved).catch(() => []),
+            ]).then(([offDir, distSubs, leaveEscs, interTrfs]) => {
+              if (activeUid && auth.currentUser?.uid !== activeUid) return;
+              setOfficeDirectory(offDir);
+              setDistrictSubmissions(distSubs);
+              setLeaveEscalations(leaveEscs);
+              setInterOfficeTransfers(interTrfs);
+            })
+          );
+          if (resolved.isSystemAdmin || resolved.isSuperAdmin || resolved.isDistrictOversight) {
+            loadedScopesRef.current.access = true;
+            bgTasks.push(
+              Promise.all([
+                listAuditLogs(resolved.isSuperAdmin).catch(() => []),
+                resolved.isSuperAdmin ? listSuperAdmins().catch(() => []) : Promise.resolve([]),
+              ]).then(([logs, saList]) => {
+                if (activeUid && auth.currentUser?.uid !== activeUid) return;
+                setAuditLogs(logs);
+                setSuperAdmins(saList);
+              })
+            );
+          }
+        }
+
+        await Promise.all(bgTasks);
       } finally {
         setExternalAppsLoaded(true);
+        setLoadingData(false);
       }
+    },
+    [isStandaloneTab]
+  );
 
-      const [offDir, distSubs, leaveEscs, interTrfs, notifs] = await Promise.all([
-        listOfficeDirectory().catch(() => []),
-        listDistrictSubmissions(resolved).catch(() => []),
-        listLeaveEscalations(resolved).catch(() => []),
-        listInterOfficeTransfers(resolved).catch(() => []),
-        listAppNotifications(resolved).catch(() => []),
-      ]);
-      setOfficeDirectory(offDir);
-      setDistrictSubmissions(distSubs);
-      setLeaveEscalations(leaveEscs);
-      setInterOfficeTransfers(interTrfs);
-      setAppNotifications(notifs);
-
-      // Load pending leave alerts from Live Google Sheet when configured; fall back to Firestore only for non-GAS offices
-      const activeUid = auth.currentUser?.uid || resolved.staffProfile?.uid || '';
-      const activeEmail = auth.currentUser?.email || resolved.staffProfile?.email || '';
-      const alertScopeKey = `${activeUid}::${resolved.officeId}::${resolvedLeaveUrl}`;
-      lastLeaveAlertsSyncRef.current = { key: alertScopeKey, ts: Date.now() };
-      fetchLiveGoogleSheetLeaveAlerts({
-        officeId: resolved.officeId,
-        scriptUrl: resolvedLeaveUrl,
-        portalUid: activeUid,
-        portalNic: resolved.staffProfile?.nic || '',
-        portalEmail: activeEmail,
-        isPortalSuperAdmin: resolved.isSuperAdmin || resolved.effectiveRole === 'super_admin',
-        getFirebaseIdToken: () =>
-          auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
-      })
-        .then(async (sheetAlerts) => {
-          if (activeUid && auth.currentUser?.uid !== activeUid) return;
-          if (sheetAlerts.source === 'google_sheet') {
-            setLeaveAlertItems(sheetAlerts.items);
-          } else if (sheetAlerts.source === 'none') {
-            const fsAlerts = await listOfficeLeaveRequestsForAlerts(resolved).catch(() => []);
-            if (!activeUid || auth.currentUser?.uid === activeUid) {
-              setLeaveAlertItems(fsAlerts);
-            }
-          } else {
-            setLeaveAlertItems([]);
-          }
-        })
-        .catch(() => {
-          if (!activeUid || auth.currentUser?.uid === activeUid) {
-            setLeaveAlertItems([]);
-          }
-        });
-
-      if (resolved.isSystemAdmin || resolved.isSuperAdmin || resolved.isDistrictOversight) {
-        const logs = await listAuditLogs(resolved.isSuperAdmin);
-        setAuditLogs(logs);
-      } else {
-        setAuditLogs([]);
-      }
-
-      if (resolved.isSuperAdmin) {
-        const saList = await listSuperAdmins();
-        setSuperAdmins(saList);
-      } else {
-        setSuperAdmins([]);
-      }
-    } finally {
-      setLoadingData(false);
+  // Lazy-load secondary collections only when an officer opens those heavy views
+  useEffect(() => {
+    if (!user || !identity || (!identity.isActive && !identity.isSuperAdmin)) return;
+    const scope = loadedScopesRef.current;
+    if (
+      (activeView === 'registry' ||
+        activeView === 'welfare' ||
+        activeView === 'orgs' ||
+        activeView === 'sheets' ||
+        activeView === 'admin_report' ||
+        activeView === 'access') &&
+      !scope.registry
+    ) {
+      scope.registry = true;
+      void Promise.all([
+        listBeneficiaries().catch(() => []),
+        listWelfareActivities().catch(() => []),
+        listVoluntaryOrgs().catch(() => []),
+      ]).then(([bens, welfare, orgs]) => {
+        if (auth.currentUser?.uid !== user.uid) return;
+        setBeneficiaries(bens);
+        setWelfareActivities(welfare);
+        setVoluntaryOrgs(orgs);
+      });
     }
+    if (
+      (activeView === 'admin_report' ||
+        activeView === 'progress' ||
+        activeView === 'district_hub' ||
+        activeView === 'access') &&
+      !scope.chapters
+    ) {
+      scope.chapters = true;
+      void listAdminReportChapters()
+        .then((chapters) => {
+          if (auth.currentUser?.uid === user.uid) setAdminReportChapters(chapters);
+        })
+        .catch(() => undefined);
+    }
+    if ((activeView === 'district_hub' || activeView === 'access') && !scope.district) {
+      scope.district = true;
+      void Promise.all([
+        listOfficeDirectory().catch(() => []),
+        listDistrictSubmissions(identity).catch(() => []),
+        listLeaveEscalations(identity).catch(() => []),
+        listInterOfficeTransfers(identity).catch(() => []),
+      ]).then(([offDir, distSubs, leaveEscs, interTrfs]) => {
+        if (auth.currentUser?.uid !== user.uid) return;
+        setOfficeDirectory(offDir);
+        setDistrictSubmissions(distSubs);
+        setLeaveEscalations(leaveEscs);
+        setInterOfficeTransfers(interTrfs);
+      });
+    }
+    if (activeView === 'access' && !scope.access) {
+      scope.access = true;
+      if (identity.isSystemAdmin || identity.isSuperAdmin || identity.isDistrictOversight) {
+        void Promise.all([
+          listAuditLogs(identity.isSuperAdmin).catch(() => []),
+          identity.isSuperAdmin ? listSuperAdmins().catch(() => []) : Promise.resolve([]),
+        ]).then(([logs, saList]) => {
+          if (auth.currentUser?.uid !== user.uid) return;
+          setAuditLogs(logs);
+          setSuperAdmins(saList);
+        });
+      }
+    }
+  }, [activeView, user, identity]);
+
+  // Targeted single-collection refresh helpers (avoids re-downloading all 18 collections on every save)
+  const refreshStaffOnly = useCallback(async () => {
+    setStaffMembers(await listStaffMembers());
+  }, []);
+  const refreshSchemasOnly = useCallback(async () => {
+    setSectionSchemas(await listSectionSchemas());
+  }, []);
+  const refreshSubjectRecordsOnly = useCallback(async () => {
+    setSubjectRecords(await listSubjectRecords());
+  }, []);
+  const refreshOfficerProgressOnly = useCallback(async () => {
+    setOfficerProgress(await listOfficerProgress());
+  }, []);
+  const refreshGovernancePlansOnly = useCallback(async () => {
+    setGovernancePlans(await listGovernancePlans());
+  }, []);
+  const refreshBeneficiariesOnly = useCallback(async () => {
+    setBeneficiaries(await listBeneficiaries());
+  }, []);
+  const refreshWelfareOnly = useCallback(async () => {
+    setWelfareActivities(await listWelfareActivities());
+  }, []);
+  const refreshVoluntaryOrgsOnly = useCallback(async () => {
+    setVoluntaryOrgs(await listVoluntaryOrgs());
+  }, []);
+  const refreshAdminChaptersOnly = useCallback(async () => {
+    setAdminReportChapters(await listAdminReportChapters());
+  }, []);
+  const refreshSheetSettingsOnly = useCallback(async () => {
+    setAllSheetSettings(await listAllSheetSettings());
+  }, []);
+  const refreshDistrictHubOnly = useCallback(async (id: ResolvedIdentity) => {
+    const [offDir, distSubs, leaveEscs, interTrfs] = await Promise.all([
+      listOfficeDirectory().catch(() => []),
+      listDistrictSubmissions(id).catch(() => []),
+      listLeaveEscalations(id).catch(() => []),
+      listInterOfficeTransfers(id).catch(() => []),
+    ]);
+    setOfficeDirectory(offDir);
+    setDistrictSubmissions(distSubs);
+    setLeaveEscalations(leaveEscs);
+    setInterOfficeTransfers(interTrfs);
+  }, []);
+  const refreshAccessControlOnly = useCallback(async (id: ResolvedIdentity) => {
+    const [staff, logs, saList] = await Promise.all([
+      listStaffMembers(),
+      id.isSystemAdmin || id.isSuperAdmin || id.isDistrictOversight
+        ? listAuditLogs(id.isSuperAdmin).catch(() => [])
+        : Promise.resolve([]),
+      id.isSuperAdmin ? listSuperAdmins().catch(() => []) : Promise.resolve([]),
+    ]);
+    setStaffMembers(staff);
+    setAuditLogs(logs);
+    setSuperAdmins(saList);
   }, []);
 
   const refreshIdentityAndData = useCallback(
@@ -828,11 +1048,13 @@ function WorkspaceApp() {
         setSuperAdmins([]);
         setAuditLogs([]);
         setOfficeDirectory([]);
+        setActiveOfficeSelfEntry(null);
         setDistrictSubmissions([]);
         setLeaveEscalations([]);
         setInterOfficeTransfers([]);
         setAppNotifications([]);
         setShowNotificationsDrawer(false);
+        loadedScopesRef.current = { uid: '', registry: false, chapters: false, district: false, access: false };
         setIsCheckingAuth(false);
       }
     });
@@ -858,8 +1080,8 @@ function WorkspaceApp() {
   }, [adminReportChapters]);
 
   const activeOfficeEntry = useMemo(
-    () => officeDirectory.find((o) => o.id === identity?.officeId) || null,
-    [officeDirectory, identity?.officeId]
+    () => activeOfficeSelfEntry || officeDirectory.find((o) => o.id === identity?.officeId) || null,
+    [activeOfficeSelfEntry, officeDirectory, identity?.officeId]
   );
 
   const availableGnDivisions = useMemo(() => {
@@ -1025,29 +1247,31 @@ function WorkspaceApp() {
 
   if (rateRouteData) {
     return (
-      <PublicOfficerRatingPage
-        officerNic={rateRouteData.nic}
-        officerName={rateRouteData.name}
-        officerDesignation={rateRouteData.desig}
-        officeId={rateRouteData.office}
-        districtId={rateRouteData.district}
-        officeLabel={rateRouteData.officeLabel}
-        officerUid={rateRouteData.uid}
-        onBackToPortal={() => {
-          setRateRouteData(null);
-          if (typeof window !== 'undefined') {
-            const url = new URL(window.location.href);
-            url.searchParams.delete('rate');
-            url.searchParams.delete('name');
-            url.searchParams.delete('desig');
-            url.searchParams.delete('office');
-            url.searchParams.delete('district');
-            url.searchParams.delete('officeLabel');
-            url.searchParams.delete('uid');
-            window.history.replaceState({}, '', url.pathname + url.search);
-          }
-        }}
-      />
+      <Suspense fallback={<WorkspaceLoadingFallback />}>
+        <PublicOfficerRatingPage
+          officerNic={rateRouteData.nic}
+          officerName={rateRouteData.name}
+          officerDesignation={rateRouteData.desig}
+          officeId={rateRouteData.office}
+          districtId={rateRouteData.district}
+          officeLabel={rateRouteData.officeLabel}
+          officerUid={rateRouteData.uid}
+          onBackToPortal={() => {
+            setRateRouteData(null);
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('rate');
+              url.searchParams.delete('name');
+              url.searchParams.delete('desig');
+              url.searchParams.delete('office');
+              url.searchParams.delete('district');
+              url.searchParams.delete('officeLabel');
+              url.searchParams.delete('uid');
+              window.history.replaceState({}, '', url.pathname + url.search);
+            }
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -1110,16 +1334,18 @@ function WorkspaceApp() {
           </div>
         </header>
         <main className="mx-auto max-w-5xl px-4 py-6">
-          <DynamicFormsWorkspace
-            mode="public"
-            includeInternal={Boolean(user)}
-            initialFormId={publicFormRoute.formId}
-            officeId={publicFormRoute.officeId || identity?.officeId || undefined}
-            districtId={identity?.districtId || undefined}
-            currentUserUid={user?.uid}
-            currentUserName={identity?.staffProfile?.displayName || user?.displayName || undefined}
-            lang={lang}
-          />
+          <Suspense fallback={<WorkspaceLoadingFallback />}>
+            <DynamicFormsWorkspace
+              mode="public"
+              includeInternal={Boolean(user)}
+              initialFormId={publicFormRoute.formId}
+              officeId={publicFormRoute.officeId || identity?.officeId || undefined}
+              districtId={identity?.districtId || undefined}
+              currentUserUid={user?.uid}
+              currentUserName={identity?.staffProfile?.displayName || user?.displayName || undefined}
+              lang={lang}
+            />
+          </Suspense>
         </main>
         <PWAInstallButton lang={lang} variant="floating" />
         <OfflineIndicator lang={lang} />
@@ -1132,45 +1358,49 @@ function WorkspaceApp() {
     if (showCitizenPortal) {
       return (
         <>
-          <PublicCitizenPortal
-            mode="public"
-            initialPublicTab={citizenPortalTab}
-            lang={lang}
-            onChangeLang={setLang}
-            darkMode={theme === 'dark'}
-            onToggleDarkMode={toggleTheme}
-            onBackToStaffLogin={() => {
-              setShowCitizenPortal(false);
-              if (typeof window !== 'undefined') {
-                const url = new URL(window.location.href);
-                url.searchParams.delete('view');
-                url.searchParams.delete('tab');
-                url.searchParams.delete('ref');
-                url.searchParams.delete('portal');
-                url.searchParams.delete('hallRef');
-                url.searchParams.delete('kiosk');
-                window.history.replaceState({}, '', url.pathname + url.search);
-              }
-            }}
-          />
+          <Suspense fallback={<WorkspaceLoadingFallback />}>
+            <PublicCitizenPortal
+              mode="public"
+              initialPublicTab={citizenPortalTab}
+              lang={lang}
+              onChangeLang={setLang}
+              darkMode={theme === 'dark'}
+              onToggleDarkMode={toggleTheme}
+              onBackToStaffLogin={() => {
+                setShowCitizenPortal(false);
+                if (typeof window !== 'undefined') {
+                  const url = new URL(window.location.href);
+                  url.searchParams.delete('view');
+                  url.searchParams.delete('tab');
+                  url.searchParams.delete('ref');
+                  url.searchParams.delete('portal');
+                  url.searchParams.delete('hallRef');
+                  url.searchParams.delete('kiosk');
+                  window.history.replaceState({}, '', url.pathname + url.search);
+                }
+              }}
+            />
+          </Suspense>
           <PWAInstallButton lang={lang} variant="floating" />
           <OfflineIndicator lang={lang} />
-          <HelpChatbotWidget
-            lang={lang}
-            mode="citizen"
-            activeView={`citizen-${citizenPortalTab}`}
-            roleLabel="Citizen"
-            officeName="MATARA DS e-GOV MANAGER"
-            onOpenCitizenPortal={(tab) => {
-              setCitizenPortalTab(tab);
-              if (typeof window !== 'undefined') {
-                const url = new URL(window.location.href);
-                url.searchParams.set('view', 'citizen');
-                url.searchParams.set('tab', tab);
-                window.history.replaceState({}, '', url.pathname + url.search);
-              }
-            }}
-          />
+          <Suspense fallback={null}>
+            <HelpChatbotWidget
+              lang={lang}
+              mode="citizen"
+              activeView={`citizen-${citizenPortalTab}`}
+              roleLabel="Citizen"
+              officeName="MATARA DS e-GOV MANAGER"
+              onOpenCitizenPortal={(tab) => {
+                setCitizenPortalTab(tab);
+                if (typeof window !== 'undefined') {
+                  const url = new URL(window.location.href);
+                  url.searchParams.set('view', 'citizen');
+                  url.searchParams.set('tab', tab);
+                  window.history.replaceState({}, '', url.pathname + url.search);
+                }
+              }}
+            />
+          </Suspense>
         </>
       );
     }
@@ -1201,23 +1431,25 @@ function WorkspaceApp() {
         />
         <PWAInstallButton lang={lang} variant="floating" />
         <OfflineIndicator lang={lang} />
-        <HelpChatbotWidget
-          lang={lang}
-          mode="citizen"
-          activeView="login"
-          roleLabel="Citizen"
-          officeName="MATARA DS e-GOV MANAGER"
-          onOpenCitizenPortal={(tab) => {
-            setCitizenPortalTab(tab);
-            setShowCitizenPortal(true);
-            if (typeof window !== 'undefined') {
-              const url = new URL(window.location.href);
-              url.searchParams.set('view', 'citizen');
-              url.searchParams.set('tab', tab);
-              window.history.replaceState({}, '', url.pathname + url.search);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <HelpChatbotWidget
+            lang={lang}
+            mode="citizen"
+            activeView="login"
+            roleLabel="Citizen"
+            officeName="MATARA DS e-GOV MANAGER"
+            onOpenCitizenPortal={(tab) => {
+              setCitizenPortalTab(tab);
+              setShowCitizenPortal(true);
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                url.searchParams.set('view', 'citizen');
+                url.searchParams.set('tab', tab);
+                window.history.replaceState({}, '', url.pathname + url.search);
+              }
+            }}
+          />
+        </Suspense>
       </>
     );
   }
@@ -1367,7 +1599,7 @@ function WorkspaceApp() {
       targetId: uid,
       details: `Updated officer permissions/sections`,
     });
-    await loadWorkspaceData(identity);
+    await refreshStaffOnly();
   };
 
   const handleAssignStaffBranch = async (userIdOrNic: string, branchKey: CanonicalBranchKey) => {
@@ -1508,7 +1740,7 @@ function WorkspaceApp() {
       details: `Provisioned officer ${params.nic || created.email} (${params.role})`,
     });
     if (!options?.skipReload) {
-      await loadWorkspaceData(identity);
+      await refreshStaffOnly();
     }
   };
 
@@ -1615,7 +1847,9 @@ function WorkspaceApp() {
       targetId: subId,
       details: `${params.referenceTitle} (${params.reportYear}) sent to ${parentDistOfficeId}`,
     });
-    await loadWorkspaceData(identity);
+    if (loadedScopesRef.current.district) {
+      await refreshDistrictHubOnly(identity);
+    }
   };
 
   const navigateToSection = (sectionId: WorkspaceSectionId, subSectionId?: SubSectionId) => {
@@ -2277,6 +2511,7 @@ function WorkspaceApp() {
                   )}
             </div>
           ) : (
+            <Suspense fallback={<WorkspaceLoadingFallback />}>
             <div className="space-y-4">
               {activeView === 'leave_management' ? (
                 <LeaveModuleWorkspace
@@ -2404,6 +2639,7 @@ function WorkspaceApp() {
                 </details>
               )}
             </div>
+            </Suspense>
           )}
         </div>
       </div>
@@ -2567,7 +2803,7 @@ function WorkspaceApp() {
 
               <button
                 type="button"
-                onClick={() => loadWorkspaceData(identity)}
+                onClick={() => loadWorkspaceData(identity, { forceFull: true })}
                 disabled={loadingData}
                 className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg glass-card-subtle text-slate-900 dark:text-slate-100 text-xs font-medium hover:bg-white/80 dark:hover:bg-white/15 shrink-0"
                 aria-label={APP_STRINGS.actions.refresh[lang]}
@@ -2709,7 +2945,7 @@ function WorkspaceApp() {
               </div>
             </div>
           ) : (
-            <>
+            <Suspense fallback={<WorkspaceLoadingFallback />}>
               {activeView === 'dashboard' && (
                 <div className="space-y-4">
                   <BirthdayWishCard
@@ -2778,7 +3014,7 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Logged progress for Section ${input.sectionId}: ${input.taskTitle} (${input.completedCount}/${input.targetCount})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshOfficerProgressOnly();
                   }}
                   onUpdateProgressStatus={async (
                     id: string,
@@ -2787,11 +3023,11 @@ function WorkspaceApp() {
                     targetCount: number
                   ) => {
                     await updateOfficerProgress(id, { status, completedCount, targetCount });
-                    await loadWorkspaceData(identity);
+                    await refreshOfficerProgressOnly();
                   }}
                   onDeleteProgress={async (item: OfficerProgress) => {
                     await deleteOfficerProgress(item.id);
-                    await loadWorkspaceData(identity);
+                    await refreshOfficerProgressOnly();
                   }}
                 />
                 </div>
@@ -2849,7 +3085,12 @@ function WorkspaceApp() {
                       targetId: `schema_${SOCIAL_SERVICES_META_SECTION_ID}_${nextId}`,
                       details: `Added custom Social Services section ${nextId}: ${titleSi}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await Promise.all([
+                      refreshSchemasOnly(),
+                      ...(assignedOfficerUids && assignedOfficerUids.length > 0 && showAdminTab
+                        ? [refreshStaffOnly()]
+                        : []),
+                    ]);
                   }}
                   onDeleteCustomSection={async (schemaDocId: string) => {
                     await deleteSectionSchema(schemaDocId);
@@ -2861,7 +3102,7 @@ function WorkspaceApp() {
                       targetId: schemaDocId,
                       details: `Deleted custom Social Services section schema ${schemaDocId}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSchemasOnly();
                   }}
                 />
               )}
@@ -2908,12 +3149,12 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Updated Admin Report ${input.reportYear} Ch.${input.chapterNo} (${input.status})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshAdminChaptersOnly();
                     return id;
                   }}
                   onDeleteChapter={async (id) => {
                     await deleteAdminReportChapter(id);
-                    await loadWorkspaceData(identity);
+                    await refreshAdminChaptersOnly();
                   }}
                 />
               )}
@@ -2928,7 +3169,7 @@ function WorkspaceApp() {
                   currentRoleLabel={currentRoleLabel}
                   officeConfig={officeConfig}
                   lang={lang}
-                  onRefresh={() => loadWorkspaceData(identity)}
+                  onRefresh={() => refreshGovernancePlansOnly()}
                   onOpenMaintenance={() => setActiveView('maintenance')}
                 />
               )}
@@ -2943,7 +3184,7 @@ function WorkspaceApp() {
                   currentRoleLabel={currentRoleLabel}
                   officeConfig={officeConfig}
                   lang={lang}
-                  onRefresh={() => loadWorkspaceData(identity)}
+                  onRefresh={() => refreshGovernancePlansOnly()}
                   onUpdateStaff={
                     showAdminTab || isExecutiveOversight || identity.effectiveRole === 'section_head'
                       ? handleUpdateStaff
@@ -2977,7 +3218,7 @@ function WorkspaceApp() {
                   currentRoleLabel={currentRoleLabel}
                   officeConfig={officeConfig}
                   lang={lang}
-                  onRefresh={() => loadWorkspaceData(identity)}
+                  onRefresh={() => refreshGovernancePlansOnly()}
                 />
               )}
 
@@ -3110,7 +3351,7 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Logged progress for Section ${input.sectionId}: ${input.taskTitle} (${input.completedCount}/${input.targetCount})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshOfficerProgressOnly();
                   }}
                   onUpdateProgressStatus={async (
                     id: string,
@@ -3119,11 +3360,11 @@ function WorkspaceApp() {
                     targetCount: number
                   ) => {
                     await updateOfficerProgress(id, { status, completedCount, targetCount });
-                    await loadWorkspaceData(identity);
+                    await refreshOfficerProgressOnly();
                   }}
                   onDeleteProgress={async (item: OfficerProgress) => {
                     await deleteOfficerProgress(item.id);
-                    await loadWorkspaceData(identity);
+                    await refreshOfficerProgressOnly();
                   }}
                 />
                   )}
@@ -3143,7 +3384,7 @@ function WorkspaceApp() {
                   adminReportChapters={adminReportChapters}
                   governancePlans={governancePlans}
                   currentOfficeName={activeOfficeDisplayName}
-                  onRefresh={() => loadWorkspaceData(identity)}
+                  onRefresh={() => refreshDistrictHubOnly(identity)}
                   onUpdateStaff={showAdminTab ? handleUpdateStaff : undefined}
                 />
               )}
@@ -3449,7 +3690,7 @@ function WorkspaceApp() {
                       user,
                       actorName: currentOfficerName,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSchemasOnly();
                   }}
                   onCreate={async (input: GovernancePlanInput) => {
                     const id = await createGovernancePlan(
@@ -3466,7 +3707,7 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `${input.moduleId} (${input.planYear}): ${input.titleOrItem}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshGovernancePlansOnly();
                   }}
                   onBatchCreate={async (rows, sourceLabel) => {
                     const imported = await batchCreateGovernancePlans(
@@ -3483,12 +3724,12 @@ function WorkspaceApp() {
                       targetId: 'batch_import',
                       details: `Imported ${imported} governance rows from ${sourceLabel}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshGovernancePlansOnly();
                     return imported;
                   }}
                   onUpdate={async (id, input) => {
                     await updateGovernancePlan(id, input, user);
-                    await loadWorkspaceData(identity);
+                    await refreshGovernancePlansOnly();
                   }}
                   onDelete={async (record) => {
                     await deleteGovernancePlan(record.id);
@@ -3500,7 +3741,7 @@ function WorkspaceApp() {
                       targetId: record.id,
                       details: `Deleted ${record.moduleId} (${record.titleOrItem})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshGovernancePlansOnly();
                   }}
                   onBatchDelete={async (ids) => {
                     const deleted = await batchDeleteGovernancePlans(ids);
@@ -3512,7 +3753,7 @@ function WorkspaceApp() {
                       targetId: 'batch_clear',
                       details: `Cleared ${deleted} old records from governance module`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshGovernancePlansOnly();
                     return deleted;
                   }}
                 />
@@ -3800,7 +4041,7 @@ function WorkspaceApp() {
                       user,
                       actorName: currentOfficerName,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSchemasOnly();
                   }}
                   onDeleteSubSection={async (schemaDocId: string) => {
                     await deleteSectionSchema(schemaDocId);
@@ -3812,7 +4053,7 @@ function WorkspaceApp() {
                       targetId: schemaDocId,
                       details: `Deleted custom sub-section schema ${schemaDocId}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSchemasOnly();
                   }}
                   onCreateRecord={async (input: SubjectRecordInput) => {
                     const id = await createSubjectRecord(
@@ -3829,7 +4070,7 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Sec ${input.sectionId}/${input.subSectionId}: ${input.titleOrName} (${input.referenceNo})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSubjectRecordsOnly();
                   }}
                   onBatchImportRecords={async (rows, sourceLabel) => {
                     const imported = await batchCreateSubjectRecords(
@@ -3846,12 +4087,12 @@ function WorkspaceApp() {
                       targetId: 'excel_batch',
                       details: `Imported ${imported} records from ${sourceLabel}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSubjectRecordsOnly();
                     return imported;
                   }}
                   onUpdateRecord={async (id, input) => {
                     await updateSubjectRecord(id, input, user);
-                    await loadWorkspaceData(identity);
+                    await refreshSubjectRecordsOnly();
                   }}
                   onDeleteRecord={async (rec) => {
                     await deleteSubjectRecord(rec.id);
@@ -3863,7 +4104,7 @@ function WorkspaceApp() {
                       targetId: rec.id,
                       details: `Deleted ${rec.titleOrName} (${rec.referenceNo})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshSubjectRecordsOnly();
                   }}
                   onOpenLegacyLink={(target) => {
                     if (target === 'registry' && canAccessRegistry) setActiveView('registry');
@@ -3899,7 +4140,7 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Registered ${input.name} (${input.fileNo})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshBeneficiariesOnly();
                   }}
                   onUpdateBeneficiary={async (id: string, input: BeneficiaryInput) => {
                     await updateBeneficiary(id, input, user);
@@ -3911,7 +4152,7 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Updated ${input.name} (${input.fileNo})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshBeneficiariesOnly();
                   }}
                   onDeleteBeneficiary={async (b: Beneficiary) => {
                     await deleteBeneficiary(b.id);
@@ -3923,7 +4164,7 @@ function WorkspaceApp() {
                       targetId: b.id,
                       details: `Deleted ${b.name} (${b.fileNo})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshBeneficiariesOnly();
                   }}
                   onOpenWelfareForBeneficiary={(b: Beneficiary) => {
                     setPreselectedBenForWelfare(b);
@@ -3955,15 +4196,15 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `${input.serviceTitle} (${input.amountOrQty}) for ${input.beneficiaryName}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshWelfareOnly();
                   }}
                   onUpdateWelfareStatus={async (id: string, status: WelfareStatus) => {
                     await updateWelfareActivity(id, { status });
-                    await loadWorkspaceData(identity);
+                    await refreshWelfareOnly();
                   }}
                   onDeleteWelfare={async (activity: WelfareActivity) => {
                     await deleteWelfareActivity(activity.id);
-                    await loadWorkspaceData(identity);
+                    await refreshWelfareOnly();
                   }}
                 />
               )}
@@ -3987,15 +4228,15 @@ function WorkspaceApp() {
                       targetId: id,
                       details: `Registered NGO ${input.orgName} (${input.regNo})`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshVoluntaryOrgsOnly();
                   }}
                   onUpdate={async (id, input) => {
                     await updateVoluntaryOrg(id, input);
-                    await loadWorkspaceData(identity);
+                    await refreshVoluntaryOrgsOnly();
                   }}
                   onDelete={async (org) => {
                     await deleteVoluntaryOrg(org.id);
-                    await loadWorkspaceData(identity);
+                    await refreshVoluntaryOrgsOnly();
                   }}
                 />
               )}
@@ -4012,7 +4253,7 @@ function WorkspaceApp() {
                   onReauthorizeSheets={(preferredEmail) => handleReauthorizeSheets(preferredEmail)}
                   onSaveSetting={async (setting, docId) => {
                     await saveSheetSetting(setting, user, docId || 'sheet_config');
-                    await loadWorkspaceData(identity);
+                    await refreshSheetSettingsOnly();
                   }}
                   onImportRows={async (rows, sourceLabel) => {
                     const result = await batchImportBeneficiaries(rows, user, beneficiaries);
@@ -4024,7 +4265,7 @@ function WorkspaceApp() {
                       targetId: 'batch_import',
                       details: `Imported ${result.imported} rows from ${sourceLabel}`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshBeneficiariesOnly();
                     return result;
                   }}
                   onImportSectionPrograms={async (rows) => {
@@ -4033,7 +4274,7 @@ function WorkspaceApp() {
                       await createDivisionProgram(row, user);
                       imported++;
                     }
-                    await loadWorkspaceData(identity);
+                    await refreshSubjectRecordsOnly();
                     return { imported };
                   }}
                   onImportSectionOrgs={async (rows) => {
@@ -4042,7 +4283,7 @@ function WorkspaceApp() {
                       await createVoluntaryOrg(row, user);
                       imported++;
                     }
-                    await loadWorkspaceData(identity);
+                    await refreshVoluntaryOrgsOnly();
                     return { imported };
                   }}
                 />
@@ -4063,7 +4304,7 @@ function WorkspaceApp() {
                   }}
                   onDeleteStaff={async (staff) => {
                     await deleteStaffMember(staff.uid);
-                    await loadWorkspaceData(identity);
+                    await refreshAccessControlOnly(identity);
                   }}
                   onClearAllStaff={async () => {
                     const superUids = new Set(superAdmins.map((sa) => sa.uid));
@@ -4083,7 +4324,7 @@ function WorkspaceApp() {
                       targetId: 'batch_clear_staff',
                       details: `Cleared ${deletedCount} non-admin staff records for fresh bulk upload`,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshAccessControlOnly(identity);
                     return deletedCount;
                   }}
                   onHandoverSystemAdmin={async (targetStaff) => {
@@ -4101,7 +4342,7 @@ function WorkspaceApp() {
                   }}
                   onAddSuperAdmin={async (uid, email, displayName) => {
                     await addSuperAdmin({ uid, email, displayName, addedByUid: user.uid });
-                    await loadWorkspaceData(identity);
+                    await refreshAccessControlOnly(identity);
                   }}
                   onCreatePasswordSuperAdmin={async (username, password, displayName) => {
                     const { uid, email } = await createStaffEmailAccount(
@@ -4116,11 +4357,11 @@ function WorkspaceApp() {
                       displayName: displayName.trim() || username.trim() || 'Super Admin',
                       addedByUid: user.uid,
                     });
-                    await loadWorkspaceData(identity);
+                    await refreshAccessControlOnly(identity);
                   }}
                   onRemoveSuperAdmin={async (record) => {
                     await removeSuperAdmin(record.uid);
-                    await loadWorkspaceData(identity);
+                    await refreshAccessControlOnly(identity);
                   }}
                   officeConfig={officeConfig}
                   officeDirectory={officeDirectory}
@@ -4183,7 +4424,7 @@ function WorkspaceApp() {
                   }}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </main>
 
@@ -4391,48 +4632,50 @@ function WorkspaceApp() {
         </div>
       )}
 
-      <QrVerifyPortalModal
-        open={qrVerifyOpen}
-        onClose={() => setQrVerifyOpen(false)}
-        initialCode={qrVerifyInitialCode}
-        officeId={identity.officeId}
-        lang={lang}
-      />
-
-      {showNameBoardModal && (
-        <OfficerNameBoardAndIdCardModal
+      <Suspense fallback={null}>
+        <QrVerifyPortalModal
+          open={qrVerifyOpen}
+          onClose={() => setQrVerifyOpen(false)}
+          initialCode={qrVerifyInitialCode}
+          officeId={identity.officeId}
           lang={lang}
-          onClose={() => setShowNameBoardModal(false)}
-          profile={{
-            uid: user.uid,
-            nic: identity.staffProfile?.nic || user.uid.slice(0, 10),
-            staffId: identity.staffProfile?.nic || user.uid.slice(0, 6).toUpperCase(),
-            fullNameSi: currentOfficerName,
-            fullNameEn: currentOfficerName,
-            designationSi: currentRoleLabel,
-            designationEn: STAFF_ROLE_LABELS[identity.effectiveRole]?.en || currentRoleLabel,
-            division: identity.staffProfile?.staffDivision || activeOfficeDisplayName,
-            photoUrl: currentAvatarUrl || '',
-            officeId: identity.officeId || 'MATARA_KS',
-            districtId: identity.districtId || 'MATARA',
-            officeNameSi: officeConfig.officeNameSi || APP_STRINGS.dsShort.si,
-            officeNameEn: officeConfig.officeNameEn || APP_STRINGS.dsShort.en,
-            officeNameTa: officeConfig.officeNameTa || APP_STRINGS.dsShort.ta,
-            email: user.email || '',
-          }}
         />
-      )}
 
-      <HelpChatbotWidget
-        lang={lang}
-        activeView={activeView}
-        roleLabel={
-          identity.isSuperAdmin
-            ? 'Super Admin'
-            : STAFF_ROLE_LABELS[identity.effectiveRole]?.en || 'Officer'
-        }
-        officeName={activeOfficeDisplayName}
-      />
+        {showNameBoardModal && (
+          <OfficerNameBoardAndIdCardModal
+            lang={lang}
+            onClose={() => setShowNameBoardModal(false)}
+            profile={{
+              uid: user.uid,
+              nic: identity.staffProfile?.nic || user.uid.slice(0, 10),
+              staffId: identity.staffProfile?.nic || user.uid.slice(0, 6).toUpperCase(),
+              fullNameSi: currentOfficerName,
+              fullNameEn: currentOfficerName,
+              designationSi: currentRoleLabel,
+              designationEn: STAFF_ROLE_LABELS[identity.effectiveRole]?.en || currentRoleLabel,
+              division: identity.staffProfile?.staffDivision || activeOfficeDisplayName,
+              photoUrl: currentAvatarUrl || '',
+              officeId: identity.officeId || 'MATARA_KS',
+              districtId: identity.districtId || 'MATARA',
+              officeNameSi: officeConfig.officeNameSi || APP_STRINGS.dsShort.si,
+              officeNameEn: officeConfig.officeNameEn || APP_STRINGS.dsShort.en,
+              officeNameTa: officeConfig.officeNameTa || APP_STRINGS.dsShort.ta,
+              email: user.email || '',
+            }}
+          />
+        )}
+
+        <HelpChatbotWidget
+          lang={lang}
+          activeView={activeView}
+          roleLabel={
+            identity.isSuperAdmin
+              ? 'Super Admin'
+              : STAFF_ROLE_LABELS[identity.effectiveRole]?.en || 'Officer'
+          }
+          officeName={activeOfficeDisplayName}
+        />
+      </Suspense>
 
       {exitNotice && (
         <div

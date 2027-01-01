@@ -2051,6 +2051,17 @@ export async function deleteAdminReportChapter(id: string): Promise<void> {
 }
 
 // --- Island-Wide Multi-Office Directory ---
+export async function getOfficeDirectoryEntry(officeId: string): Promise<OfficeDirectoryEntry | null> {
+  const cleanId = clip(officeId, 64).replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!cleanId) return null;
+  try {
+    const snap = await getDoc(doc(db, 'office_directory', cleanId));
+    return snap.exists() ? ({ id: snap.id, ...snap.data() } as OfficeDirectoryEntry) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function listOfficeDirectory(): Promise<OfficeDirectoryEntry[]> {
   const path = 'office_directory';
   try {
