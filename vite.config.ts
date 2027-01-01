@@ -144,6 +144,24 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      chunkSizeWarningLimit: 1200,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('pdfjs-dist')) return 'vendor-pdf';
+            if (id.includes('xlsx') || id.includes('docx') || id.includes('jspdf') || id.includes('mammoth')) {
+              return 'vendor-docs';
+            }
+            if (id.includes('motion')) return 'vendor-motion';
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
