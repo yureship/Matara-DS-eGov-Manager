@@ -421,7 +421,7 @@ export const General177Portal: React.FC<General177PortalProps> = ({
         toPlace: fd.location,
         purpose: fd.purpose,
         transportMode: defaultVehicle || 'Public Transport',
-        distanceKm: 0,
+        distanceKm: Number(fd.distanceKm || 0),
         fareAmount: 0,
         subsistenceAmount: 0,
         lodgingAmount: 0,
@@ -1597,9 +1597,9 @@ export const General177Portal: React.FC<General177PortalProps> = ({
       </div>
 
       {/* CREATE / EDIT GENERAL 177 OR GENERAL 35A MODAL */}
-      {editorOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="glass-surface rounded-2xl w-full max-w-5xl p-6 space-y-4 my-6 max-h-[92vh] overflow-y-auto">
+      {editorOpen && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto no-print">
+          <div className="glass-surface rounded-2xl w-full max-w-5xl p-5 sm:p-6 space-y-4 my-4 max-h-[92vh] overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/10 pb-3">
               <div>
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -2403,15 +2403,16 @@ export const General177Portal: React.FC<General177PortalProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ACCOUNTS BRANCH CHECK BY OFFICER: FULL EDIT (DATES, TIMES, HOURS, AMOUNTS) */}
-      {accModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      {accModal && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto no-print">
           <form
             onSubmit={handleSaveAccounts35A}
-            className="glass-surface rounded-2xl w-full max-w-6xl p-6 space-y-4 my-6 max-h-[92vh] overflow-y-auto"
+            className="glass-surface rounded-2xl w-full max-w-6xl p-5 sm:p-6 space-y-4 my-4 max-h-[92vh] overflow-y-auto shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/10 pb-3">
               <div>
@@ -2803,13 +2804,14 @@ export const General177Portal: React.FC<General177PortalProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* WORKFLOW CHECK_BY / PAY_RECOMMEND / GEN177_PAY_APPROVE / PAY_APPROVE / RETURN MODAL */}
-      {wfModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmWfAction} className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4">
+      {wfModal && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleConfirmWfAction} className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
               {wfModal.action === 'CHECK_BY'
                 ? pickLang(
@@ -2876,13 +2878,14 @@ export const General177Portal: React.FC<General177PortalProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* DELETE CONFIRM MODAL */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4">
+      {deleteTarget && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
               {pickLang(
                 lang,
@@ -2911,7 +2914,8 @@ export const General177Portal: React.FC<General177PortalProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* OFFICIAL GENERAL 177 A4 PRINT SHEET */}

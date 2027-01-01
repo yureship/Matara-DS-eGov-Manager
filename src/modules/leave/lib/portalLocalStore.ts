@@ -379,6 +379,7 @@ export function upsertPortalFieldDuty(
     inTime: string;
     serviceEndTime?: string;
     fieldHours: number;
+    distanceKm?: number;
     purpose: string;
     location: string;
     approveOfficerId?: string;
@@ -403,6 +404,10 @@ export function upsertPortalFieldDuty(
             inTime: payload.inTime,
             serviceEndTime: payload.serviceEndTime || '',
             fieldHours: payload.fieldHours,
+            distanceKm:
+              typeof payload.distanceKm === 'number'
+                ? payload.distanceKm
+                : fd.distanceKm,
             purpose: payload.purpose,
             location: payload.location,
             approveOfficerId: payload.approveOfficerId || fd.approveOfficerId,
@@ -434,6 +439,7 @@ export function upsertPortalFieldDuty(
     inTime: payload.inTime,
     serviceEndTime: payload.serviceEndTime || '',
     fieldHours: payload.fieldHours,
+    distanceKm: typeof payload.distanceKm === 'number' ? payload.distanceKm : undefined,
     purpose: payload.purpose,
     location: payload.location,
     approveOfficerId: payload.approveOfficerId,

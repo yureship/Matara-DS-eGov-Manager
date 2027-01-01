@@ -226,6 +226,7 @@ export interface FieldDutyEntry {
   inTime: string;
   serviceEndTime: string;
   fieldHours: number;
+  distanceKm?: number;
   purpose: string;
   location: string;
   approveOfficerId?: string;

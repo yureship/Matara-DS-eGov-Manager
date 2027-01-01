@@ -1476,6 +1476,7 @@ export async function handleFirestoreLeaveApi<T>(
       inTime: String(body.inTime || ''),
       serviceEndTime: String(body.serviceEndTime || ''),
       fieldHours: round2(Number(body.fieldHours || 0)),
+      distanceKm: typeof body.distanceKm === 'number' ? round2(Math.max(0, body.distanceKm)) : undefined,
       purpose: String(body.purpose || '').trim(),
       location: String(body.location || '').trim(),
       approveOfficerId: appId || undefined,
@@ -1587,6 +1588,10 @@ export async function handleFirestoreLeaveApi<T>(
         inTime: String(body.inTime || existing.inTime),
         serviceEndTime: String(body.serviceEndTime || existing.serviceEndTime),
         fieldHours: typeof body.fieldHours === 'number' ? round2(body.fieldHours) : existing.fieldHours,
+        distanceKm:
+          typeof body.distanceKm === 'number'
+            ? round2(Math.max(0, body.distanceKm))
+            : existing.distanceKm,
         purpose: typeof body.purpose === 'string' ? body.purpose : existing.purpose,
         location: typeof body.location === 'string' ? body.location : existing.location,
         approveOfficerId: appId || undefined,

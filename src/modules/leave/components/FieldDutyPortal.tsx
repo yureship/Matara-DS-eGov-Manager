@@ -311,6 +311,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
   const [fdServiceEndTime, setFdServiceEndTime] = useState('');
   const [fdHours, setFdHours] = useState('0');
   const [fdHoursManual, setFdHoursManual] = useState(false);
+  const [fdDistanceKm, setFdDistanceKm] = useState('');
   const [fdPurpose, setFdPurpose] = useState('');
   const [fdLocation, setFdLocation] = useState('');
   const [fdApproverId, setFdApproverId] = useState('');
@@ -451,6 +452,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     applyFingerprintDefaultsForDate(targetDate, lockDate);
     setFdPurpose('');
     setFdLocation('');
+    setFdDistanceKm('');
     setFdApproverId(savedApp);
     setFdEditNote('');
     setFdError('');
@@ -489,6 +491,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
     setFdServiceEndTime(resolvedEnd);
     setFdHours(calcHrs || '0');
     setFdHoursManual(entry.fieldHours > 0);
+    setFdDistanceKm(entry.distanceKm && entry.distanceKm > 0 ? String(entry.distanceKm) : '');
     setFdPurpose(entry.purpose);
     setFdLocation(entry.location);
     setFdApproverId(entry.approveOfficerId || '');
@@ -578,6 +581,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
       location: fdLocation.trim(),
       approveOfficerId: fdApproverId,
     };
+    const distKmNum = fdDistanceKm.trim() === '' ? 0 : Math.max(0, Number(fdDistanceKm) || 0);
     const patchBody = isStage1
       ? {
           dutyDate: fdDate,
@@ -598,6 +602,7 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
           inTime: fdInTime.trim(),
           serviceEndTime: fdServiceEndTime.trim() || fdInTime.trim(),
           fieldHours: hrs,
+          distanceKm: distKmNum,
           purpose: fdPurpose.trim(),
           location: fdLocation.trim(),
           approveOfficerId: fdApproverId,
@@ -1442,9 +1447,16 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                           </td>
                           <td className="py-3 px-4 max-w-xs">
                             <div className="font-semibold text-slate-900 dark:text-white">{fd.purpose}</div>
-                            <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1 mt-0.5">
-                              <MapPin className="w-3 h-3 shrink-0" />
-                              <span>{fd.location}</span>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                <span>{fd.location}</span>
+                              </span>
+                              {fd.distanceKm && fd.distanceKm > 0 ? (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-800 dark:text-cyan-200 font-mono text-[10px] font-bold">
+                                  {fd.distanceKm} km
+                                </span>
+                              ) : null}
                             </div>
                             {fd.editedBy && (
                               <div className="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5">
@@ -1486,13 +1498,13 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                                       ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-500 shadow-sm'
                                       : 'text-sky-800 dark:text-cyan-200 bg-sky-50 dark:bg-cyan-950/50 hover:bg-sky-100 border-sky-300 dark:border-cyan-500/40'
                                   }`}
-                                  title={pickLang(lang, 'Record return / end time & calculate hours', 'ආපසු පැමිණි වේලාව සහ පැය ඇතුළත් කරන්න')}
+                                  title={pickLang(lang, 'Edit end/return time, hours & distance (km)', 'අවසන් වූ වේලාව, පැය සහ දුර ප්‍රමාණය (km) සංස්කරණය කරන්න')}
                                 >
                                   <Clock className="w-3 h-3" />
                                   <span>
                                     {!fd.serviceEndTime || fd.fieldHours <= 0
-                                      ? pickLang(lang, 'Complete Return & Hours', 'ආපසු වේලාව / පැය ඇතුළත් කරන්න')
-                                      : pickLang(lang, 'Update Hours', 'වේලා යාවත්කාලීන')}
+                                      ? pickLang(lang, 'Complete Return, Hours & Distance', 'අවසන් වේලාව / දුර ඇතුළත් කරන්න')
+                                      : pickLang(lang, 'Edit End Time / Distance (km)', 'අවසන් වේලාව / දුර Edit')}
                                   </span>
                                 </button>
                               )}
@@ -2163,9 +2175,9 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
           entryModal.mode === 'CREATE' ||
           (entryModal.mode === 'EDIT' && entryModal.existing?.status === 'PENDING');
         const isPostApprovalComplete = entryModal.mode === 'COMPLETE_POST_APPROVAL';
-        return (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="glass-surface rounded-2xl w-full max-w-xl p-6 space-y-4 my-6">
+        return createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto no-print">
+          <div className="glass-surface rounded-2xl w-full max-w-xl p-5 sm:p-6 space-y-4 my-4 max-h-[92vh] overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/10 pb-3">
               <div>
                 <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
@@ -2393,6 +2405,29 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
                 </div>
               )}
 
+              {!isStage1Modal && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    {pickLang(
+                      lang,
+                      'Distance Traveled (km) — auto-fills General 177 claim',
+                      'ගමන් කළ දුර ප්‍රමාණය (km) — පොදු 177 වෙත ස්වයංක්‍රීයව එක්වේ',
+                      'பயண தூரம் (km)'
+                    )}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="2000"
+                    placeholder={pickLang(lang, 'e.g. 14.5', 'උදා: 14.5')}
+                    value={fdDistanceKm}
+                    onChange={(e) => setFdDistanceKm(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono rounded-lg glass-input"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
                   {t(lang, 'fieldPurpose')}
@@ -2478,14 +2513,15 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
         );
       })()}
 
       {/* DELETE PENDING CONFIRM MODAL */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4">
+      {deleteTarget && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <div className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
               {pickLang(lang, 'Delete Pending Field Duty?', 'පොරොත්තු ක්ෂේත්‍ර රාජකාරි සටහන මකන්නද?')}
             </h3>
@@ -2514,13 +2550,14 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* APPROVE / REJECT MODAL */}
-      {actionTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmAction} className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4">
+      {actionTarget && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleConfirmAction} className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
               {actionTarget.action === 'APPROVE'
                 ? pickLang(lang, 'Approve Field Duty', 'බැහැර රාජකාරිය අනුමත කරන්න')
@@ -2580,13 +2617,14 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* CLAIM CHECK SINGLE ROW MODAL */}
-      {checkRowTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleCheckSingleRow} className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4">
+      {checkRowTarget && createPortal(
+        <div className="fixed inset-0 z-[100] bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+          <form onSubmit={handleCheckSingleRow} className="glass-surface rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
               {pickLang(lang, 'Claim Officer Verification (Checked By)', 'Claim නිලධාරි පරීක්ෂාව (Checked By)')}
             </h3>
@@ -2624,7 +2662,8 @@ export const FieldDutyPortal: React.FC<FieldDutyPortalProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* FIELD DUTY QR DEPARTURE APPROVAL PASS */}
