@@ -3,10 +3,17 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
+  DocumentReference,
+  DocumentSnapshot,
   getDoc,
+  getDocFromCache,
   getDocs,
+  getDocsFromCache,
   limit,
+  Query,
   query,
+  QuerySnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -73,13 +80,139 @@ import {
   DEFAULT_OFFICE_ID,
   buildBaselineOfficesCatalog,
 } from '../utils/sriLankaDistrictsData';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  handleFirestoreError,
+  isFirestoreQuotaError,
+  notifyQuotaExceeded,
+  OperationType,
+} from './firebase';
 
 const clip = (val: string | undefined | null, max: number): string =>
   String(val ?? '').trim().slice(0, max);
 
 const safeId = (prefix: string): string =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+const READ_TTL_PREFIX = 'egov_fs_ttl_v1:';
+
+function isCacheFresh(cacheKey: string, ttlMs: number): boolean {
+  if (typeof window === 'undefined' || ttlMs <= 0) return false;
+  try {
+    const raw = window.localStorage.getItem(READ_TTL_PREFIX + cacheKey);
+    if (!raw) return false;
+    const ts = Number(raw);
+    return Number.isFinite(ts) && Date.now() - ts < ttlMs;
+  } catch {
+    return false;
+  }
+}
+
+function markCacheFresh(cacheKey: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(READ_TTL_PREFIX + cacheKey, String(Date.now()));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+export function clearFirestoreReadTtlCache(cacheKey?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (cacheKey) {
+      window.localStorage.removeItem(READ_TTL_PREFIX + cacheKey);
+      return;
+    }
+    const toRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(READ_TTL_PREFIX)) {
+        toRemove.push(k);
+      }
+    }
+    toRemove.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
+
+function shouldFallbackToCache(err: unknown): boolean {
+  if (isFirestoreQuotaError(err)) return true;
+  const code = String((err as { code?: string })?.code || '').toLowerCase();
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    code === 'unavailable' ||
+    msg.includes('client is offline') ||
+    msg.includes('could not reach cloud firestore backend')
+  );
+}
+
+async function getDocSmart<T = DocumentData>(
+  ref: DocumentReference<T>,
+  cacheKey?: string,
+  ttlMs?: number
+): Promise<DocumentSnapshot<T>> {
+  if (cacheKey && ttlMs && isCacheFresh(cacheKey, ttlMs)) {
+    try {
+      const cached = await getDocFromCache(ref);
+      if (cached.exists()) return cached;
+    } catch {
+      // fall through to network
+    }
+  }
+  try {
+    const snap = await getDoc(ref);
+    if (cacheKey) markCacheFresh(cacheKey);
+    return snap;
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      notifyQuotaExceeded();
+    }
+    if (shouldFallbackToCache(err)) {
+      try {
+        const cached = await getDocFromCache(ref);
+        if (cached.exists()) return cached;
+      } catch {
+        // ignore cache miss
+      }
+    }
+    throw err;
+  }
+}
+
+async function getDocsSmart<T = DocumentData>(
+  q: Query<T>,
+  cacheKey?: string,
+  ttlMs?: number
+): Promise<QuerySnapshot<T>> {
+  if (cacheKey && ttlMs && isCacheFresh(cacheKey, ttlMs)) {
+    try {
+      const cached = await getDocsFromCache(q);
+      if (!cached.empty) return cached;
+    } catch {
+      // fall through to network
+    }
+  }
+  try {
+    const snap = await getDocs(q);
+    if (cacheKey) markCacheFresh(cacheKey);
+    return snap;
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      notifyQuotaExceeded();
+    }
+    if (shouldFallbackToCache(err)) {
+      try {
+        const cached = await getDocsFromCache(q);
+        if (!cached.empty) return cached;
+      } catch {
+        // ignore cache miss
+      }
+    }
+    throw err;
+  }
+}
 
 export interface ResolvedIdentity {
   effectiveRole: EffectiveRole;
@@ -139,7 +272,7 @@ export async function resolveUserIdentity(user: User): Promise<ResolvedIdentity>
   const staffPath = `staff/${user.uid}`;
   try {
     const staffRef = doc(db, 'staff', user.uid);
-    const snap = await getDoc(staffRef);
+    const snap = await getDocSmart(staffRef);
     if (snap.exists()) {
       const profile = snap.data() as StaffMember;
       if (profile.status === 'active' && !profile.photoURL && user.photoURL) {
@@ -335,7 +468,7 @@ export async function listAuditLogs(isSuperAdmin: boolean): Promise<AuditLogEntr
     const q = isSuperAdmin
       ? query(collection(db, path), limit(150))
       : query(collection(db, path), where('actorTier', '==', 'staff'), limit(150));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q);
     const items = snap.docs
       .map((d) => ({ id: d.id, ...d.data() } as AuditLogEntry))
       .filter((entry) =>
@@ -361,7 +494,7 @@ export async function listSectionSchemas(): Promise<Record<string, SectionSchema
   const path = 'section_schemas';
   try {
     const q = query(collection(db, path), limit(350));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'section_schemas', 15 * 60_000);
     const map: Record<string, SectionSchema> = {};
     snap.docs.forEach((d) => {
       map[d.id] = { id: d.id, ...d.data() } as SectionSchema;
@@ -404,6 +537,7 @@ export async function saveSectionSchema(params: {
       updatedByName: clip(params.actorName || params.user.email || 'Officer', 150),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('section_schemas');
     return docId;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -414,6 +548,7 @@ export async function deleteSectionSchema(docId: string): Promise<void> {
   const path = `section_schemas/${docId}`;
   try {
     await deleteDoc(doc(db, 'section_schemas', docId));
+    clearFirestoreReadTtlCache('section_schemas');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -462,7 +597,7 @@ export async function listSubjectRecords(): Promise<SubjectRecord[]> {
   const path = 'subject_records';
   try {
     const q = query(collection(db, path), limit(3000));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'subject_records', 3 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as SubjectRecord));
     return items.sort((a, b) => (b.recordDate || '').localeCompare(a.recordDate || ''));
   } catch (err) {
@@ -501,6 +636,7 @@ export async function createSubjectRecord(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('subject_records');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -548,6 +684,7 @@ export async function batchCreateSubjectRecords(
       }
       await batch.commit();
     }
+    clearFirestoreReadTtlCache('subject_records');
     return imported;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -583,6 +720,7 @@ export async function updateSubjectRecord(
     if (input.dynamicFields !== undefined) payload.dynamicFields = sanitizeDynamicFields(input.dynamicFields);
 
     await updateDoc(doc(db, 'subject_records', id), payload);
+    clearFirestoreReadTtlCache('subject_records');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -592,6 +730,7 @@ export async function deleteSubjectRecord(id: string): Promise<void> {
   const path = `subject_records/${id}`;
   try {
     await deleteDoc(doc(db, 'subject_records', id));
+    clearFirestoreReadTtlCache('subject_records');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -617,7 +756,7 @@ export async function listOfficerProgress(): Promise<OfficerProgress[]> {
   const path = 'officer_progress';
   try {
     const q = query(collection(db, path), limit(1500));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'officer_progress', 3 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as OfficerProgress));
     return items.sort((a, b) => (b.recordDate || '').localeCompare(a.recordDate || ''));
   } catch (err) {
@@ -664,6 +803,7 @@ export async function createOfficerProgress(
     if (input.periodType) payload.periodType = input.periodType;
     if (input.periodQuarter) payload.periodQuarter = input.periodQuarter;
     await setDoc(doc(db, 'officer_progress', id), payload);
+    clearFirestoreReadTtlCache('officer_progress');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -695,6 +835,7 @@ export async function updateOfficerProgress(
     if (input.remarks !== undefined) payload.remarks = clip(input.remarks, 500);
     if (input.recordDate !== undefined) payload.recordDate = clip(input.recordDate, 20);
     await updateDoc(doc(db, 'officer_progress', id), payload);
+    clearFirestoreReadTtlCache('officer_progress');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -704,6 +845,7 @@ export async function deleteOfficerProgress(id: string): Promise<void> {
   const path = `officer_progress/${id}`;
   try {
     await deleteDoc(doc(db, 'officer_progress', id));
+    clearFirestoreReadTtlCache('officer_progress');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -714,7 +856,7 @@ export async function listBeneficiaries(): Promise<Beneficiary[]> {
   const path = 'beneficiaries';
   try {
     const q = query(collection(db, path), limit(2500));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'beneficiaries', 5 * 60_000);
     const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Beneficiary));
     return rows.sort((a, b) => {
       const gnCmp = (a.gnDivision || '').localeCompare(b.gnDivision || '');
@@ -762,6 +904,7 @@ export async function createBeneficiary(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('beneficiaries');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -793,6 +936,7 @@ export async function updateBeneficiary(
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('beneficiaries');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -802,6 +946,7 @@ export async function deleteBeneficiary(id: string): Promise<void> {
   const path = `beneficiaries/${id}`;
   try {
     await deleteDoc(doc(db, 'beneficiaries', id));
+    clearFirestoreReadTtlCache('beneficiaries');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -883,6 +1028,7 @@ export async function batchImportBeneficiaries(
       }
       await batch.commit();
     }
+    clearFirestoreReadTtlCache('beneficiaries');
     return { imported, skippedDuplicates };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -894,7 +1040,7 @@ export async function listWelfareActivities(): Promise<WelfareActivity[]> {
   const path = 'welfare_activities';
   try {
     const q = query(collection(db, path), limit(500));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'welfare_activities', 5 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as WelfareActivity));
     return items.sort((a, b) => (b.dateIssued || '').localeCompare(a.dateIssued || ''));
   } catch (err) {
@@ -930,6 +1076,7 @@ export async function createWelfareActivity(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('welfare_activities');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -956,6 +1103,7 @@ export async function updateWelfareActivity(
     if (input.remarks !== undefined) payload.remarks = clip(input.remarks, 500);
 
     await updateDoc(doc(db, 'welfare_activities', id), payload);
+    clearFirestoreReadTtlCache('welfare_activities');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -965,6 +1113,7 @@ export async function deleteWelfareActivity(id: string): Promise<void> {
   const path = `welfare_activities/${id}`;
   try {
     await deleteDoc(doc(db, 'welfare_activities', id));
+    clearFirestoreReadTtlCache('welfare_activities');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -975,7 +1124,7 @@ export async function listStaffMembers(): Promise<StaffMember[]> {
   const path = 'staff';
   try {
     const q = query(collection(db, path), limit(1200));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'staff', 5 * 60_000);
     return snap.docs.map((d) => d.data() as StaffMember);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
@@ -1111,6 +1260,7 @@ export async function createStaffProfileByAdmin(params: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('staff');
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
   }
@@ -1215,6 +1365,7 @@ export async function updateStaffMember(
       ).slice(0, 15);
     }
     await updateDoc(doc(db, 'staff', uid), cleanUpdates);
+    clearFirestoreReadTtlCache('staff');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1233,6 +1384,7 @@ export async function batchDeleteStaffMembers(uids: string[]): Promise<number> {
       await batch.commit();
       deleted += chunk.length;
     }
+    clearFirestoreReadTtlCache('staff');
     return deleted;
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, 'staff');
@@ -1247,6 +1399,7 @@ export async function updateOwnPhotoUrl(uid: string, photoURL: string): Promise<
       photoURL: clip(photoURL, 15000),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('staff');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1264,6 +1417,7 @@ export async function updateOwnProfile(
       photoURL: clip(profile.photoURL || '', 15000),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('staff');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1300,6 +1454,7 @@ export async function handoverSystemAdminRole(
       });
     }
     await batch.commit();
+    clearFirestoreReadTtlCache('staff');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1446,6 +1601,7 @@ export async function deleteStaffMember(uid: string): Promise<void> {
   const path = `staff/${uid}`;
   try {
     await deleteDoc(doc(db, 'staff', uid));
+    clearFirestoreReadTtlCache('staff');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -1456,7 +1612,7 @@ export async function listSuperAdmins(): Promise<SuperAdminRecord[]> {
   const path = 'super_admins';
   try {
     const q = query(collection(db, path), limit(50));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q);
     return snap.docs.map((d) => d.data() as SuperAdminRecord);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, path);
@@ -1497,7 +1653,7 @@ export async function listVoluntaryOrgs(): Promise<VoluntaryOrg[]> {
   const path = 'voluntary_orgs';
   try {
     const q = query(collection(db, path), limit(500));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'voluntary_orgs', 10 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as VoluntaryOrg));
     return items.sort((a, b) => (a.orgName || '').localeCompare(b.orgName || ''));
   } catch (err) {
@@ -1537,6 +1693,7 @@ export async function createVoluntaryOrg(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('voluntary_orgs');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -1565,6 +1722,7 @@ export async function updateVoluntaryOrg(
     if (input.lastAgmDate !== undefined) payload.lastAgmDate = clip(input.lastAgmDate, 64);
     if (input.status !== undefined) payload.status = input.status;
     await updateDoc(doc(db, 'voluntary_orgs', id), payload);
+    clearFirestoreReadTtlCache('voluntary_orgs');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1574,6 +1732,7 @@ export async function deleteVoluntaryOrg(id: string): Promise<void> {
   const path = `voluntary_orgs/${id}`;
   try {
     await deleteDoc(doc(db, 'voluntary_orgs', id));
+    clearFirestoreReadTtlCache('voluntary_orgs');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -1677,7 +1836,7 @@ export async function listAllSheetSettings(): Promise<Record<string, SystemSetti
   const path = 'system_settings';
   try {
     const q = query(collection(db, path), limit(40));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'system_settings', 10 * 60_000);
     const out: Record<string, SystemSetting> = {};
     snap.docs.forEach((d) => {
       out[d.id] = d.data() as SystemSetting;
@@ -1710,6 +1869,7 @@ export async function saveSheetSetting(
       updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     });
+    clearFirestoreReadTtlCache('system_settings');
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -1748,7 +1908,9 @@ export async function listGovernancePlans(
     const q = moduleId
       ? query(collection(db, path), where('moduleId', '==', moduleId), limit(1500))
       : query(collection(db, path), limit(2500));
-    const snap = await getDocs(q);
+    const snap = moduleId
+      ? await getDocsSmart(q)
+      : await getDocsSmart(q, 'governance_plans', 3 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as GovernancePlanRecord));
     return items.sort((a, b) => {
       const yCmp = (b.planYear || '').localeCompare(a.planYear || '');
@@ -1788,6 +1950,7 @@ export async function createGovernancePlan(
     if (input.linkedSourceId) payload.linkedSourceId = clip(input.linkedSourceId, 128);
     if (input.linkedSourceTitle) payload.linkedSourceTitle = clip(input.linkedSourceTitle, 200);
     await setDoc(doc(db, 'governance_plans', id), payload);
+    clearFirestoreReadTtlCache('governance_plans');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
@@ -1832,6 +1995,7 @@ export async function batchCreateGovernancePlans(
       }
       await batch.commit();
     }
+    clearFirestoreReadTtlCache('governance_plans');
     return imported;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -1859,6 +2023,7 @@ export async function updateGovernancePlan(
     if (input.fields !== undefined) payload.fields = sanitizeGovernanceFields(input.fields);
     if (input.status !== undefined) payload.status = input.status;
     await updateDoc(doc(db, 'governance_plans', id), payload);
+    clearFirestoreReadTtlCache('governance_plans');
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1868,6 +2033,7 @@ export async function deleteGovernancePlan(id: string): Promise<void> {
   const path = `governance_plans/${id}`;
   try {
     await deleteDoc(doc(db, 'governance_plans', id));
+    clearFirestoreReadTtlCache('governance_plans');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -1887,6 +2053,7 @@ export async function batchDeleteGovernancePlans(ids: string[]): Promise<number>
       }
       await batch.commit();
     }
+    clearFirestoreReadTtlCache('governance_plans');
     return deleted;
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
@@ -1900,7 +2067,9 @@ export async function listAdminReportChapters(reportYear?: string): Promise<Admi
     const q = reportYear
       ? query(collection(db, path), where('reportYear', '==', reportYear), limit(60))
       : query(collection(db, path), limit(200));
-    const snap = await getDocs(q);
+    const snap = reportYear
+      ? await getDocsSmart(q)
+      : await getDocsSmart(q, 'admin_report_chapters', 3 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AdminReportChapter));
     return items.sort((a, b) => (a.chapterNo || '').localeCompare(b.chapterNo || ''));
   } catch (err) {
@@ -2035,6 +2204,7 @@ export async function saveAdminReportChapter(
     };
 
     await setDoc(doc(db, 'admin_report_chapters', id), docPayload);
+    clearFirestoreReadTtlCache('admin_report_chapters');
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -2045,6 +2215,7 @@ export async function deleteAdminReportChapter(id: string): Promise<void> {
   const path = `admin_report_chapters/${id}`;
   try {
     await deleteDoc(doc(db, 'admin_report_chapters', id));
+    clearFirestoreReadTtlCache('admin_report_chapters');
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
@@ -2055,7 +2226,11 @@ export async function getOfficeDirectoryEntry(officeId: string): Promise<OfficeD
   const cleanId = clip(officeId, 64).replace(/[^a-zA-Z0-9_-]/g, '_');
   if (!cleanId) return null;
   try {
-    const snap = await getDoc(doc(db, 'office_directory', cleanId));
+    const snap = await getDocSmart(
+      doc(db, 'office_directory', cleanId),
+      `office_entry_${cleanId}`,
+      30 * 60_000
+    );
     return snap.exists() ? ({ id: snap.id, ...snap.data() } as OfficeDirectoryEntry) : null;
   } catch {
     return null;
@@ -2066,7 +2241,7 @@ export async function listOfficeDirectory(): Promise<OfficeDirectoryEntry[]> {
   const path = 'office_directory';
   try {
     const q = query(collection(db, path), limit(600));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, 'office_directory', 30 * 60_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as OfficeDirectoryEntry));
     return items.sort((a, b) => {
       const distCmp = (a.districtId || '').localeCompare(b.districtId || '');
@@ -2121,6 +2296,8 @@ export async function saveOfficeDirectoryEntry(
         updatedAt: serverTimestamp(),
       });
     }
+    clearFirestoreReadTtlCache('office_directory');
+    clearFirestoreReadTtlCache(`office_entry_${cleanId}`);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -2151,6 +2328,7 @@ export async function seedBaselineOfficesCatalog(
       }
       await batch.commit();
     }
+    clearFirestoreReadTtlCache('office_directory');
     return created;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -2168,7 +2346,7 @@ export async function listDistrictSubmissions(
       : identity.isDistrictOversight
       ? query(collection(db, path), where('districtId', '==', identity.districtId), limit(300))
       : query(collection(db, path), where('officeId', '==', identity.officeId), limit(300));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as DistrictSubmissionRecord));
     return items.sort((a, b) => {
       const ta = (a.updatedAt as { seconds?: number })?.seconds ?? 0;
@@ -2265,7 +2443,7 @@ export async function listLeaveEscalations(
       : identity.isDistrictOversight
       ? query(collection(db, path), where('districtId', '==', identity.districtId), limit(300))
       : query(collection(db, path), where('officeId', '==', identity.officeId), limit(300));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as LeaveEscalationRecord));
     return items.sort((a, b) => {
       const ta = (a.updatedAt as { seconds?: number })?.seconds ?? 0;
@@ -2347,17 +2525,17 @@ export async function listInterOfficeTransfers(
   try {
     const map = new Map<string, InterOfficeTransferRecord>();
     if (identity.isSuperAdmin) {
-      const snap = await getDocs(query(collection(db, path), limit(300)));
+      const snap = await getDocsSmart(query(collection(db, path), limit(300)));
       snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
     } else if (identity.isDistrictOversight) {
-      const snap = await getDocs(
+      const snap = await getDocsSmart(
         query(collection(db, path), where('districtId', '==', identity.districtId), limit(300))
       );
       snap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
     } else {
       const [outSnap, inSnap] = await Promise.all([
-        getDocs(query(collection(db, path), where('sourceOfficeId', '==', identity.officeId), limit(150))),
-        getDocs(query(collection(db, path), where('targetOfficeId', '==', identity.officeId), limit(150))),
+        getDocsSmart(query(collection(db, path), where('sourceOfficeId', '==', identity.officeId), limit(150))),
+        getDocsSmart(query(collection(db, path), where('targetOfficeId', '==', identity.officeId), limit(150))),
       ]);
       outSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
       inSnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() } as InterOfficeTransferRecord));
@@ -2570,7 +2748,7 @@ export async function listAppNotifications(
       : identity.isDistrictOversight
       ? query(collection(db, path), where('targetDistrictId', '==', identity.districtId), limit(80))
       : query(collection(db, path), where('targetOfficeId', '==', identity.officeId), limit(80));
-    const snap = await getDocs(q);
+    const snap = await getDocsSmart(q, `notifications_${identity.officeId}`, 90_000);
     const items = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AppNotificationRecord));
     return items.sort((a, b) => {
       const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;

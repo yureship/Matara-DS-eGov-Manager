@@ -323,12 +323,51 @@ export const subscribeToAuth = (
   });
 };
 
+const quotaListeners = new Set<() => void>();
+let quotaAlertNotified = false;
+
+export function isFirestoreQuotaError(error: unknown): boolean {
+  const code = String((error as { code?: string })?.code || '').toLowerCase();
+  const msg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  return (
+    code === 'resource-exhausted' ||
+    msg.includes('resource-exhausted') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('exceeded your firestore quota')
+  );
+}
+
+export function notifyQuotaExceeded(): void {
+  quotaAlertNotified = true;
+  quotaListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export function subscribeQuotaExceeded(listener: () => void): () => void {
+  quotaListeners.add(listener);
+  if (quotaAlertNotified) {
+    listener();
+  }
+  return () => {
+    quotaListeners.delete(listener);
+  };
+}
+
 // Startup Firestore connection check (deferred briefly so boot UI renders before probing)
 async function testConnection() {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      notifyQuotaExceeded();
+      return;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     if (
       msg.includes('the client is offline') ||
@@ -377,6 +416,9 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  if (isFirestoreQuotaError(error)) {
+    notifyQuotaExceeded();
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {

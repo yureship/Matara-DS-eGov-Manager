@@ -93,6 +93,7 @@ import {
   signInWithGoogleWorkspace,
   signInWithNic,
   signOutUser,
+  subscribeQuotaExceeded,
   subscribeToAuth,
 } from './services/firebase';
 import {
@@ -103,6 +104,7 @@ import {
   batchDeleteStaffMembers,
   batchImportBeneficiaries,
   BeneficiaryInput,
+  clearFirestoreReadTtlCache,
   createAppNotification,
   createBeneficiary,
   createDistrictSubmission,
@@ -496,6 +498,7 @@ function WorkspaceApp() {
   const [confirmPw, setConfirmPw] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [quotaExceededAlert, setQuotaExceededAlert] = useState(false);
   const [exitNotice, setExitNotice] = useState('');
   const exitNoticeTimerRef = useRef<number | null>(null);
   const navHistoryRef = useRef<ActiveView[]>([]);
@@ -643,12 +646,21 @@ function WorkspaceApp() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    return subscribeQuotaExceeded(() => {
+      setQuotaExceededAlert(true);
+    });
+  }, []);
+
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const loadWorkspaceData = useCallback(
     async (resolved: ResolvedIdentity, options?: { forceFull?: boolean }) => {
       if (!resolved.isActive && !resolved.isSuperAdmin) return;
       const forceFull = Boolean(options?.forceFull);
+      if (forceFull) {
+        clearFirestoreReadTtlCache();
+      }
       const activeUid = auth.currentUser?.uid || resolved.staffProfile?.uid || '';
       if (loadedScopesRef.current.uid !== activeUid || forceFull) {
         loadedScopesRef.current = {
@@ -2935,6 +2947,39 @@ function WorkspaceApp() {
 
         {/* Main Workspace Canvas */}
         <main id="main-content" className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto pb-12">
+          {quotaExceededAlert && (
+            <div
+              role="alert"
+              className="no-print mb-4 rounded-2xl border border-amber-400/70 bg-amber-50/95 dark:bg-amber-950/70 px-4 py-3 text-xs text-amber-950 dark:text-amber-100 shadow-sm flex items-start justify-between gap-3"
+            >
+              <div className="space-y-1">
+                <p className="font-bold">
+                  {t(
+                    lang,
+                    'අද දින Firebase නොමිලේ දත්ත සීමාව (Daily Firestore Quota) අවසන් වී ඇත',
+                    'Daily Firebase Firestore Free Quota Exceeded',
+                    'இன்றைய Firebase இலவச தரவு வரம்பு முடிந்துவிட்டது'
+                  )}
+                </p>
+                <p className="leading-relaxed opacity-90">
+                  {t(
+                    lang,
+                    'දැනට Cache වී ඇති දත්ත බැලීමට හැකිය. නව දත්ත සුරැකීම සඳහා Firebase Blaze (Pay-as-you-go) Plan එක සක්‍රිය කරන්න, නැතහොත් හෙට දින (ශ්‍රී ලංකා වේලාවෙන් ප.ව. 1.30 ට පමණ) සීමාව ස්වයංක්‍රීයව Reset වන තෙක් රැඳී සිටින්න.',
+                    'Cached records remain viewable offline. Enable the Firebase Blaze (Pay-as-you-go) plan for uninterrupted multi-officer writes, or wait for the automatic daily reset (midnight US Pacific Time / ~1:30 PM Sri Lanka Time).',
+                    'சேமிக்கப்பட்ட தரவுகளைப் பார்க்கலாம். தடையற்ற சேவைக்கு Firebase Blaze திட்டத்தை இயக்கவும் அல்லது தினசரி மீட்டமைப்பு வரை (~1:30 PM) காத்திருக்கவும்.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuotaExceededAlert(false)}
+                className="shrink-0 p-1 rounded-lg hover:bg-amber-200/60 dark:hover:bg-amber-900/60 cursor-pointer"
+                aria-label="Dismiss"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           {loadingData && subjectRecords.length === 0 && beneficiaries.length === 0 ? (
             <div className="glass-surface rounded-2xl p-8 space-y-4">
               <div className="h-6 w-56 rounded-lg bg-slate-900/10 dark:bg-white/10 animate-pulse" />
