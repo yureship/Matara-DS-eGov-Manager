@@ -31,6 +31,19 @@ export function isSyntheticNicEmail(email: string | null | undefined): boolean {
   return Boolean(email && email.toLowerCase().endsWith('@nic.matarass.lk'));
 }
 
+export function getAlternateNicCandidates(raw: string): string[] {
+  const clean = normalizeNic(raw);
+  const oldMatch = clean.match(/^(\d{2})(\d{3})(\d{4})[VX]$/);
+  if (oldMatch) {
+    return [`19${oldMatch[1]}${oldMatch[2]}0${oldMatch[3]}`];
+  }
+  const newMatch = clean.match(/^19(\d{2})(\d{3})0(\d{4})$/);
+  if (newMatch) {
+    return [`${newMatch[1]}${newMatch[2]}${newMatch[3]}V`, `${newMatch[1]}${newMatch[2]}${newMatch[3]}X`];
+  }
+  return [];
+}
+
 export function isCommunityEmpowermentOfficer(
   staff: Pick<StaffMember, 'designation' | 'staffDivision' | 'customOfficerSubjects'>
 ): boolean {
@@ -535,6 +548,123 @@ export const SERVICE_SECTIONS_16: ServiceSectionDefinition[] = [
       { id: '18c', code: 'c', labelSi: 'c. ව්‍යවසායක පුහුණු හා ප්‍රගතිය', labelEn: 'c. Entrepreneur Training & Progress', labelTa: 'c. தொழில்முனைவோர் பயிற்சி மற்றும் முன்னேற்றம்' },
     ],
   },
+  {
+    id: '19',
+    labelSi: '19. ළමා හිමිකම් හා පරිවාස සේවා',
+    labelEn: '19. Child Rights & Probation Services',
+    labelTa: '19. சிறுவர் உரிமை & நன்னடத்தை சேவை',
+    shortSi: 'ළමා හිමිකම් හා පරිවාස',
+    shortEn: 'Child Rights & Probation',
+    shortTa: 'சிறுவர் உரிமை',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-pink-100/90 dark:bg-pink-950/70',
+    pastelBorder: 'border-pink-300 dark:border-pink-700',
+  },
+  {
+    id: '20',
+    labelSi: '20. වනිතා සංවර්ධන හා කාන්තා සුබසාධන',
+    labelEn: '20. Women Development & Welfare',
+    labelTa: '20. மகளிர் அபிவிருத்தி மற்றும் நலன்புரி',
+    shortSi: 'වනිතා සංවර්ධන',
+    shortEn: 'Women Development',
+    shortTa: 'மகளிர் அபிவிருத்தி',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-fuchsia-100/90 dark:bg-fuchsia-950/70',
+    pastelBorder: 'border-fuchsia-300 dark:border-fuchsia-700',
+  },
+  {
+    id: '21',
+    labelSi: '21. වෙරළ සංරක්ෂණ හා පාරිසරික සේවා',
+    labelEn: '21. Coastal Conservation & Environmental Services',
+    labelTa: '21. கடற்கரைப் பாதுகாப்பு & சுற்றுச்சூழல்',
+    shortSi: 'වෙරළ සංරක්ෂණ',
+    shortEn: 'Coastal Conservation',
+    shortTa: 'கடற்கரைப் பாதுகாப்பு',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-cyan-100/90 dark:bg-cyan-950/70',
+    pastelBorder: 'border-cyan-300 dark:border-cyan-700',
+  },
+  {
+    id: '22',
+    labelSi: '22. ග්‍රාමීය ආර්ථික සංවර්ධන හා ක්ෂුද්‍ර ව්‍යවසාය',
+    labelEn: '22. Rural Economic Development',
+    labelTa: '22. கிராமிய பொருளாதார அபிவிருத்தி',
+    shortSi: 'ග්‍රාමීය ආර්ථික සංවර්ධන',
+    shortEn: 'Rural Economic Dev.',
+    shortTa: 'கிராமிய பொருளாதாரம்',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-lime-100/90 dark:bg-lime-950/70',
+    pastelBorder: 'border-lime-300 dark:border-lime-700',
+  },
+  {
+    id: '23',
+    labelSi: '23. ප්‍රාදේශීය ඒකාබද්ධතා හා සංඛ්‍යාලේඛන',
+    labelEn: '23. Regional Integration & Statistics',
+    labelTa: '23. பிரதேச ஒருங்கிணைப்பு & புள்ளிவிவரம்',
+    shortSi: 'ඒකාබද්ධතා හා සංඛ්‍යාලේඛන',
+    shortEn: 'Integration & Stats',
+    shortTa: 'ஒருங்கிணைப்பு & புள்ளிவிவரம்',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-indigo-100/90 dark:bg-indigo-950/70',
+    pastelBorder: 'border-indigo-300 dark:border-indigo-700',
+  },
+  {
+    id: '24',
+    labelSi: '24. මහජනාධාර / වැඩිහිටි / ආබාධිත හා වකුගඩු ගෙවීම්',
+    labelEn: '24. Public Assistance, Elderly, Disability & Kidney Allowances',
+    labelTa: '24. பொது உதவி, முதியோர், மாற்றுத்திறனாளி கொடுப்பனவு',
+    shortSi: 'මහජනාධාර හා දීමනා',
+    shortEn: 'Public Assistance',
+    shortTa: 'பொது உதவி',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-orange-100/90 dark:bg-orange-950/70',
+    pastelBorder: 'border-orange-300 dark:border-orange-700',
+  },
+  {
+    id: '25',
+    labelSi: '25. සමාජ ආරක්ෂණ හා ප්‍රතිලාභී පුනරුත්ථාපන සේවා',
+    labelEn: '25. Social Security & Beneficiary Rehabilitation',
+    labelTa: '25. சமூகப் பாதுகாப்பு & புனர்வாழ்வு சேவைகள்',
+    shortSi: 'සමාජ ආරක්ෂණ',
+    shortEn: 'Social Security',
+    shortTa: 'சமூகப் பாதுகாப்பு',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-teal-100/90 dark:bg-teal-950/70',
+    pastelBorder: 'border-teal-300 dark:border-teal-700',
+  },
+  {
+    id: '26',
+    labelSi: '26. ජාතික භාෂා හා ප්‍රජා සංහිඳියා සේවා',
+    labelEn: '26. National Integration & Official Languages',
+    labelTa: '26. தேசிய ஒருமைப்பாடு மற்றும் அரச கரும மொழிகள்',
+    shortSi: 'ජාතික භාෂා හා සංහිඳියා',
+    shortEn: 'Official Languages',
+    shortTa: 'அரச கரும மொழிகள்',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-violet-100/90 dark:bg-violet-950/70',
+    pastelBorder: 'border-violet-300 dark:border-violet-700',
+  },
+  {
+    id: '27',
+    labelSi: '27. අනෙකුත් සමාජ සුබසාධන හා සහන සේවා',
+    labelEn: '27. Other Social Welfare & Relief Services',
+    labelTa: '27. பிற சமூக நலன்புரி சேவைகள்',
+    shortSi: 'වෙනත් සමාජ සුබසාධන',
+    shortEn: 'Other Social Welfare',
+    shortTa: 'பிற நலன்புரி',
+    subSections: [],
+    defaultColumns: STANDARD_SUBJECT_COLUMNS,
+    pastelBg: 'bg-rose-100/90 dark:bg-rose-950/70',
+    pastelBorder: 'border-rose-300 dark:border-rose-700',
+  },
 ];
 
 export const ALL_SECTION_IDS: SectionId[] = SERVICE_SECTIONS_16.map((s) => s.id as SectionId);
@@ -657,14 +787,31 @@ export function getCustomSubjectSections(
 export function getCombinedSubjectSections(
   schemas?: MinimalSectionSchemaMap
 ): DynamicServiceSectionDefinition[] {
-  return [...SERVICE_SECTIONS_16, ...getCustomSubjectSections(schemas)];
+  const customList = getCustomSubjectSections(schemas);
+  const customById = new Map<string, DynamicServiceSectionDefinition>();
+  customList.forEach((c) => {
+    customById.set(c.id, c);
+  });
+
+  const mergedBuiltIn = SERVICE_SECTIONS_16.map((builtIn) => {
+    const customOverride = customById.get(builtIn.id);
+    if (!customOverride) return builtIn;
+    customById.delete(builtIn.id);
+    return {
+      ...builtIn,
+      ...customOverride,
+      subSections: builtIn.subSections,
+    };
+  });
+
+  return [...mergedBuiltIn, ...Array.from(customById.values())];
 }
 
 export function getNextCustomSectionId(schemas?: MinimalSectionSchemaMap): string {
   const existingNums = getCombinedSubjectSections(schemas)
     .map((s) => Number(s.id))
     .filter((n) => Number.isFinite(n) && n >= 1);
-  const maxNum = existingNums.length > 0 ? Math.max(...existingNums, 18) : 18;
+  const maxNum = existingNums.length > 0 ? Math.max(...existingNums, 27) : 27;
   return String(maxNum + 1).padStart(2, '0');
 }
 
@@ -672,10 +819,12 @@ export function getSectionById(
   sectionId: WorkspaceSectionId,
   schemas?: MinimalSectionSchemaMap
 ): DynamicServiceSectionDefinition {
+  const branchMatch = DS_BRANCHES_8.find((b) => b.id === sectionId);
+  if (branchMatch) return branchMatch;
+  const combinedMatch = getCombinedSubjectSections(schemas).find((s) => s.id === sectionId);
+  if (combinedMatch) return combinedMatch;
   const direct = ALL_WORKSPACES_COMBINED.find((s) => s.id === sectionId);
   if (direct) return direct;
-  const custom = getCustomSubjectSections(schemas).find((s) => s.id === sectionId);
-  if (custom) return custom;
   return DS_BRANCHES_8[0];
 }
 

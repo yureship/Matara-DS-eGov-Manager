@@ -34,6 +34,7 @@ import {
   OfficeBrandingConfig,
   OfficeDirectoryEntry,
   SectionId,
+  SectionSchema,
   StaffMember,
   StaffRole,
   StaffStatus,
@@ -49,10 +50,11 @@ import {
   DS_BRANCH_AND_SOCIAL_OPTIONS,
   DS_BRANCHES_8,
   DS_DIVISIONS,
+  getCombinedSubjectSections,
   isExecutiveRole,
   isSyntheticNicEmail,
+  nicToAuthEmail,
   normalizeNic,
-  SERVICE_SECTIONS_16,
   STAFF_ROLE_LABELS,
 } from '../utils/sriLankaUtils';
 import {
@@ -77,6 +79,7 @@ interface AccessControlPanelProps {
   staffMembers: StaffMember[];
   superAdmins: SuperAdminRecord[];
   auditLogs: AuditLogEntry[];
+  schemas?: Record<string, SectionSchema>;
   lang: AppLanguage;
   onUpdateStaff: (
     uid: string,
@@ -144,6 +147,11 @@ interface AccessControlPanelProps {
     canApproveMaintenancePayments?: boolean;
   }) => Promise<void>;
   onSendPasswordReset: (staff: StaffMember) => Promise<void>;
+  onSwitchToNicLogin?: (
+    officerSnapshot: StaffMember,
+    tempPassword: string,
+    targetNic: string
+  ) => Promise<void>;
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
   onClearAllStaff?: () => Promise<number>;
   onHandoverSystemAdmin?: (targetStaff: StaffMember) => Promise<void>;
@@ -191,10 +199,12 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   staffMembers,
   superAdmins,
   auditLogs,
+  schemas,
   lang,
   onUpdateStaff,
   onProvisionOfficer,
   onSendPasswordReset,
+  onSwitchToNicLogin,
   onDeleteStaff,
   onClearAllStaff,
   onHandoverSystemAdmin,
@@ -208,6 +218,10 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   onExportFullJsonBackup,
   onExportFullExcelBackup,
 }) => {
+  const allSubjectSections = React.useMemo(
+    () => getCombinedSubjectSections(schemas),
+    [schemas]
+  );
   const [subTab, setSubTab] = useState<'officers' | 'executives' | 'heads' | 'logs' | 'office' | 'super'>('officers');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -266,6 +280,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
 
   // Provision new officer account
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newLoginMethod, setNewLoginMethod] = useState<'nic' | 'email'>('nic');
   const [newNic, setNewNic] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState(COMMON_DEFAULT_TEMP_PASSWORD);
@@ -288,6 +303,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [bulkParsedRows, setBulkParsedRows] = useState<ParsedBulkStaffRow[]>([]);
   const [bulkFileName, setBulkFileName] = useState('');
+  const [bulkPreferNic, setBulkPreferNic] = useState(true);
   const [bulkImporting, setBulkImporting] = useState(false);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const [bulkSummary, setBulkSummary] = useState<{ created: number; skipped: string[] } | null>(null);
@@ -662,7 +678,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   const handleToggleSection = async (staff: StaffMember, sectionId: SectionId) => {
     setBusyId(staff.uid);
     try {
-      const secDef = SERVICE_SECTIONS_16.find((s) => s.id === sectionId);
+      const secDef = allSubjectSections.find((s) => s.id === sectionId);
       const current = Array.isArray(staff.assignedSections) ? staff.assignedSections : [];
       const currentSubs = Array.isArray(staff.assignedSubSections) ? staff.assignedSubSections : [];
       const exists = current.includes(sectionId);
@@ -748,7 +764,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
         ? currentSubs.filter((id) => id !== subSectionId)
         : [...currentSubs, subSectionId];
 
-      const secDef = SERVICE_SECTIONS_16.find((s) => s.id === parentSectionId);
+      const secDef = allSubjectSections.find((s) => s.id === parentSectionId);
       const siblingIds = secDef ? secDef.subSections.map((s) => s.id) : [];
       const hasAnySibling = siblingIds.some((id) => nextSubs.includes(id));
 
@@ -810,15 +826,30 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
 
   const handleProvisionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!newNic.trim() && !newEmail.trim()) || !newPassword || !newName.trim()) {
+    const cleanNic = newNic.trim();
+    const cleanEmail = newEmail.trim();
+    if (
+      (newLoginMethod === 'nic' && !cleanNic) ||
+      (newLoginMethod === 'email' && !cleanEmail) ||
+      !newPassword ||
+      !newName.trim()
+    ) {
       setToast({
         type: 'err',
-        text: t(
-          lang,
-          'NIC අංකය (හෝ Email), නම සහ මුරපදය ඇතුළත් කරන්න.',
-          'Please provide NIC (or Email), Full Name, and Password.',
-          'NIC (அல்லது மின்னஞ்சல்), பெயர் மற்றும் கடவுச்சொல்லை உள்ளிடவும்.'
-        ),
+        text:
+          newLoginMethod === 'nic'
+            ? t(
+                lang,
+                'NIC අංකය, නම සහ මුරපදය ඇතුළත් කරන්න.',
+                'Please provide NIC Number, Full Name, and Password.',
+                'NIC எண், பெயர் மற்றும் கடவுச்சொல்லை உள்ளிடவும்.'
+              )
+            : t(
+                lang,
+                'Email ලිපිනය, නම සහ මුරපදය ඇතුළත් කරන්න.',
+                'Please provide Email Address, Full Name, and Password.',
+                'மின்னஞ்சல், பெயர் மற்றும் கடவுச்சொல்லை உள்ளிடவும்.'
+              ),
       });
       return;
     }
@@ -826,9 +857,10 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
     setToast(null);
     try {
       const execFlag = isExecutiveRole(newRole);
+      const authEmailArg = newLoginMethod === 'nic' ? '' : cleanEmail;
       await onProvisionOfficer({
-        nic: newNic.trim(),
-        email: newEmail.trim(),
+        nic: cleanNic,
+        email: authEmailArg,
         tempPassword: newPassword,
         displayName: newName.trim(),
         designation: newDesignation.trim() || STAFF_ROLE_LABELS[newRole].si,
@@ -854,12 +886,20 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
       setShowCreateForm(false);
       setToast({
         type: 'ok',
-        text: t(
-          lang,
-          'නව නිලධාරී ගිණුම සාදා අදාළ විෂය කොටස් වෙත ප්‍රවේශය ලබා දෙන ලදී. දැන් එම NIC සහ මුරපදයෙන් පිවිසිය හැක.',
-          'Officer account provisioned! They can now sign in immediately using NIC & Password.',
-          'புதிய உத்தியோகத்தர் கணக்கு உருவாக்கப்பட்டது.'
-        ),
+        text:
+          newLoginMethod === 'nic'
+            ? t(
+                lang,
+                `නව නිලධාරී ගිණුම සාදන ලදී! දැන් "NIC / පරිශීලක" tab එකෙන් NIC (${normalizeNic(cleanNic)}) සහ මුරපදය යොදා පිවිසිය හැක.`,
+                `Officer account provisioned! Sign in via the "NIC / User" tab using NIC (${normalizeNic(cleanNic)}) & Password.`,
+                `உத்தியோகத்தர் கணக்கு உருவாக்கப்பட்டது! NIC (${normalizeNic(cleanNic)}) மூலம் உள்நுழையலாம்.`
+              )
+            : t(
+                lang,
+                `නව නිලධාරී ගිණුම සාදන ලදී! මෙම නිලධාරියාට "Email" tab එකෙන් (${cleanEmail}) සහ මුරපදය යොදා පිවිසිය හැක.`,
+                `Officer account provisioned! Sign in via the "Email" tab using (${cleanEmail}) & Password.`,
+                `கணக்கு உருவாக்கப்பட்டது! Email (${cleanEmail}) தாவல் மூலம் உள்நுழையலாம்.`
+              ),
       });
     } catch (err) {
       setToast({
@@ -1021,7 +1061,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
         const execFlag = isExecutiveRole(row.role);
         await onProvisionOfficer({
           nic: row.nic,
-          email: row.email,
+          email: bulkPreferNic && row.nic.trim() ? '' : row.email,
           tempPassword: row.tempPassword,
           displayName: row.displayName,
           designation: row.designation,
@@ -1237,7 +1277,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
   };
 
   const toggleNewFormSection = (secId: SectionId) => {
-    const secDef = SERVICE_SECTIONS_16.find((s) => s.id === secId);
+    const secDef = allSubjectSections.find((s) => s.id === secId);
     const subIds = secDef ? secDef.subSections.map((s) => s.id) : [];
     const hasSec = newSections.includes(secId);
     if (hasSec) {
@@ -1254,7 +1294,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
     const nextSubs = exists ? newSubSections.filter((s) => s !== subId) : [...newSubSections, subId];
     setNewSubSections(nextSubs);
 
-    const secDef = SERVICE_SECTIONS_16.find((s) => s.id === parentId);
+    const secDef = allSubjectSections.find((s) => s.id === parentId);
     const siblings = secDef ? secDef.subSections.map((s) => s.id) : [];
     const hasSibling = siblings.some((id) => nextSubs.includes(id));
     if (hasSibling && !newSections.includes(parentId)) {
@@ -1276,17 +1316,17 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {t(
                 lang,
-                'පරිපාලන සහ අංශ 08 / විෂය කොටස් 16 ප්‍රවේශ පාලනය (NIC / Role / Subjects)',
-                'System Admin Access Control — 8 Branches & 16 Social Services Sections',
-                'கணினி நிர்வாகி அணுகல் கட்டுப்பாடு (8 பிரிவுகள் & 16 சமூக சேவை)'
+                `පරිපාලන සහ අංශ ${DS_BRANCHES_8.length} / විෂය කොටස් ${allSubjectSections.length} ප්‍රවේශ පාලනය (NIC / Role / Subjects)`,
+                `System Admin Access Control — ${DS_BRANCHES_8.length} Branches & ${allSubjectSections.length} Social Services Sections`,
+                `கணினி நிர்வாகி அணுகல் கட்டுப்பாடு (${DS_BRANCHES_8.length} பிரிவுகள் & ${allSubjectSections.length} சமூக சேவை)`
               )}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {t(
                 lang,
-                'PDF නාම ලේඛනයෙන් හෝ Excel මගින් නිලධාරීන් එක් කර, අංශ 08, විෂය කොටස් 16 සහ නිලධාරී විෂයයන් පවරන්න.',
-                'Provision officers via PDF Roster, Excel, or NIC & Password, and assign Core DS Branches, Social Services Sections, and custom subjects.',
-                'NIC கணக்குகள், 8 பிரதான பிரிவுகள் மற்றும் 16 சமூக சேவைப் பிரிவுகளை நிர்வகிக்கவும்.'
+                `PDF නාම ලේඛනයෙන් හෝ Excel මගින් නිලධාරීන් එක් කර, අංශ ${DS_BRANCHES_8.length}, විෂය කොටස් ${allSubjectSections.length} සහ නිලධාරී විෂයයන් පවරන්න.`,
+                `Provision officers via PDF Roster, Excel, or NIC & Password, and assign Core DS Branches, ${allSubjectSections.length} Social Services Sections, and custom subjects.`,
+                `NIC கணக்குகள், ${DS_BRANCHES_8.length} பிரதான பிரிவுகள் மற்றும் ${allSubjectSections.length} சமூக சேவைப் பிரிவுகளை நிர்வகிக்கவும்.`
               )}
             </p>
           </div>
@@ -1541,24 +1581,42 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                 </button>
 
                 {bulkParsedRows.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={bulkImporting}
-                    onClick={handleRunBulkProvisioning}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>
-                      {bulkImporting
-                        ? `${bulkProgress.done} / ${bulkProgress.total}...`
-                        : t(
-                            lang,
-                            `නිලධාරීන් ${bulkParsedRows.length} ක් ගිණුම්ගත කරන්න`,
-                            `Provision ${bulkParsedRows.length} Officers`,
-                            `${bulkParsedRows.length} கணக்குகளை உருவாக்கு`
-                          )}
-                    </span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-950 dark:text-emerald-100 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={bulkPreferNic}
+                        onChange={(e) => setBulkPreferNic(e.target.checked)}
+                        className="w-3.5 h-3.5 rounded text-emerald-700"
+                      />
+                      <span>
+                        {t(
+                          lang,
+                          'NIC ඇති විට NIC + මුරපද පිවිසුම සක්‍රීය කරන්න',
+                          'Prefer NIC + Password login when NIC is present',
+                          'NIC உள்ளபோது NIC உள்நுழைவை முன்னுரிமைப்படுத்து'
+                        )}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={bulkImporting}
+                      onClick={handleRunBulkProvisioning}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-900 dark:bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>
+                        {bulkImporting
+                          ? `${bulkProgress.done} / ${bulkProgress.total}...`
+                          : t(
+                              lang,
+                              `නිලධාරීන් ${bulkParsedRows.length} ක් ගිණුම්ගත කරන්න`,
+                              `Provision ${bulkParsedRows.length} Officers`,
+                              `${bulkParsedRows.length} கணக்குகளை உருவாக்கு`
+                            )}
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -1738,11 +1796,13 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
-                    {t(lang, 'ජා.හැ.අංකය (NIC - Login ID) *', 'NIC Number (Login ID) *', 'தேசிய அடையாள அட்டை எண் *')}
+                    {newLoginMethod === 'nic'
+                      ? t(lang, 'ජා.හැ.අංකය (NIC - Login ID) *', 'NIC Number (Login ID) *', 'தேசிய அடையாள அட்டை எண் *')
+                      : t(lang, 'ජා.හැ.අංකය (NIC - විකල්ප)', 'NIC Number (Optional)', 'NIC எண் (விருப்பத்தேர்வு)')}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={newLoginMethod === 'nic'}
                     value={newNic}
                     onChange={(e) => setNewNic(e.target.value)}
                     placeholder="199512345678 / 951234567V"
@@ -1820,17 +1880,61 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                     ))}
                   </select>
                 </div>
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <label className="block text-[11px] font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
-                    {t(lang, 'විකල්ප Email (හිස්ව තැබුවහොත් NIC පිවිසුම පමණි)', 'Optional Email (Leave blank for direct NIC login)', 'விருப்ப மின்னஞ்சல்')}
-                  </label>
-                  <input
-                    type="email"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="optional@gmail.com"
-                    className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs text-emerald-950 dark:text-emerald-50"
-                  />
+                <div className="sm:col-span-2 lg:col-span-3 space-y-2 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-900/15 dark:border-emerald-400/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-emerald-950 dark:text-emerald-100">
+                      {t(lang, 'පිවිසුම් ක්‍රමය (Login Method):', 'Login Method:', 'உள்நுழைவு முறை:')}
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setNewLoginMethod('nic')}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          newLoginMethod === 'nic'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {t(lang, 'NIC + මුරපදය (නිර්දේශිතයි)', 'NIC + Password (Recommended)', 'NIC + கடவுச்சொல்')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewLoginMethod('email')}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          newLoginMethod === 'email'
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {t(lang, 'Email + මුරපදය', 'Email + Password', 'மின்னஞ்சல் + கடவுச்சொல்')}
+                      </button>
+                    </div>
+                  </div>
+
+                  {newLoginMethod === 'nic' ? (
+                    <p className="text-[11px] text-emerald-900/80 dark:text-emerald-200/80">
+                      {t(
+                        lang,
+                        'නිලධාරියා ඉහත NIC අංකය සහ මුරපදය යොදා "NIC / පරිශීලක" tab එකෙන් සෘජුවම පිවිසෙනු ඇත.',
+                        'Officer will sign in directly on the "NIC / User" tab using the NIC Number and Password above.',
+                        'அதிகாரி மேலுள்ள NIC மற்றும் கடவுச்சொல் மூலம் உள்நுழைவார்.'
+                      )}
+                    </p>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-emerald-900/80 dark:text-emerald-200 mb-1">
+                        {t(lang, 'පිවිසුම් Email ලිපිනය *', 'Login Email Address *', 'உள்நுழைவு மின்னஞ்சல் *')}
+                      </label>
+                      <input
+                        type="email"
+                        required={newLoginMethod === 'email'}
+                        value={newEmail}
+                        onChange={(e) => setNewEmail(e.target.value)}
+                        placeholder="officer@gmail.com"
+                        className="w-full px-3 py-2 rounded-xl border border-emerald-900/15 dark:border-emerald-400/20 bg-white dark:bg-emerald-950/80 text-xs text-emerald-950 dark:text-emerald-50"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -2025,13 +2129,13 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                         <p className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
                           {t(
                             lang,
-                            'සමාජ සේවා විෂය කොටස් (16) සහ උප කොටස් තෝරන්න:',
-                            'Select Assigned Social Services Sections (01–16) & Sub-Sections:',
-                            'ஒதுக்கப்பட்ட பிரிவுகள் மற்றும் துணைப் பிரிவுகளைத் தேர்ந்தெடுக்கவும்:'
+                            `සමාජ සේවා විෂය කොටස් (${allSubjectSections.length}) සහ උප කොටස් තෝරන්න:`,
+                            `Select Assigned Social Services Sections (01–${allSubjectSections.length}) & Sub-Sections:`,
+                            `ஒதுக்கப்பட்ட பிரிவுகள் மற்றும் துணைப் பிரிவுகளைத் தேர்ந்தெடுக்கவும்:`
                           )}
                         </p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
-                      {SERVICE_SECTIONS_16.map((sec) => {
+                      {allSubjectSections.map((sec) => {
                         const secId = sec.id as SectionId;
                         const checked = newSections.includes(secId);
                         return (
@@ -2206,7 +2310,35 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                         )}
                         <p className="text-[11px] text-emerald-900/65 dark:text-emerald-200/65 font-mono-tabular">
                           {staff.nic ? `NIC: ${staff.nic} · ` : ''}
-                          {isSyntheticNicEmail(staff.email) ? 'NIC Password Account' : staff.email}
+                          {isSyntheticNicEmail(staff.email) ? (
+                            (() => {
+                              const cleanStaffNic = normalizeNic(staff.nic || '');
+                              const activeAuthId = (staff.email || '').split('@')[0].toUpperCase();
+                              const hasMismatch = Boolean(
+                                cleanStaffNic &&
+                                  nicToAuthEmail(cleanStaffNic) !== (staff.email || '').toLowerCase()
+                              );
+                              return hasMismatch ? (
+                                <span className="font-sans font-bold text-rose-700 dark:text-rose-300">
+                                  {t(
+                                    lang,
+                                    `පිවිසුම් ID නොගැලපේ (${activeAuthId} ≠ ${cleanStaffNic}) — "සම්පූර්ණ" තුළින් නිවැරදි කරන්න`,
+                                    `Login ID Mismatch (${activeAuthId} ≠ ${cleanStaffNic}) — Fix in Full Edit`,
+                                    `உள்நுழைவு ID பொருந்தவில்லை (${activeAuthId} ≠ ${cleanStaffNic})`
+                                  )}
+                                </span>
+                              ) : (
+                                'NIC Password Account'
+                              );
+                            })()
+                          ) : (
+                            <>
+                              {staff.email}{' '}
+                              <span className="font-sans font-semibold text-amber-700 dark:text-amber-300">
+                                ({t(lang, 'Google / Email පිවිසුම — NIC tab නොවේ', 'Google/Email login — not NIC tab', 'Google/Email உள்நுழைவு')})
+                              </span>
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -2520,10 +2652,10 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                     const isSsAssigned = assignedSecs.length > 0 || ((staff.staffDivision || '').toLowerCase().includes('social') && assignedBrs.length === 0);
                     const showSs = Boolean(showSsMatrixByUid[staff.uid]) || isSsAssigned;
                     const visibleMatrixSections = showSsMatrixByUid[staff.uid]
-                      ? SERVICE_SECTIONS_16
+                      ? allSubjectSections
                       : assignedSecs.length > 0 && assignedBrs.length > 0
-                      ? SERVICE_SECTIONS_16.filter((sec) => assignedSecs.includes(sec.id as SectionId))
-                      : SERVICE_SECTIONS_16;
+                      ? allSubjectSections.filter((sec) => assignedSecs.includes(sec.id as SectionId))
+                      : allSubjectSections;
                     return (
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2545,7 +2677,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                           {showSsMatrixByUid[staff.uid]
                             ? t(lang, 'සඟවන්න', 'Show Assigned Only', 'சுருக்கு')
                             : showSs
-                            ? t(lang, 'සියලුම 16 පෙන්වන්න / සංස්කරණය', 'Manage All 16 Subjects', 'அனைத்து 16 காட்டு')
+                            ? t(lang, `සියලුම ${allSubjectSections.length} පෙන්වන්න / සංස්කරණය`, `Manage All ${allSubjectSections.length} Subjects`, `அனைத்து ${allSubjectSections.length} காட்டு`)
                             : t(lang, '+ සමාජ සේවා විෂය පවරන්න', '+ Assign Social Services Subjects', '+ சமூக சேவை சேர்')}
                         </button>
                       </div>
@@ -2592,7 +2724,7 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
                           </div>
 
                           {expandedSec && (() => {
-                            const secObj = SERVICE_SECTIONS_16.find((s) => s.id === expandedSec);
+                            const secObj = allSubjectSections.find((s) => s.id === expandedSec);
                             if (!secObj || secObj.subSections.length === 0) return null;
                             const secObjId = secObj.id as SectionId;
                             return (
@@ -3838,8 +3970,27 @@ export const AccessControlPanel: React.FC<AccessControlPanelProps> = ({
         <OfficerAccessEditModal
           officer={modalEditOfficer}
           currentUserUid={currentUserUid}
+          schemas={schemas}
           lang={lang}
           onClose={() => setModalEditOfficer(null)}
+          onSendPasswordReset={onSendPasswordReset}
+          onSwitchToNicLogin={
+            onSwitchToNicLogin
+              ? async (officerSnapshot, tempPassword, targetNic) => {
+                  await onSwitchToNicLogin(officerSnapshot, tempPassword, targetNic);
+                  setModalEditOfficer(null);
+                  setToast({
+                    type: 'ok',
+                    text: t(
+                      lang,
+                      `${officerSnapshot.displayName} සඳහා NIC (${targetNic}) + මුරපද පිවිසුම සක්‍රීය කරන ලදී.`,
+                      `Enabled NIC (${targetNic}) + Password login for ${officerSnapshot.displayName}.`,
+                      `${officerSnapshot.displayName} க்கு NIC உள்நுழைவு இயக்கப்பட்டது.`
+                    ),
+                  });
+                }
+              : undefined
+          }
           onSave={async (uid, updates) => {
             await onUpdateStaff(uid, updates);
             setModalEditOfficer(null);

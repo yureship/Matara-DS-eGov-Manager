@@ -27,7 +27,11 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { firebaseConfig } from './firebaseConfig';
-import { isSyntheticNicEmail, nicToAuthEmail } from '../utils/sriLankaUtils';
+import {
+  getAlternateNicCandidates,
+  isSyntheticNicEmail,
+  nicToAuthEmail,
+} from '../utils/sriLankaUtils';
 
 const app = initializeApp(firebaseConfig);
 function createDb() {
@@ -111,10 +115,36 @@ export const signInWithNic = async (
 ): Promise<{ user: User }> => {
   try {
     isSigningIn = true;
-    const authEmail = nicToAuthEmail(nic);
-    const result = await signInWithEmailAndPassword(auth, authEmail, password);
-    inMemorySheetsToken = null;
-    return { user: result.user };
+    const primaryEmail = nicToAuthEmail(nic);
+    try {
+      const result = await signInWithEmailAndPassword(auth, primaryEmail, password);
+      inMemorySheetsToken = null;
+      return { user: result.user };
+    } catch (primaryErr) {
+      const code = String((primaryErr as { code?: string })?.code || '');
+      const isCredErr =
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/invalid-login-credentials';
+      if (isCredErr) {
+        for (const altNic of getAlternateNicCandidates(nic)) {
+          const altEmail = nicToAuthEmail(altNic);
+          if (altEmail === primaryEmail) continue;
+          try {
+            const altRes = await signInWithEmailAndPassword(auth, altEmail, password);
+            inMemorySheetsToken = null;
+            return { user: altRes.user };
+          } catch (altErr) {
+            const altCode = String((altErr as { code?: string })?.code || '');
+            if (altCode === 'auth/too-many-requests' || altCode === 'auth/network-request-failed') {
+              throw altErr;
+            }
+          }
+        }
+      }
+      throw primaryErr;
+    }
   } finally {
     isSigningIn = false;
   }

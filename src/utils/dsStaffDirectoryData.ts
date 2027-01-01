@@ -610,7 +610,7 @@ const RAW_PDF_ROWS: RawPdfRow[] = [
   // Page 10
   { nic: '888013059V', fullName: 'කේ.ජී. චංචලා දිලිනි ප්‍රේමරත්න මිය', designation: 'ප්‍රාදේශීය ළමා රක්ෂක නිලධාරී', division: 'Social Services', extraSections: ['14'] },
   { nic: '197183803960', fullName: 'ඩබ්.ඩබ්.එස්.පී. සෙනරත් මිය', designation: 'ළමා හිමිකම් ප්‍රවර්ධන නිලධාරී', division: 'Social Services', extraSections: ['14'] },
-  { nic: '18284804850', fullName: 'ටී.එස්. චන්දනායක මිය', designation: 'ළමා හිමිකම් ප්‍රවර්ධන සහකාර', division: 'Social Services', extraSections: ['14'] },
+  { nic: '198284804850', fullName: 'ටී.එස්. චන්දනායක මිය', designation: 'ළමා හිමිකම් ප්‍රවර්ධන සහකාර', division: 'Social Services', extraSections: ['14'] },
   { nic: '776612200V', fullName: 'ඩබ්.කේ.ඒ.එච්. සංජීවනී මිය', designation: 'මුල් ළමාවිය සංවර්ධන සහකාර', division: 'Social Services', extraSections: ['14'] },
   { nic: '761421174V', fullName: 'බී.ජී. මහින්ද මයා', designation: 'මුල් ළමාවිය සංවර්ධන සහකාර', division: 'Social Services', extraSections: ['14'] },
   { nic: '907470504V', fullName: 'කේ.කේ. ගයනි ඉමේෂා මිය', designation: 'සංවර්ධන නිලධාරී (ද.ප. පරිවාස)', division: 'Social Services', extraSections: ['14'] },

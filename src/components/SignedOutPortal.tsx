@@ -59,20 +59,35 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
   const [nic, setNic] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [localMsg, setLocalMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [localMsg, setLocalMsg] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+    suggestAlt?: boolean;
+  } | null>(null);
   const [busyAuth, setBusyAuth] = useState(false);
 
   const handleNicSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nic.trim() || !password) return;
+    const rawId = nic.trim();
+    if (!rawId || !password) return;
     setBusyAuth(true);
     setLocalMsg(null);
     try {
-      await onNicSignIn(nic.trim(), password);
+      if (rawId.includes('@')) {
+        await onEmailSignIn(rawId, password);
+      } else {
+        await onNicSignIn(rawId, password);
+      }
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : '';
+      const isCredErr =
+        rawMsg.includes('invalid-credential') ||
+        rawMsg.includes('wrong-password') ||
+        rawMsg.includes('user-not-found') ||
+        rawMsg.includes('invalid-login-credentials');
       setLocalMsg({
         type: 'err',
+        suggestAlt: isCredErr,
         text: rawMsg.includes('auth/network-request-failed')
           ? t(
               lang,
@@ -80,12 +95,12 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
               'Network blocked while reaching Google sign-in (auth/network-request-failed). Check internet, Windows date/time, disable ad-blockers/VPN/firewall, or try an Incognito window / Mobile Hotspot.',
               'இணைய இணைப்பு அல்லது Firewall/Ad-Blocker காரணமாக உள்நுழைவு தடுக்கப்பட்டுள்ளது (auth/network-request-failed). Incognito சாளரம் அல்லது வேறு இணைய இணைப்பில் முயற்சிக்கவும்.'
             )
-          : rawMsg.includes('invalid-credential') || rawMsg.includes('wrong-password')
+          : isCredErr
             ? t(
                 lang,
-                'NIC / පරිශීලක නාමය හෝ මුරපදය වැරදිය. කරුණාකර නැවත පරීක්ෂා කරන්න.',
-                'Invalid NIC / Username or password. Please check and try again.',
-                'தவறான NIC / பயனர் பெயர் அல்லது கடவுச்சொல்.'
+                'NIC අංකය හෝ මුරපදය නොගැලපේ. ඔබගේ ගිණුම Gmail / Google හරහා ලියාපදිංචි වී ඇත්නම් NIC වෙනුවට "Google" හෝ "Email" tab එකෙන් පිවිසෙන්න (නැතිනම් පද්ධති පරිපාලක ලවා NIC + මුරපද පිවිසුම සක්‍රීය කරගන්න).',
+                'NIC / Username or password did not match. If your account is registered with a Gmail / Email address, sign in using the Google or Email tab above (or ask System Admin to enable NIC + Password login for your profile).',
+                'NIC அல்லது கடவுச்சொல் பொருந்தவில்லை. உங்கள் கணக்கு Google / மின்னஞ்சல் மூலம் பதிவு செய்யப்பட்டிருந்தால் Google அல்லது Email தாவல் வழியாக உள்நுழையவும்.'
               )
             : rawMsg || 'NIC / Username sign-in failed.',
       });
@@ -103,8 +118,14 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
       await onEmailSignIn(email.trim(), password);
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : '';
+      const isCredErr =
+        rawMsg.includes('invalid-credential') ||
+        rawMsg.includes('wrong-password') ||
+        rawMsg.includes('user-not-found') ||
+        rawMsg.includes('invalid-login-credentials');
       setLocalMsg({
         type: 'err',
+        suggestAlt: isCredErr,
         text: rawMsg.includes('auth/network-request-failed')
           ? t(
               lang,
@@ -112,7 +133,14 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
               'Network blocked while reaching Google sign-in (auth/network-request-failed). Check internet, date/time, disable ad-blockers/VPN, or try Incognito / Hotspot.',
               'இணைய இணைப்பு தடுக்கப்பட்டுள்ளது (auth/network-request-failed). Incognito அல்லது வேறு இணையத்தில் முயற்சிக்கவும்.'
             )
-          : rawMsg || 'Email sign-in failed.',
+          : isCredErr
+            ? t(
+                lang,
+                'Email ලිපිනය හෝ මුරපදය වැරදිය — ඔබ Google ගිණුමෙන් පමණක් ලියාපදිංචි වී ඇත්නම් "Google" tab එක භාවිතා කරන්න, නැතිනම් පහත "මුරපදය අමතකද?" මගින් නව මුරපදයක් සකසන්න.',
+                'Email or password is incorrect. If you originally registered with Google, use the Google tab or click "Forgot password?" below to set a password.',
+                'மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. Google மூலம் பதிவு செய்திருந்தால் Google தாவலைப் பயன்படுத்தவும்.'
+              )
+            : rawMsg || 'Email sign-in failed.',
       });
     } finally {
       setBusyAuth(false);
@@ -575,13 +603,39 @@ export const SignedOutPortal: React.FC<SignedOutPortalProps> = ({
 
               {(notice || localMsg) && (
                 <div
-                  className={`rounded-2xl px-4 py-3 text-xs leading-relaxed border ${
+                  className={`rounded-2xl px-4 py-3 text-xs leading-relaxed border space-y-2 ${
                     localMsg?.type === 'ok'
                       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-950 dark:text-emerald-100'
                       : 'bg-amber-500/15 border-amber-500/35 text-amber-950 dark:text-amber-100'
                   }`}
                 >
-                  {localMsg ? localMsg.text : notice}
+                  <p>{localMsg ? localMsg.text : notice}</p>
+                  {localMsg?.suggestAlt && (
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('google');
+                          setLocalMsg(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-300/70 dark:border-white/20 text-[11px] font-bold hover:bg-white cursor-pointer"
+                      >
+                        {t(lang, 'Google tab වෙත යන්න', 'Switch to Google tab', 'Google தாவலுக்கு செல்')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode(authMode === 'email' ? 'reset' : 'email');
+                          setLocalMsg(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-300/70 dark:border-white/20 text-[11px] font-bold hover:bg-white cursor-pointer"
+                      >
+                        {authMode === 'email'
+                          ? t(lang, 'Reset Password වෙත යන්න', 'Reset Password', 'கடவுச்சொல் மீட்டமை')
+                          : t(lang, 'Email tab වෙත යන්න', 'Switch to Email tab', 'Email தாவலுக்கு செல்')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

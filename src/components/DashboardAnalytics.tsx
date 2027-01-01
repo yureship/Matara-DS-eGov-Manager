@@ -1661,7 +1661,7 @@ export const DashboardAnalytics: React.FC<DashboardAnalyticsProps> = ({
         <div className="space-y-3">
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
             {isExecutiveOversight
-              ? t(lang, 'සමාජ සේවා අංශයේ ප්‍රධාන විෂය කොටස් 16', 'All 16 Social Services Subject Sections', 'அனைத்து 16 பிரிவுகளும்')
+              ? t(lang, `සමාජ සේවා අංශයේ ප්‍රධාන විෂය කොටස් (${sectionCardsData.length})`, `All ${sectionCardsData.length} Social Services Subject Sections`, `அனைத்து ${sectionCardsData.length} பிரிவுகளும்`)
               : t(lang, 'ඔබට අදාළ සමාජ සේවා විෂය කොටස්', 'Your Assigned Social Services Sections', 'உங்களுக்கு ஒதுக்கப்பட்ட பிரிவுகள்')}
           </h3>
 

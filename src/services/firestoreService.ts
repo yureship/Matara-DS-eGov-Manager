@@ -1159,6 +1159,16 @@ export async function createStaffProfileByAdmin(params: {
   canEnterPostMail?: boolean;
   canHandleMaintenancePayments?: boolean;
   canApproveMaintenancePayments?: boolean;
+  canCreateBeneficiary?: boolean;
+  canEditBeneficiary?: boolean;
+  canDeleteBeneficiary?: boolean;
+  canManageWelfare?: boolean;
+  canSyncSheets?: boolean;
+  canExportData?: boolean;
+  canManageHalls?: boolean;
+  canManageHallPayments?: boolean;
+  canManageTraining?: boolean;
+  status?: 'pending' | 'active' | 'suspended';
 }): Promise<void> {
   const path = `staff/${params.uid}`;
   const isExec =
@@ -1217,7 +1227,7 @@ export async function createStaffProfileByAdmin(params: {
         ? ALL_SECTION_IDS
         : hasCoreBranch
         ? []
-        : params.assignedSections.slice(0, 16),
+        : params.assignedSections.slice(0, 40),
       assignedSubSections: isExec
         ? ALL_SUBSECTION_IDS
         : hasCoreBranch
@@ -1237,13 +1247,16 @@ export async function createStaffProfileByAdmin(params: {
         : Array.isArray(params.maintenanceCategories)
         ? Array.from(new Set(params.maintenanceCategories.map((c) => clip(c, 60)).filter(Boolean))).slice(0, 15)
         : [],
-      status: 'active',
-      canCreateBeneficiary: isOfficerEditor || isExec,
-      canEditBeneficiary: isOfficerEditor || isExec,
-      canDeleteBeneficiary: isOfficerEditor || isExec,
-      canManageWelfare: isOfficerEditor || isExec,
-      canSyncSheets: params.role === 'section_head' || params.role === 'branch_staff_officer' || isExec,
-      canExportData: true,
+      status: params.status || 'active',
+      canCreateBeneficiary: Boolean(params.canCreateBeneficiary ?? (isOfficerEditor || isExec)),
+      canEditBeneficiary: Boolean(params.canEditBeneficiary ?? (isOfficerEditor || isExec)),
+      canDeleteBeneficiary: Boolean(params.canDeleteBeneficiary ?? (isOfficerEditor || isExec)),
+      canManageWelfare: Boolean(params.canManageWelfare ?? (isOfficerEditor || isExec)),
+      canSyncSheets: Boolean(
+        params.canSyncSheets ??
+          (params.role === 'section_head' || params.role === 'branch_staff_officer' || isExec)
+      ),
+      canExportData: Boolean(params.canExportData ?? true),
       canEditResourceProfile: Boolean(params.canEditResourceProfile ?? isExec),
       canCompileAdminReport: Boolean(params.canCompileAdminReport ?? isExec),
       canEditHrPlan: Boolean(
@@ -1257,6 +1270,9 @@ export async function createStaffProfileByAdmin(params: {
       canEnterPostMail: Boolean(params.canEnterPostMail ?? isExec),
       canHandleMaintenancePayments: Boolean(params.canHandleMaintenancePayments ?? isExec),
       canApproveMaintenancePayments: Boolean(params.canApproveMaintenancePayments ?? isExec),
+      canManageHalls: Boolean(params.canManageHalls ?? isExec),
+      canManageHallPayments: Boolean(params.canManageHallPayments ?? isExec),
+      canManageTraining: Boolean(params.canManageTraining ?? isExec),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1341,13 +1357,13 @@ export async function updateStaffMember(
         new Set(updates.assignedBranches.map((b) => clip(b, 8)).filter(Boolean))
       );
       cleanUpdates.assignedBranches = isExecRoleUpdate
-        ? uniqueBranches.slice(0, 8)
+        ? uniqueBranches.slice(0, 10)
         : uniqueBranches.slice(0, 1);
     }
     if (Array.isArray(updates.assignedSections)) {
       cleanUpdates.assignedSections = Array.from(
         new Set(updates.assignedSections.map((s) => clip(s, 10)).filter(Boolean))
-      ).slice(0, 16);
+      ).slice(0, 40);
     }
     if (Array.isArray(updates.assignedSubSections)) {
       cleanUpdates.assignedSubSections = Array.from(

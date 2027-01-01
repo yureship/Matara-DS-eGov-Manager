@@ -1787,6 +1787,77 @@ function WorkspaceApp() {
     }
   };
 
+  const handleSwitchOfficerToNicLogin = async (
+    officerSnapshot: StaffMember,
+    tempPassword: string,
+    targetNic: string
+  ) => {
+    const cleanNic = normalizeNic(targetNic);
+    if (!cleanNic) {
+      throw new Error('Valid NIC number is required.');
+    }
+    const created = await createStaffEmailAccount(
+      '',
+      tempPassword,
+      officerSnapshot.displayName,
+      cleanNic
+    );
+    await createStaffProfileByAdmin({
+      uid: created.uid,
+      email: created.email,
+      nic: cleanNic,
+      authType: 'nic_password',
+      displayName: officerSnapshot.displayName,
+      designation: officerSnapshot.designation,
+      staffDivision: officerSnapshot.staffDivision,
+      officeId: officerSnapshot.officeId || identity.officeId,
+      districtId: officerSnapshot.districtId || identity.districtId,
+      officeType: officerSnapshot.officeType,
+      parentDistrictOfficeId: officerSnapshot.parentDistrictOfficeId,
+      photoURL: officerSnapshot.photoURL,
+      role: officerSnapshot.role,
+      assignedBranches: officerSnapshot.assignedBranches || [],
+      assignedSections: officerSnapshot.assignedSections || [],
+      assignedSubSections: officerSnapshot.assignedSubSections || [],
+      customOfficerSubjects: officerSnapshot.customOfficerSubjects || [],
+      adminReportChapters: officerSnapshot.adminReportChapters || [],
+      hrPlanBranches: officerSnapshot.hrPlanBranches || [],
+      maintenanceCategories: officerSnapshot.maintenanceCategories || [],
+      canEditResourceProfile: officerSnapshot.canEditResourceProfile,
+      canCompileAdminReport: officerSnapshot.canCompileAdminReport,
+      canEditHrPlan: officerSnapshot.canEditHrPlan,
+      canManageOfficeOps: officerSnapshot.canManageOfficeOps,
+      canEnterPostMail: officerSnapshot.canEnterPostMail,
+      canHandleMaintenancePayments: officerSnapshot.canHandleMaintenancePayments,
+      canApproveMaintenancePayments: officerSnapshot.canApproveMaintenancePayments,
+      canCreateBeneficiary: officerSnapshot.canCreateBeneficiary,
+      canEditBeneficiary: officerSnapshot.canEditBeneficiary,
+      canDeleteBeneficiary: officerSnapshot.canDeleteBeneficiary,
+      canManageWelfare: officerSnapshot.canManageWelfare,
+      canSyncSheets: officerSnapshot.canSyncSheets,
+      canExportData: officerSnapshot.canExportData,
+      canManageHalls: officerSnapshot.canManageHalls,
+      canManageHallPayments: officerSnapshot.canManageHallPayments,
+      canManageTraining: officerSnapshot.canManageTraining,
+      status: 'active',
+    });
+    if (created.uid !== officerSnapshot.uid && officerSnapshot.uid !== user.uid) {
+      const isSuperTarget = superAdmins.some((sa) => sa.uid === officerSnapshot.uid);
+      if (!isSuperTarget) {
+        await deleteStaffMember(officerSnapshot.uid);
+      }
+    }
+    await logAuditAction({
+      user,
+      identity,
+      action: 'SWITCH_TO_NIC_LOGIN',
+      targetType: 'staff',
+      targetId: created.uid,
+      details: `Enabled NIC+Password login for ${officerSnapshot.displayName} (${cleanNic}) replacing ${officerSnapshot.email}`,
+    });
+    await refreshStaffOnly();
+  };
+
   const currentAvatarUrl = identity.isSuperAdmin
     ? ''
     : identity.staffProfile?.photoURL || user.photoURL || '';
@@ -4376,12 +4447,14 @@ function WorkspaceApp() {
                   staffMembers={staffMembers}
                   superAdmins={superAdmins}
                   auditLogs={auditLogs}
+                  schemas={sectionSchemas}
                   lang={lang}
                   onUpdateStaff={handleUpdateStaff}
                   onProvisionOfficer={handleProvisionOfficer}
                   onSendPasswordReset={async (staff) => {
                     await sendResetPasswordEmail(staff.email);
                   }}
+                  onSwitchToNicLogin={handleSwitchOfficerToNicLogin}
                   onDeleteStaff={async (staff) => {
                     await deleteStaffMember(staff.uid);
                     await refreshAccessControlOnly(identity);

@@ -12,17 +12,19 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { AppLanguage, BranchId, SectionId, StaffMember, StaffRole, StaffStatus } from '../types';
+import { AppLanguage, BranchId, SectionId, SectionSchema, StaffMember, StaffRole, StaffStatus } from '../types';
 import { StaffUpdatePayload } from './BranchAccessManager';
 import {
   ALL_BRANCH_IDS,
   ALL_SECTION_IDS,
+  COMMON_DEFAULT_TEMP_PASSWORD,
   DS_BRANCHES_8,
   DS_DIVISIONS,
+  getCombinedSubjectSections,
   isExecutiveRole,
   isSyntheticNicEmail,
+  nicToAuthEmail,
   normalizeNic,
-  SERVICE_SECTIONS_16,
   STAFF_ROLE_LABELS,
 } from '../utils/sriLankaUtils';
 import { ADMIN_REPORT_CHAPTERS_16 } from '../utils/dsGovernanceTemplates';
@@ -33,20 +35,30 @@ import { t } from '../utils/i18n';
 interface OfficerAccessEditModalProps {
   officer: StaffMember;
   currentUserUid?: string;
+  schemas?: Record<string, SectionSchema>;
   lang: AppLanguage;
   onClose: () => void;
   onSave: (
     uid: string,
     updates: StaffUpdatePayload & { adminReportChapters?: string[] }
   ) => Promise<void>;
+  onSendPasswordReset?: (officer: StaffMember) => Promise<void>;
+  onSwitchToNicLogin?: (
+    officerSnapshot: StaffMember,
+    tempPassword: string,
+    targetNic: string
+  ) => Promise<void>;
 }
 
 export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
   officer,
   currentUserUid,
+  schemas,
   lang,
   onClose,
   onSave,
+  onSendPasswordReset,
+  onSwitchToNicLogin,
 }) => {
   const isSelf = Boolean(currentUserUid && officer.uid === currentUserUid);
 
@@ -100,7 +112,29 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
     ...(officer.maintenanceCategories || []),
   ]);
 
+  const allSubjectSections = React.useMemo(
+    () => getCombinedSubjectSections(schemas),
+    [schemas]
+  );
+  const allSectionIdsForExec = React.useMemo(
+    () =>
+      Array.from(
+        new Set([...ALL_SECTION_IDS, ...allSubjectSections.map((s) => s.id as SectionId)])
+      ),
+    [allSubjectSections]
+  );
+
   const [busy, setBusy] = useState(false);
+  const [authActionBusy, setAuthActionBusy] = useState(false);
+  const [showNicSwitchBox, setShowNicSwitchBox] = useState(() => {
+    const cleanInitNic = normalizeNic(officer.nic || '');
+    return Boolean(
+      isSyntheticNicEmail(officer.email) &&
+        cleanInitNic &&
+        nicToAuthEmail(cleanInitNic) !== (officer.email || '').toLowerCase()
+    );
+  });
+  const [switchTempPassword, setSwitchTempPassword] = useState(COMMON_DEFAULT_TEMP_PASSWORD);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const toggleBranch = (bId: BranchId) => {
@@ -188,7 +222,7 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
         photoURL: photoURL.trim(),
         ...(isSelf ? {} : { role, status }),
         assignedBranches: isExec ? ALL_BRANCH_IDS : assignedBranches,
-        assignedSections: isExec ? ALL_SECTION_IDS : assignedSections,
+        assignedSections: isExec ? allSectionIdsForExec : assignedSections,
         customOfficerSubjects: customSubjects,
         adminReportChapters,
         hrPlanBranches,
@@ -234,6 +268,14 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
 
   const divisionListId = `edit-modal-divisions-${officer.uid}`;
   const isSyntheticAuth = isSyntheticNicEmail(officer.email);
+  const cleanModalNic = normalizeNic(nic || officer.nic || '');
+  const currentAuthNic = isSyntheticAuth ? (officer.email || '').split('@')[0].toUpperCase() : '';
+  const hasNicAuthMismatch = Boolean(
+    isSyntheticAuth &&
+      cleanModalNic &&
+      nicToAuthEmail(cleanModalNic) !== (officer.email || '').toLowerCase()
+  );
+  const loginNeedsAttention = !isSyntheticAuth || hasNicAuthMismatch;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm no-print">
@@ -262,7 +304,11 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
               </h3>
               <p className="text-xs text-slate-500">
                 NIC: <span className="font-mono-tabular font-bold">{nic || 'N/A'}</span> ·{' '}
-                {isSyntheticNicEmail(email) ? 'NIC Password Account' : email || officer.email}
+                {isSyntheticNicEmail(email)
+                  ? hasNicAuthMismatch
+                    ? `Auth ID: ${currentAuthNic}`
+                    : 'NIC Password Account'
+                  : email || officer.email}
               </p>
             </div>
           </div>
@@ -286,6 +332,240 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
             {feedback.text}
           </div>
         )}
+
+        {/* Login Method Diagnostics & Password Support */}
+        <div
+          className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${
+            !loginNeedsAttention
+              ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
+              : 'bg-amber-50/85 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700/60'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-extrabold flex items-center gap-1.5 text-slate-900 dark:text-white">
+              <KeyRound className={`w-4 h-4 ${!loginNeedsAttention ? 'text-emerald-600' : 'text-amber-600'}`} />
+              {!loginNeedsAttention
+                ? t(lang, 'පිවිසුම් ක්‍රමය: NIC + මුරපද ගිණුම (සක්‍රීයයි)', 'Login Method: NIC + Password (Active)', 'உள்நுழைவு முறை: NIC + கடவுச்சொல்')
+                : hasNicAuthMismatch
+                ? t(
+                    lang,
+                    `NIC හා පිවිසුම් ගිණුම නොගැලපේ! (Auth ID: ${currentAuthNic} ≠ NIC: ${cleanModalNic})`,
+                    `NIC Login Mismatch! (Active Auth ID: ${currentAuthNic} ≠ NIC: ${cleanModalNic})`,
+                    `NIC உள்நுழைவு பொருந்தவில்லை (${currentAuthNic} ≠ ${cleanModalNic})`
+                  )
+                : t(lang, 'පිවිසුම් ක්‍රමය: Email / Google ගිණුම (NIC tab නොවේ)', 'Login Method: Email / Google Account (Not NIC tab)', 'உள்நுழைவு முறை: Email / Google கணக்கு')}
+            </span>
+          </div>
+
+          {!loginNeedsAttention ? (
+            <p className="text-[11px] text-emerald-900 dark:text-emerald-200 leading-relaxed">
+              {t(
+                lang,
+                `මෙම නිලධාරියාට "NIC / පරිශීලක" tab එකෙන් NIC (${cleanModalNic || 'provisioned NIC'}) සහ මුරපදය යොදා පිවිසිය හැක.`,
+                `This officer signs in via the "NIC / User" tab using NIC (${cleanModalNic || 'provisioned NIC'}) and password.`,
+                `இந்த அதிகாரி "NIC / பயனர்" தாவல் வழியாக உள்நுழையலாம்.`
+              )}
+            </p>
+          ) : (
+            <>
+              <p className="text-[11px] text-amber-950 dark:text-amber-100 leading-relaxed">
+                {hasNicAuthMismatch
+                  ? t(
+                      lang,
+                      `මෙම නිලධාරියාගේ NIC අංකය "${cleanModalNic}" වුවත්, ලියාපදිංචි පිවිසුම් ගිණුම "${officer.email}" (ID: ${currentAuthNic}) ලෙස පවතින බැවින් "${cleanModalNic}" යෙදූ විට පිවිසිය නොහැක! පහතින් "${cleanModalNic}" සඳහා පිවිසුම සක්‍රීය කරන්න.`,
+                      `This officer's NIC is "${cleanModalNic}", but their Firebase Auth login is still "${officer.email}" (ID: ${currentAuthNic}), so signing in with "${cleanModalNic}" fails. Activate "${cleanModalNic}" below to fix login immediately.`,
+                      `NIC "${cleanModalNic}" ஆனால் கணக்கு "${officer.email}" என உள்ளது. கீழே சரி செய்யவும்.`
+                    )
+                  : t(
+                      lang,
+                      `මෙම ගිණුම ලියාපදිංචි වී ඇත්තේ "${officer.email}" මගින් බැවින්, "NIC / පරිශීලක" tab එකෙන් NIC (${normalizeNic(nic) || '—'}) යෙදූ විට පිවිසිය නොහැක! නිලධාරියාට "Google" හෝ "Email" tab එකෙන් පිවිසීමට දන්වන්න — නැතිනම් පහතින් NIC + මුරපද පිවිසුම සක්‍රීය කරන්න.`,
+                      `This officer is registered under "${officer.email}", so entering NIC (${normalizeNic(nic) || '—'}) on the "NIC / User" tab will fail. Instruct them to use the Google or Email tab, or enable NIC + Password login below.`,
+                      `இந்த கணக்கு "${officer.email}" மூலம் பதிவு செய்யப்பட்டுள்ளது. NIC தாவலுக்கு பதிலாக Google/Email தாவலைப் பயன்படுத்தவும் அல்லது கீழே NIC உள்நுழைவை இயக்கவும்.`
+                    )}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!isSyntheticAuth && onSendPasswordReset && officer.email && (
+                  <button
+                    type="button"
+                    disabled={authActionBusy}
+                    onClick={async () => {
+                      setAuthActionBusy(true);
+                      setFeedback(null);
+                      try {
+                        await onSendPasswordReset(officer);
+                        setFeedback({
+                          type: 'ok',
+                          text: t(
+                            lang,
+                            `${officer.email} වෙත Password Reset සබැඳිය යවන ලදී. ඉන්පසු Email tab එකෙන් නව මුරපදය සමඟ පිවිසිය හැක.`,
+                            `Password reset link sent to ${officer.email}. They can set a password and sign in via the Email tab.`,
+                            `${officer.email} க்கு கடவுச்சொல் மீட்டமைப்பு இணைப்பு அனுப்பப்பட்டது.`
+                          ),
+                        });
+                      } catch (err) {
+                        setFeedback({
+                          type: 'err',
+                          text: err instanceof Error ? err.message : 'Failed to send password reset email.',
+                        });
+                      } finally {
+                        setAuthActionBusy(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-amber-400/70 text-amber-950 dark:text-amber-100 text-[11px] font-bold hover:bg-amber-100/70 cursor-pointer disabled:opacity-60"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{t(lang, 'Password Reset Email යවන්න', 'Send Password Reset Email', 'கடவுச்சொல் மீட்டமைப்பு அனுப்பு')}</span>
+                  </button>
+                )}
+
+                {onSwitchToNicLogin && !isSelf && (
+                  <button
+                    type="button"
+                    disabled={authActionBusy}
+                    onClick={() => {
+                      setShowNicSwitchBox((prev) => !prev);
+                      setFeedback(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>
+                      {hasNicAuthMismatch
+                        ? t(
+                            lang,
+                            `${cleanModalNic} සඳහා පිවිසුම නිවැරදි කර සක්‍රීය කරන්න`,
+                            `Fix & Activate Login for ${cleanModalNic}`,
+                            `${cleanModalNic} உள்நுழைவை சரிசெய்`
+                          )
+                        : t(
+                            lang,
+                            'NIC + මුරපද පිවිසුම සක්‍රීය කරන්න',
+                            'Enable NIC + Password Login',
+                            'NIC + கடவுச்சொல் உள்நுழைவை இயக்கு'
+                          )}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {showNicSwitchBox && onSwitchToNicLogin && !isSelf && (
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-purple-300 dark:border-purple-700 space-y-2.5">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                    {t(
+                      lang,
+                      `මෙමගින් NIC (${normalizeNic(nic) || 'NIC ඇතුළත් කරන්න'}) සහ පහත මුරපදය යොදා නව NIC පිවිසුම් ගිණුමක් සාදා, දැනට පවතින සියලුම විෂය අවසර එයට මාරු කරයි.`,
+                      `This creates an NIC login account for NIC (${normalizeNic(nic) || 'enter NIC below'}) with the temporary password below and transfers all active permissions to it.`,
+                      `இது NIC உள்நுழைவு கணக்கை உருவாக்கி அனைத்து அனுமதிகளையும் மாற்றும்.`
+                    )}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      minLength={6}
+                      value={switchTempPassword}
+                      onChange={(e) => setSwitchTempPassword(e.target.value)}
+                      placeholder="Matara@2026"
+                      className="flex-1 min-w-[170px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono-tabular"
+                    />
+                    <button
+                      type="button"
+                      disabled={authActionBusy || switchTempPassword.trim().length < 6}
+                      onClick={async () => {
+                        const cleanNic = normalizeNic(nic);
+                        if (!cleanNic) {
+                          setFeedback({
+                            type: 'err',
+                            text: t(
+                              lang,
+                              'පළමුව නිලධාරියාගේ NIC අංකය ඇතුළත් කරන්න.',
+                              'Please enter a valid NIC number first.',
+                              'முதலில் NIC எண்ணை உள்ளிடவும்.'
+                            ),
+                          });
+                          return;
+                        }
+                        if (switchTempPassword.trim().length < 6) {
+                          setFeedback({
+                            type: 'err',
+                            text: t(
+                              lang,
+                              'මුරපදය අවම අක්ෂර 6ක් විය යුතුය.',
+                              'Password must be at least 6 characters.',
+                              'கடவுச்சொல் குறைந்தது 6 எழுத்துகள் இருக்க வேண்டும்.'
+                            ),
+                          });
+                          return;
+                        }
+                        setAuthActionBusy(true);
+                        setFeedback(null);
+                        try {
+                          const isExec = isExecutiveRole(role);
+                          await onSwitchToNicLogin(
+                            {
+                              ...officer,
+                              displayName: displayName.trim() || officer.displayName,
+                              nic: cleanNic,
+                              designation: designation.trim() || officer.designation,
+                              staffDivision: staffDivision.trim(),
+                              photoURL: photoURL.trim(),
+                              role,
+                              status: 'active',
+                              assignedBranches: isExec ? ALL_BRANCH_IDS : assignedBranches,
+                              assignedSections: isExec ? allSectionIdsForExec : assignedSections,
+                              customOfficerSubjects: customSubjects,
+                              adminReportChapters,
+                              hrPlanBranches,
+                              maintenanceCategories,
+                              canCreateBeneficiary,
+                              canEditBeneficiary,
+                              canDeleteBeneficiary,
+                              canManageWelfare,
+                              canSyncSheets,
+                              canExportData,
+                              canEditResourceProfile: isExec ? true : canEditResourceProfile,
+                              canCompileAdminReport: isExec ? true : canCompileAdminReport,
+                              canEditHrPlan: isExec ? true : canEditHrPlan,
+                              canManageOfficeOps: isExec ? true : canManageOfficeOps,
+                              canEnterPostMail: isExec ? true : canEnterPostMail,
+                              canHandleMaintenancePayments: isExec ? true : canHandleMaintenancePayments,
+                              canApproveMaintenancePayments: isExec ? true : canApproveMaintenancePayments,
+                              canManageTraining: isExec ? true : canManageTraining,
+                            },
+                            switchTempPassword.trim(),
+                            cleanNic
+                          );
+                          setShowNicSwitchBox(false);
+                          setFeedback({
+                            type: 'ok',
+                            text: t(
+                              lang,
+                              `NIC (${cleanNic}) සහ මුරපදය (${switchTempPassword.trim()}) සමඟ පිවිසුම සක්‍රීය කරන ලදී! දැන් NIC tab එකෙන් පිවිසිය හැක.`,
+                              `NIC login enabled for ${cleanNic} (Password: ${switchTempPassword.trim()})! They can now sign in via the NIC tab.`,
+                              `NIC (${cleanNic}) உள்நுழைவு இயக்கப்பட்டது!`
+                            ),
+                          });
+                        } catch (err) {
+                          setFeedback({
+                            type: 'err',
+                            text: err instanceof Error ? err.message : 'Failed to enable NIC login.',
+                          });
+                        } finally {
+                          setAuthActionBusy(false);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {authActionBusy
+                        ? t(lang, 'සක්‍රීය කරමින්...', 'Enabling...', 'செயல்படுத்துகிறது...')
+                        : t(lang, 'NIC ගිණුම සක්‍රීය කරන්න', 'Activate NIC Login', 'NIC உள்நுழைவை இயக்கு')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           {/* Section 1: Officer Profile Details (Name, NIC, Designation, Division, Email, Photo, Role, Status) */}
@@ -498,14 +778,19 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
             </div>
           </div>
 
-          {/* Section 3: Subject Sections (01 - 18) */}
+          {/* Section 3: Subject Sections (01 - 27+) */}
           <div className="space-y-2 p-3 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
             <span className="font-extrabold text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
               <FolderPlus className="w-4 h-4 text-teal-600" />
-              {t(lang, 'විෂය කොටස් ප්‍රවේශය (Subject Sections 01–18)', 'Subject Sections (01–18)', 'விடயப் பிரிவுகள்')}
+              {t(
+                lang,
+                `විෂය කොටස් ප්‍රවේශය (Subject Sections 01–${allSubjectSections.length})`,
+                `Subject Sections (01–${allSubjectSections.length})`,
+                `விடயப் பிரிவுகள் (01–${allSubjectSections.length})`
+              )}
             </span>
-            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-              {SERVICE_SECTIONS_16.map((s) => {
+            <div className="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto pr-1">
+              {allSubjectSections.map((s) => {
                 const checked = assignedSections.includes(s.id as SectionId);
                 return (
                   <button
@@ -518,7 +803,7 @@ export const OfficerAccessEditModal: React.FC<OfficerAccessEditModalProps> = ({
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                     }`}
                   >
-                    {s.codeNumber || s.id}. {s.shortSi}
+                    {s.codeNumber || s.id}. {lang === 'si' ? s.shortSi : lang === 'ta' ? s.shortTa : s.shortEn}
                   </button>
                 );
               })}
