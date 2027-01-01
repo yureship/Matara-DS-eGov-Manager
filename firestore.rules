@@ -1772,13 +1772,13 @@ service cloud.firestore {
 
       allow update: if isValidId(uid) && isValidStaffMember(incoming()) &&
         incoming().uid == existing().uid &&
-        incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
+        incoming().updatedAt == request.time &&
+        (!exists(/databases/$(database)/documents/super_admins/$(uid)) || isSuperAdmin()) && (
           (
             (isSystemAdmin() || isSuperAdmin() || isDistrictOversight()) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'designation', 'staffDivision', 'nic', 'authType', 'photoURL',
+              'displayName', 'designation', 'staffDivision', 'nic', 'email', 'authType', 'photoURL',
               'officeId', 'districtId', 'officeType', 'parentDistrictOfficeId',
               'role', 'assignedBranches', 'assignedSections', 'assignedSubSections', 'customOfficerSubjects',
               'adminReportChapters', 'hrPlanBranches', 'maintenanceCategories', 'status',
@@ -1791,6 +1791,7 @@ service cloud.firestore {
             ])
           ) ||
           (
+            incoming().email == existing().email &&
             isExecutiveStaff() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'maintenanceCategories', 'canHandleMaintenancePayments', 'canApproveMaintenancePayments',
@@ -1798,6 +1799,7 @@ service cloud.firestore {
             ])
           ) ||
           (
+            incoming().email == existing().email &&
             isActiveStaff() &&
             staffDoc().role == 'section_head' &&
             existing().role in ['officer', 'subject_officer', 'records_officer', 'section_head', 'branch_staff_officer'] &&
@@ -1812,6 +1814,7 @@ service cloud.firestore {
             ])
           ) ||
           (
+            incoming().email == existing().email &&
             request.auth.uid == uid &&
             isActiveStaff() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'designation', 'photoURL', 'updatedAt'])
@@ -1820,6 +1823,7 @@ service cloud.firestore {
 
       allow delete: if isValidId(uid) &&
         (isSystemAdmin() || isSuperAdmin()) &&
+        (!exists(/databases/$(database)/documents/super_admins/$(uid)) || isSuperAdmin()) &&
         uid != request.auth.uid;
     }
 
